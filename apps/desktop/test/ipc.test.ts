@@ -1,5 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { CallHermes, Hermes, HermesAsk, HttpAnswer, PickedRoute } from '@highwing/hermes'
@@ -18,6 +17,7 @@ import type { AttachSources, StageSource } from '../src/main/attachments'
 import { COALESCE_MS, serveWindows, sessionPatch, type Attaching, type IpcEvent, type IpcMainLike, type PreviewOwner } from '../src/main/ipc'
 import type { LibraryOwner } from '../src/main/library'
 import type { Saver } from '../src/main/saves'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const fixture = loadFixture('fixtures/errand.jsonl')
 const topic = `session:${fixture.header.sessionId}` as const
@@ -754,7 +754,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const saves: Exported[] = []
   const saver: Saver = {
     save: async (filename, write) => {
-      const at = join(mkdtempSync(join(tmpdir(), 'highwing-ipc-saves-')), filename)
+      const at = join(tempDir('highwing-ipc-saves-'), filename)
       await write(at)
       saves.push({ filename, content: readFileSync(at, 'utf8') })
       if (savedTo instanceof Error) throw savedTo

@@ -1,17 +1,17 @@
 import type { AttachmentId } from '@highwing/hermes/domain'
-import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { StageResult } from '../src/ipc-contract'
 import { attachmentStore, desktopSources, HERMES_LIMITS, sizeWords } from '../src/main/attachments'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
 const PDF = new TextEncoder().encode('%PDF-1.7\nfake\n')
 const MiB = 1024 * 1024
 
 function scratch() {
-  const root = mkdtempSync(join(tmpdir(), 'highwing-attach-'))
+  const root = tempDir('highwing-attach-')
   const dir = join(root, 'attachments')
   const file = (name: string, bytes: Uint8Array | string) => {
     const path = join(root, name)

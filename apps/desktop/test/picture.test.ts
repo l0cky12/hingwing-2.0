@@ -1,9 +1,9 @@
 import type { BotId, CommandOutcome } from '@highwing/hermes/domain'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { choosePicture, pickPicture, pictureDataUrl, readHead, type PictureDeps } from '../src/main/picture'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])
@@ -109,7 +109,7 @@ describe('pickPicture', () => {
 
 describe('readHead', () => {
   it('reads no more than the limit, and all of a shorter file', async () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'highwing-picture-')), 'p.bin')
+    const path = join(tempDir('highwing-picture-'), 'p.bin')
     writeFileSync(path, Buffer.alloc(10, 7))
     expect(Array.from(await readHead(path, 4))).toEqual([7, 7, 7, 7])
     expect(await readHead(path, 50)).toHaveLength(10)
