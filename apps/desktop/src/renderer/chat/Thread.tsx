@@ -3,7 +3,7 @@ import { fieldId, findInThread, multiReply, type BesideRow, type Changing, type 
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Avatar, BotFace, useDecodedPicture } from '../bots/Avatar'
 import { SentAttachments } from './Attachments'
-import { AskCard, type RequestAnswer } from './Asks'
+import { AnswerBox, AskCard, type RequestAnswer } from './Asks'
 import { Command } from './Copy'
 import type { ShowWork } from '../../ipc-contract'
 import { isShortcut } from '../keys'
@@ -203,8 +203,8 @@ function Confirm({ words, label, command, onCancel, onConfirm }: ConfirmProps) {
 
 function Checks({ choices, busy, onAnswer }: PickProps & { readonly choices: readonly string[] }) {
   const [picked, setPicked] = useState<readonly string[]>([])
-  const [other, setOther] = useState<string | null>(null)
-  const reply = multiReply({ picked, other: other ?? '' })
+  const [typed, setTyped] = useState('')
+  const reply = multiReply({ picked, other: typed })
   const toggle = (choice: string) => setPicked(held => (held.includes(choice) ? held.filter(each => each !== choice) : [...held, choice]))
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -217,12 +217,7 @@ function Checks({ choices, busy, onAnswer }: PickProps & { readonly choices: rea
         {choices.map(choice => (
           <label key={choice}><input type="checkbox" checked={picked.includes(choice)} onChange={() => toggle(choice)} />{choice}</label>
         ))}
-        <label><input type="checkbox" checked={other !== null} onChange={() => setOther(held => (held === null ? '' : null))} />Other</label>
-        {other !== null && (
-          <div className="answer">
-            <input aria-label="Other answer" value={other} autoFocus onChange={event => setOther(event.target.value)} />
-          </div>
-        )}
+        <AnswerBox value={typed} other onChange={setTyped} />
         <div className="choices">
           <button className="primary" disabled={reply === null}>Answer</button>
           <button type="button" className="deny" onClick={() => onAnswer({ kind: 'text', value: '' })}>Skip</button>
