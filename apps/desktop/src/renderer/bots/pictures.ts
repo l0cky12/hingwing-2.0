@@ -102,10 +102,6 @@ export function useForgetPicture(): (bot: BotId) => void {
   }
 }
 
-/**
- * Starts a pet draw nobody waits on. Once Hermes keeps the pet, this window drops its copy of the bot's old picture, so each avatar
- * and the working tip read the new one. A refusal says nothing: Generate pet picture in the bot's profile gives the reason when asked by hand.
- */
 export function useDrawPetQuietly(draw: (bot: BotId) => Promise<CommandOutcome<PetDrawn>>): (bot: BotId) => void {
   const forget = useForgetPicture()
   return bot => void draw(bot).then(outcome => {
