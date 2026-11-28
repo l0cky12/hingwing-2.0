@@ -4,7 +4,7 @@ import { activityDesk, busyOf, type Attached } from './activity'
 import { appSignIn, connectApp, listApps, removeApp } from './apps'
 import {
   addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
-  installPlugin, listPlugins, listToolsets, setBotPicture, setPlugin, setSkill, setToolset, skillText, toolServers
+  installPlugin, listPlugins, listToolsets, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, setSkill, setToolset, skillText, toolServers
 } from './bot-admin'
 import type { BotActivities, UnreadChat } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
@@ -704,6 +704,9 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'setPlugin') return setPlugin(conn, command.bot, command.key, command.enabled)
     if (command.do === 'installPlugin') return installPlugin(conn, command.bot, command.name)
     if (command.do === 'tools') return listToolsets(conn, options.call, command.bot, command.sessionId)
+    if (command.do === 'taskModels') return readTaskModels(options.call, command.bot)
+    if (command.do === 'setTaskModel') return setTaskModel(options.call, command.bot, command.task, command.model, command.confirm === true)
+    if (command.do === 'resetTaskModels') return resetTaskModels(options.call, command.bot)
     if (command.do === 'setToolset') return setToolset(options.call, command.bot, command.name, command.enabled)
     if (command.do === 'listRoutines') return listRoutines(conn, command.bot)
     if (command.do === 'readMade') return readMade({ bot: command.bot, via: conn.as(command.bot) }, command.step, desk.listed)

@@ -207,6 +207,16 @@ describe('validators', () => {
     expect(parseCommand({ do: 'tools', bot: null })).toBeNull()
     expect(parseCommand({ do: 'setToolset', bot: 'research', name: 'web', enabled: false, extra: 1 })).toEqual({ do: 'setToolset', bot: 'research', name: 'web', enabled: false })
     expect(parseCommand({ do: 'setToolset', bot: null, name: 'web', enabled: true })).toEqual({ do: 'setToolset', bot: null, name: 'web', enabled: true })
+    expect(parseCommand({ do: 'taskModels', bot: 'rae', extra: 1 })).toEqual({ do: 'taskModels', bot: 'rae' })
+    expect(parseCommand({ do: 'taskModels', bot: ' ' })).toBeNull()
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: { id: 'fast-small', provider: 'acme', providerName: 'Acme' }, extra: 1 })).toEqual({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: { id: 'fast-small', provider: 'acme', providerName: 'Acme' } })
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: null, confirm: true })).toEqual({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: null, confirm: true })
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: ' ', model: null })).toBeNull()
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: '__reset__', model: null })).toBeNull()
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'vision', model: { id: 3 } })).toBeNull()
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'vision', model: null, confirm: false })).toBeNull()
+    expect(parseCommand({ do: 'resetTaskModels', bot: 'rae' })).toEqual({ do: 'resetTaskModels', bot: 'rae' })
+    expect(parseCommand({ do: 'resetTaskModels', bot: '' })).toBeNull()
     expect(parseCommand({ do: 'connectApp', slug: ' ', bot: null, connectionId: null })).toBeNull()
     expect(parseCommand({ do: 'connectApp', slug: 'github', bot: null })).toBeNull()
     expect(parseCommand({ do: 'appSignIn', opId: '', bot: null })).toBeNull()
@@ -651,9 +661,9 @@ describe('validators', () => {
       'checkpoints', 'closePreview', 'completePath', 'compress', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
       'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
-      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
-      'takeControl', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
+      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'takeControl', 'taskModels', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
 })

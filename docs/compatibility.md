@@ -1417,6 +1417,50 @@ no switches and a note that says why:
   reach Hermes, so <name> wasn't switched."
 - If `tools.list` is refused too, the tab says "This Hermes can't list its tools."
 
+### A bot's side-task models
+
+Settings → Models lists the side tasks Hermes runs for the bot it shows (vision,
+compression, titles, and any a plugin registers) and sets the model each uses,
+through two dashboard routes over the gateway's HTTP API
+(`hermes_cli/web_routers/models.py:242-451`, read from Hermes 0.23.4). No socket
+call reaches them. Each request names its bot and gets a ticket of that bot, as
+for a bot's toolsets above, and each ask has 30 s in all.
+
+| Route | When |
+| --- | --- |
+| `GET /api/model/auxiliary?profile=<bot>` | When the Models page opens, when the bot changes, when the window regains focus, and after each save. Answers `{tasks: [...], main: {provider, model}}`. A row is `{task, provider, model, base_url, reasoning_effort, local_endpoint}`, and a plugin's task adds `label`, `hint`, `plugin` and `inherit_from`, and `effective` when it inherits. Built-in tasks come first, in Hermes's order, with no label, so Highwing names them |
+| `POST /api/model/set?profile=<bot>` | When a model is picked, with `{"scope": "auxiliary", "task": "<key>", "provider": "<slug>", "model": "<id>"}` for that one task. Automatic sends `"provider": "auto", "model": ""` |
+| `POST /api/model/set?profile=<bot>` | When Reset all is confirmed, with `{"scope": "auxiliary", "task": "__reset__", "provider": "auto", "model": ""}`, which puts every task on provider `auto` with no model |
+
+`provider: auto` means "follow the default model". A plugin task registered with
+`inherit_from` follows its base task instead, and the page says "Follow
+<base task>" and, from `effective`, which model that is now. A row with a
+`base_url` uses a custom endpoint. Highwing shows its model and address and does
+not change them, and it never sends an API key, `base_url`, `reasoning_effort` or
+timeout. Leaving `reasoning_effort` out keeps the task's own. Highwing offers a
+task every model the bot's default-model list offers, and shows a pinned model
+that list lacks as itself.
+
+A costly model answers 200 `{ok: false, confirm_required: true, confirm_message}`
+and saves nothing. The page asks under that task's row, and "Use <model> anyway"
+sends the same pick again with `confirm_expensive_model: true`. An unknown task is
+400 `{"detail": "unknown auxiliary task: <key>"}`, and a Hermes that needs a
+restart is 503 `{"detail": "Restart required: ..."}`. Highwing shows Hermes's
+`detail` in both cases.
+
+On an older Hermes, or one without the routes:
+
+- If the read or a write answers 404, 405 or 403, or no ticket can be had, the
+  page says "This Hermes can't set side-task models from Highwing. Update
+  Hermes." and shows no task rows.
+- If the read answers 200 with a body that has no `tasks` list, the page says
+  "Hermes answered with side tasks Highwing can't read."
+- If the read answers anything else, or gets no answer, the page says "Highwing
+  couldn't reach Hermes to read its side tasks." with Try again.
+- If a write gets no answer, a 5xx other than 503, or a reply that says neither
+  `ok` nor `confirm_required`, the row says "Highwing couldn't tell whether Hermes
+  saved that change." and the page reads the tasks again.
+
 ### Running a routine now and changing its schedule
 
 The Routines tab changes a job through two more routes of the same router

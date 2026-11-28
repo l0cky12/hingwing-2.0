@@ -11,12 +11,14 @@ import { isFarFiles, type FarFiles } from './files'
 import { isKanban, type Kanban } from './kanban'
 import type { DeleteBots } from './profile-rest'
 import type { RulesHeader } from './rules'
+import { taskModelsProblem, type TaskModelsHeader } from './task-models'
 import { isToolsetRows, type ToolsetRow } from './toolset-rows'
 
 export { play, playToEnd, type Moment } from './play'
 export { fixtureCall, noCall } from './calls'
 export { fixtureDownload } from './files'
 export { RuleBook, type RulesHeader } from './rules'
+export { TaskModelBook, type AuxRow, type TaskModelsHeader } from './task-models'
 export { maskedFrame, recordingDialer } from './record'
 export { fixtureLatency, scriptedDialer, type ScriptedDialer, type ScriptOptions } from './script'
 
@@ -201,6 +203,11 @@ export interface Fixture {
      * lists the chat's toolsets with no switches.
      */
     readonly toolsets?: readonly ToolsetRow[]
+    /**
+     * The side tasks `GET /api/model/auxiliary` lists and `POST /api/model/set` changes, in a copy each bot keeps. Absent: a Hermes with neither route,
+     * so Settings → Models says it can't set side-task models.
+     */
+    readonly taskModels?: TaskModelsHeader
     /**
      * The files on the Hermes machine, which its download route sends to a chat of the profile that made them. Absent: a Hermes
      * with no such route, which answers FastAPI's 404 `Not Found`.
@@ -831,6 +838,9 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (deleteBots !== undefined && deleteBots !== 'settled' && deleteBots !== 'pending') return '"deleteBots" must be "settled" or "pending"'
   if (deleteBotsMs !== undefined && !(typeof deleteBotsMs === 'number' && Number.isFinite(deleteBotsMs) && deleteBotsMs >= 0)) return '"deleteBotsMs" must be a number of ms, 0 or more'
   if (toolsets !== undefined && !isToolsetRows(toolsets)) return '"toolsets" must be a list of the rows GET /api/tools/toolsets sends, each with a "name" and a true or false "enabled"'
+  const { taskModels } = value
+  const taskModelsWrong = taskModels === undefined ? null : taskModelsProblem(taskModels)
+  if (taskModelsWrong !== null) return taskModelsWrong
   if (files !== undefined && !isFarFiles(files)) return '"files" must map an absolute path to the text of the file'
   const { media, transcribe } = value
   if (transcribe !== undefined && !isOneshot(transcribe)) return '"transcribe" must be { text?, error?, delay_ms? }'
@@ -912,7 +922,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(tools === undefined ? {} : { tools: tools as readonly ToolsetSeed[] }),
     ...(listOnly === undefined ? {} : { listOnly }),
     ...(reach === undefined ? {} : { reach }), ...(homeBotChat === undefined ? {} : { homeBotChat }),
-    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(deleteBots === undefined ? {} : { deleteBots }), ...(deleteBotsMs === undefined ? {} : { deleteBotsMs }), ...(files === undefined ? {} : { files }),
+    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(deleteBots === undefined ? {} : { deleteBots }), ...(deleteBotsMs === undefined ? {} : { deleteBotsMs }), ...(taskModels === undefined ? {} : { taskModels: taskModels as TaskModelsHeader }), ...(files === undefined ? {} : { files }),
     ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(transcribe === undefined ? {} : { transcribe }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),

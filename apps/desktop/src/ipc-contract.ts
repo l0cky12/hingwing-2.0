@@ -712,6 +712,20 @@ export const validators: Validators = {
     if (!bot || !model || !(raw.confirm === undefined || raw.confirm === true)) return null
     return { do: 'setBotModel', bot, model, ...(raw.confirm === true ? { confirm: true } : {}) }
   },
+  taskModels: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && { do: 'taskModels', bot }
+  },
+  setTaskModel: raw => {
+    const bot = botIdOf(raw.bot)
+    const model = raw.model === null ? null : modelOptionOf(raw.model)
+    if (!bot || !filled(raw.task) || raw.task === '__reset__' || (raw.model !== null && model === null) || !(raw.confirm === undefined || raw.confirm === true)) return null
+    return { do: 'setTaskModel', bot, task: raw.task, model, ...(raw.confirm === true ? { confirm: true } : {}) }
+  },
+  resetTaskModels: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && { do: 'resetTaskModels', bot }
+  },
   setBotBackup: raw => {
     const bot = botIdOf(raw.bot)
     const model = raw.model === null ? null : modelOptionOf(raw.model)

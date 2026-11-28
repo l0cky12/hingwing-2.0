@@ -8,6 +8,7 @@ import type { ChatRef, Unstarted } from './open'
 import type { BotManagers, ManagerName } from './passwords'
 import type { PathMatch } from './path'
 import type { Plugin, PluginInstalled, PluginSwitched } from './plugins'
+import type { TaskModel } from './task-models'
 import type { ToolsetsRead, ToolsetSwitched } from './toolsets'
 import type { Added, ServerSetup, ToolServer } from './tool-servers'
 import type { Routine, RoutineAction, RoutineId } from './routines'
@@ -164,6 +165,15 @@ export type Command =
   | { readonly do: 'botModelSettings'; readonly bot: BotId }
   /** Sets the model the bot's new chats start on. Hermes may want a second yes first, usually for a costly model: send it again with `confirm`. */
   | { readonly do: 'setBotModel'; readonly bot: BotId; readonly model: ModelOption; readonly confirm?: true }
+  /** The side tasks Hermes runs for `bot` (vision, compression, titles, any a plugin adds), each with where it sends its work. */
+  | { readonly do: 'taskModels'; readonly bot: BotId }
+  /**
+   * Sets the model one side task uses for `bot`. null is Automatic: the task follows the bot's default model. Hermes may want a second
+   * yes first, usually for a costly model: send it again with `confirm`.
+   */
+  | { readonly do: 'setTaskModel'; readonly bot: BotId; readonly task: string; readonly model: ModelOption | null; readonly confirm?: true }
+  /** Puts every side task of `bot` back on Automatic. */
+  | { readonly do: 'resetTaskModels'; readonly bot: BotId }
   /**
    * Makes `model` the bot's first backup and keeps the backups after it. null removes every backup. Hermes picks the
    * change up at the start of the next turn, in open chats too.
@@ -332,7 +342,8 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'models' | 'botModels' } ? ModelMenu
   : C extends { do: 'createBot' | 'createFromTemplate' } ? BotCreated
   : C extends { do: 'botModelSettings' } ? BotModelSettings
-  : C extends { do: 'setBotModel' } ? ModelSaved
+  : C extends { do: 'setBotModel' | 'setTaskModel' } ? ModelSaved
+  : C extends { do: 'taskModels' } ? readonly TaskModel[]
   : C extends { do: 'describeBot' } ? BotDetails
   : C extends { do: 'skillText' } ? string
   : C extends { do: 'listRoutines' } ? readonly Routine[]

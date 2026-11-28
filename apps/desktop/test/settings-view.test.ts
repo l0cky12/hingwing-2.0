@@ -7,7 +7,7 @@ const KEYED = SHORTCUTS.filter(({ mod }) => mod !== 'alt').map(({ id }) => `key:
 describe('settingsViewOf with no search', () => {
   it.each([
     ['connection', 'Connection', 'The Hermes this app talks to, and how it reaches it.', ['connection']],
-    ['models', 'Models', 'The model each bot starts new chats on, and the one Hermes switches to when that one fails.', ['models']],
+    ['models', 'Models', 'The model each bot starts new chats on, the one Hermes switches to when that one fails, and the models its side tasks use.', ['models']],
     ['appearance', 'Appearance', 'How Highwing looks, how its text reads, and what its sidebar shows.', ['theme', 'accent', 'show-work', 'sidebar', 'font-interface', 'font-prompt', 'font-code', 'font-terminal', 'chat-width', 'contrast', 'math', 'motion']],
     ['composer', 'Composer', 'How the message box sends and checks what you write.', ['send-key', 'spell-check']],
     ['window', 'Window', 'What closing Highwing’s window does.', ['on-close']],

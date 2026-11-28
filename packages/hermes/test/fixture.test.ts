@@ -433,6 +433,20 @@ describe('loadFixture', () => {
     })
   })
 
+  describe('taskModels', () => {
+    const taskModels = JSON.parse(readFileSync(fileURLToPath(new URL('../../../fixtures/models/side-tasks.json', import.meta.url)), 'utf8')) as { readonly tasks: readonly { readonly task: string }[] }
+
+    it('reads the shipped side tasks, and refuses a header that is not tasks with a key', () => {
+      expect(loadFixture(write([{ ...header, taskModels }])).header.taskModels).toEqual(taskModels)
+      expect(taskModels.tasks.map(({ task }) => task)).toContain('digest')
+      expect(loadFixture(write([header])).header).not.toHaveProperty('taskModels')
+      for (const bad of [[], { tasks: {} }, { tasks: [{ provider: 'auto' }] }, { tasks: [], costly: [3] }, { tasks: [], main: 'acme' }, { tasks: [], more: 1 }]) {
+        const path = write([{ ...header, taskModels: bad }])
+        expect(() => loadFixture(path)).toThrow(`${path}:1: "taskModels" must be { tasks, main?, costly? }`)
+      }
+    })
+  })
+
   describe('deleteBots', () => {
     const rows = [{ name: 'default', path: '/h', is_default: true }, { name: 'editor', path: '/h/profiles/editor', is_default: false }]
     const registryOf = () => {
