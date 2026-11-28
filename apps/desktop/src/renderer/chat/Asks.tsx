@@ -1,8 +1,10 @@
 import type { Answer, RequestId, RequestReply } from '@highwing/hermes/domain'
 import { drawnQuestions, fieldId, type AskCard as Card, type ConnectCard as Connect, type QuestionsCard as Questions, type QuestionView, type SecretCard as Secret, type TargetView } from '@highwing/thread'
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { sendsMessage } from '../keys'
+import { useTopic } from '../store'
 import { Command } from './Copy'
-import { answerOf, draftOf, lockAnswer, OTHER, picked, sendWords, type Draft } from './questions'
+import { answerOf, draftOf, lockAnswer, picked, sendWords, typedIn, type Draft } from './questions'
 
 /** Resolves with whether Hermes took the answer. */
 export type RequestAnswer = (requestId: RequestId, reply: RequestReply) => Promise<boolean>
@@ -70,6 +72,31 @@ function SecretCard({ card, onAnswer }: CardProps<Secret>) {
   )
 }
 
+interface AnswerBoxProps {
+  readonly value: string
+  /** Whether the box sits under choices, where it is named Other, as Hermes's own choices may call it. */
+  readonly other: boolean
+  readonly describedBy?: string | undefined
+  readonly onChange: (typed: string) => void
+}
+
+/** An answer in the person's own words. It grows with its text and sends its form with the message box's send key. */
+export function AnswerBox({ value, other, describedBy, onChange }: AnswerBoxProps) {
+  const sendKey = useTopic('sendKey') ?? 'enter'
+  return (
+    <textarea
+      className="typed" rows={1} value={value} aria-describedby={describedBy}
+      aria-label={other ? 'Other: your answer' : 'Your answer'} placeholder={other ? 'Other: write your own answer…' : 'Write your answer…'}
+      onChange={event => onChange(event.currentTarget.value)}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || !sendsMessage(event, sendKey)) return
+        event.preventDefault()
+        event.currentTarget.form?.requestSubmit()
+      }}
+    />
+  )
+}
+
 interface QuestionProps {
   readonly card: Questions
   readonly question: QuestionView
@@ -81,31 +108,29 @@ interface QuestionProps {
 function Question({ card, question, draft, onDraft, onLock }: QuestionProps) {
   const group = useId()
   const busy = card.busy !== null
-  const answer = answerOf(draft)
+  const answer = answerOf(question, draft)
   const type = question.multi ? 'checkbox' : 'radio'
+  const shadowed = !question.multi && draft.picks.length > 0 && draft.typed.trim() !== ''
   const send = (event: FormEvent) => {
     event.preventDefault()
     if (answer !== null && !busy) onLock(answer)
   }
-  const choice = (label: string | typeof OTHER, checked: boolean, words: string) => (
-    <label key={words} className="pick">
-      <input type={type} name={group} checked={checked} onChange={event => onDraft(picked(question, draft, label, event.currentTarget.checked))} />
-      {words}
-    </label>
-  )
   return (
     <form className="question" onSubmit={send}>
       <fieldset disabled={busy}>
         <legend data-find={fieldId(card.key, `question ${card.questions.indexOf(question)}`)}>{question.text}</legend>
         {question.multi && <p className="hint">Pick all that apply</p>}
-        {question.choices.map(label => choice(label, draft.picks.includes(label), label))}
-        {question.choices.length > 0 && choice(OTHER, draft.other !== null, 'Other')}
-        {draft.other !== null && (
-          <input
-            className="other" aria-label="Your answer" value={draft.other} autoFocus={question.choices.length > 0}
-            onChange={event => onDraft({ ...draft, other: event.currentTarget.value })}
-          />
-        )}
+        {question.choices.map(label => (
+          <label key={label} className="pick">
+            <input type={type} name={group} checked={draft.picks.includes(label)} onChange={event => onDraft(picked(question, draft, label, event.currentTarget.checked))} />
+            {label}
+          </label>
+        ))}
+        <AnswerBox
+          value={draft.typed} other={question.choices.length > 0} describedBy={shadowed ? `${group}-sends` : undefined}
+          onChange={typed => onDraft(typedIn(question, draft, typed))}
+        />
+        {shadowed && <p className="hint" id={`${group}-sends`}>Sends your pick, not what you typed. Type again to send your own words.</p>}
       </fieldset>
       <div className="choices">
         <button type="submit" className="primary" disabled={answer === null || busy}>{card.busy === 'sending' ? SENDING : sendWords(card, question)}</button>
