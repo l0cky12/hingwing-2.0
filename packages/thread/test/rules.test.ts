@@ -809,6 +809,11 @@ describe('what Hermes says', () => {
     expect(checkThread(view)).toEqual([])
   })
 
+  it('says how this window handed words to the turn, and nothing for words read from stored rows', () => {
+    const view = threadView(session({ history: [settled([{ kind: 'steer', text: 'use ISO dates', by: 'steer' }, { kind: 'steer', text: 'skip the tag', by: 'redirect' }, { kind: 'steer', text: 'stored' }])] }), CLOCK)
+    expect(view.turns[0]?.nodes.map(node => (node.kind === 'steer' ? node.by : node.kind))).toEqual(['steer', 'redirect', null])
+  })
+
   it('offers to tell Hermes what to do instead only on an approval that can be denied', () => {
     const asking = (choices: readonly string[]) => {
       const card = nodesOf(running([{ ...approval({ s: 'waiting', error: null }), ask: { kind: 'approval', command: 'rm -rf x', reason: null, choices } }]))[0]

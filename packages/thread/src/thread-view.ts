@@ -117,7 +117,8 @@ export type ThreadNode =
   /** A line Hermes showed beside the conversation, in its own words. */
   | { readonly kind: 'status'; readonly key: string; readonly about: StatusAbout; readonly text: string }
   /** Words the user put into the turn while it ran. */
-  | { readonly kind: 'steer'; readonly key: string; readonly text: string }
+  /** `by`: how this window handed the words over, which the thread says under them. null when it did not, as for a stored row. */
+  | { readonly kind: 'steer'; readonly key: string; readonly text: string; readonly by: 'steer' | 'redirect' | null }
   | { readonly kind: 'closed'; readonly key: string; readonly asked: Asked; readonly end: RequestEnd; readonly words: string }
 
 /**
@@ -376,7 +377,7 @@ function turnView(turn: Pick<Turn, 'id' | 'request' | 'items'> & Partial<Pick<Se
           ? { kind: 'status', key, about: item.about, text: item.text }
           : { kind: 'notice', key, tone: NOTICE_TONES[item.level], text: item.text, detail: item.detail }
       case 'steer':
-        return { kind: 'steer', key, text: item.text }
+        return { kind: 'steer', key, text: item.text, by: item.by ?? null }
     }
   })
   return {
