@@ -14,6 +14,7 @@ import { BACKUP_KEYS, MASKED, type ChatSeed, type Fixture, type FixtureStep, typ
 import { launchBookOf, type MemoryBook } from './memory-book'
 import { checkParams } from './params'
 import { RuleBook } from './rules'
+import { TaskModelBook } from './task-models'
 import { ScriptedRooms } from './rooms'
 import { ScriptedVault } from './vault'
 import { ScriptedToolServers } from './tool-servers'
@@ -1059,6 +1060,8 @@ export class ScriptedGateway {
   private approvals: ApprovalMode | null
   /** The command rules of every profile, from the header's `rules`. null: the Hermes has no `/api/config` for Highwing to read, and `config.get` of `mtime` is refused. */
   readonly rules: RuleBook | null
+  /** The side-task models of every profile, from the header's `taskModels`. null: the Hermes has neither route. */
+  readonly taskModels: TaskModelBook | null
   private readonly profiles: Obj[]
   private readonly souls: Map<string, string>
   /** profile -> its installed skills, each turned on or off as `profiles.configure` last left it. */
@@ -1136,6 +1139,7 @@ export class ScriptedGateway {
     this.profiles = isObject(profiles) && Array.isArray(profiles.profiles) ? profiles.profiles.filter(isObject) : []
     this.home = this.profiles.map(row => (row.is_default === true ? row.name : undefined)).find(isText) ?? 'default'
     this.rules = fixture.header.rules === undefined ? null : new RuleBook(fixture.header.rules, this.home)
+    this.taskModels = fixture.header.taskModels === undefined ? null : new TaskModelBook(fixture.header.taskModels)
     this.memory = fixture.header.memory === undefined ? null : launchBookOf(fixture.header.memory)
     this.storyIsBotChatOf = fixture.header.homeBotChat === false ? null : this.home
     const seededChats = Object.entries(fixture.header.chats ?? {}).flatMap(([profile, seeds]) => seeds.map(seed => seeded(profile, seed)))

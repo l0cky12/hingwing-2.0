@@ -3,12 +3,13 @@ import { GENERATED_MAX_BYTES, MARK_SETS, PICTURE_RULE, type BotCreated, type Bot
 import type { Backup, BotModelSettings, Command, ModelMenu, ModelSaved, Outcome, Refusal } from './domain/command'
 import type { BotManagers } from './domain/passwords'
 import type { Plugin, PluginInstalled, PluginSwitched } from './domain/plugins'
+import { parseTaskModels, SET_MODEL_PATH, TASK_MODELS_PATH, type TaskModel } from './domain/task-models'
 import { parseBotToolsets, parseToolsetSwitched, toolsetPath, TOOLSETS_PATH, type ToolsetsRead, type ToolsetSwitched } from './domain/toolsets'
 import type { ModelId, ModelOption, SessionId } from './domain/session'
 import type { Skill } from './domain/skills'
 import type { Added, ServerSetup, Tested, ToolServer } from './domain/tool-servers'
 import { NOT_CONNECTED } from './open'
-import { METHOD_NOT_FOUND, Offline, RpcRefusal, TimedOut, type CallHermes, type Connection } from './wire/link'
+import { METHOD_NOT_FOUND, Offline, RpcRefusal, TicketRefused, TimedOut, type CallHermes, type Connection } from './wire/link'
 import {
   descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDraft, parsePetPicture, parsePets,
   parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
@@ -546,6 +547,54 @@ export async function setToolset(call: CallHermes, bot: BotId | null, name: stri
   }
   const switched = answer?.status === 200 ? parseToolsetSwitched(answer.body, { name, enabled }) : null
   return switched === null ? { ok: false, refusal: { kind: 'offline', message: `Highwing couldn't reach Hermes, so ${name} wasn't switched.` } } : { ok: true, value: switched }
+}
+
+const CANT_SET_TASKS = "This Hermes can't set side-task models from Highwing. Update Hermes."
+const TASKS_UNSURE = "Highwing couldn't tell whether Hermes saved that change."
+const TASK_REFUSED = "Hermes didn't change that side task."
+const RESET_TASKS = '__reset__'
+
+/** An answer, or `unminted` when Hermes gave no ticket for the request, as a Hermes that predates the HTTP routes does. null: no answer. */
+async function askTasks(call: CallHermes, ask: Parameters<CallHermes>[0]): Promise<Awaited<ReturnType<CallHermes>> | 'unminted' | null> {
+  return call(ask).catch((error: unknown) => (error instanceof TicketRefused ? 'unminted' : null))
+}
+
+export async function readTaskModels(call: CallHermes, bot: BotId): Promise<Outcome<readonly TaskModel[]>> {
+  const answer = await askTasks(call, { method: 'GET', path: TASK_MODELS_PATH, profile: bot, ms: TOOLSET_MS })
+  if (answer === 'unminted' || (answer !== null && NO_TOOLSET_ROUTE.has(answer.status))) return { ok: false, refusal: { kind: 'unsupported', message: CANT_SET_TASKS } }
+  if (answer?.status === 200) {
+    const tasks = parseTaskModels(answer.body)
+    return tasks === null ? { ok: false, refusal: { kind: 'unsupported', message: "Hermes answered with side tasks Highwing can't read." } } : { ok: true, value: tasks }
+  }
+  return { ok: false, refusal: { kind: 'offline', message: "Highwing couldn't reach Hermes to read its side tasks." } }
+}
+
+async function writeTaskModel(call: CallHermes, bot: BotId, json: Readonly<Record<string, unknown>>): Promise<Outcome<ModelSaved>> {
+  const answer = await askTasks(call, { method: 'POST', path: SET_MODEL_PATH, profile: bot, profileIn: 'query', json, ms: TOOLSET_MS })
+  if (answer === 'unminted' || (answer !== null && NO_TOOLSET_ROUTE.has(answer.status))) return { ok: false, refusal: { kind: 'unsupported', message: CANT_SET_TASKS } }
+  const fields: Readonly<Record<string, unknown>> = typeof answer?.body === 'object' && answer.body !== null ? (answer.body as Readonly<Record<string, unknown>>) : {}
+  if (answer?.status === 400 || answer?.status === 503) {
+    const detail = typeof fields.detail === 'string' ? fields.detail.trim() : ''
+    return { ok: false, refusal: { kind: 'rejected', message: detail === '' ? TASK_REFUSED : sentence(detail) } }
+  }
+  if (answer?.status === 200) {
+    if (fields.ok === true) return SAVED
+    const message = fields.confirm_message
+    if (fields.confirm_required === true && typeof message === 'string' && message.trim() !== '') return { ok: true, value: { saved: false, confirm: message.trim() } }
+  }
+  return { ok: false, refusal: { kind: 'offline', message: TASKS_UNSURE } }
+}
+
+/** A costly model is saved only once the call comes back with `confirm_expensive_model` (models.py:400-451). Leaving `reasoning_effort` out keeps the task's own. */
+export const setTaskModel = (call: CallHermes, bot: BotId, task: string, model: ModelOption | null, confirm: boolean): Promise<Outcome<ModelSaved>> =>
+  writeTaskModel(call, bot, {
+    scope: 'auxiliary', task, provider: model === null ? 'auto' : model.provider, model: model === null ? '' : model.id,
+    ...(confirm && model !== null ? { confirm_expensive_model: true } : {})
+  })
+
+export async function resetTaskModels(call: CallHermes, bot: BotId): Promise<Outcome> {
+  const done = await writeTaskModel(call, bot, { scope: 'auxiliary', task: RESET_TASKS, provider: 'auto', model: '' })
+  return done.ok ? { ok: true, value: undefined } : done
 }
 
 export const removeToolServer = (conn: Wire, bot: BotId | null, name: string): Promise<Outcome<readonly ToolServer[]>> =>
