@@ -1,7 +1,7 @@
 import type { Feed, Hermes } from '@highwing/hermes'
 import type { Bots } from '@highwing/hermes/domain'
 
-export const MARKS = ['window', 'link', 'bots'] as const
+const MARKS = ['window', 'link', 'bots'] as const
 export type Mark = typeof MARKS[number]
 
 /** Takes each mark the first time it comes, and writes one line of the ms from `now()`'s zero to each once all of them are in. */
