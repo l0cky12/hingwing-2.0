@@ -198,13 +198,6 @@ export interface BotEdit {
   readonly persona?: string
 }
 
-/**
- * Whether Hermes can delete a bot for Highwing. False for every Hermes so far: the gateway serves no `profiles.delete`
- * (tui_gateway/methods_profiles.py:271-451 has list, create, describe, configure, set_asset and get_asset), and nothing it
- * advertises says whether it could. Set it true together with that call, never by trying a delete.
- */
-export const DELETES_BOTS: boolean = false
-
 /** Hermes's profile routes (hermes_cli/web_routers/profiles.py:760-762, :906-924). The socket has no call that deletes a profile. */
 export const PROFILES_PATH = '/api/profiles'
 export const profilePath = (bot: BotId): string => `${PROFILES_PATH}/${encodeURIComponent(bot)}`

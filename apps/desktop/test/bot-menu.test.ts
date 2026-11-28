@@ -1,8 +1,8 @@
-import { DELETES_BOTS, rosterOf, type BotFacts, type BotId, type BotMark, type Bots, type GroupId } from '@highwing/hermes/domain'
+import { rosterOf, type BotFacts, type BotId, type BotMark, type Bots, type GroupId } from '@highwing/hermes/domain'
 import { describe, expect, it } from 'vitest'
-import { anchorOf, botMenuOf, DELETE_WORDS, deleteRefusal, groupMenuOf, MENUS, type MenuOwner, type OpenMenu } from '../src/renderer/bots/bot-menu'
+import { afterDelete, anchorOf, botMenuOf, DELETE_WORDS, deleteRefusal, groupMenuOf, MENUS, type MenuOwner, type OpenMenu } from '../src/renderer/bots/bot-menu'
 import { EDGE, GAP, isMenuKey, keyMove, placeMenu, type Box } from '../src/renderer/chrome/popup-menu'
-import { afterGroupOf, fallbackOf, openerTarget } from '../src/renderer/bots/focus'
+import { afterBotOf, afterGroupOf, fallbackOf, openerTarget } from '../src/renderer/bots/focus'
 import { busyIn, focusAfter, runsAt, SAID, type MarkRun } from '../src/renderer/bots/marks'
 import { listOf } from '../src/renderer/bots/roster-view'
 import { sidebarOf, type BotPlace } from '../src/renderer/bots/sidebar-view'
@@ -13,9 +13,9 @@ const roster = listed(fact('default', 'Hermes', { isDefault: true, hidden: true 
 if (roster.state !== 'listed' || roster.roster.featured === null) throw new Error('expected a listed roster with a default bot')
 const hermes = roster.roster.featured
 const editor = roster.roster.sections.flatMap(section => section.bots).find(bot => bot.id === 'editor')!
-const words = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured).map(group => group.map(item => item.label))
-const actions = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured).flat().map(item => item.action)
-const blocks = (place: BotPlace, featured: boolean, deletes?: boolean) =>
+const words = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured, true).map(group => group.map(item => item.label))
+const actions = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured, true).flat().map(item => item.action)
+const blocks = (place: BotPlace, featured: boolean, deletes: boolean) =>
   botMenuOf(featured ? hermes : editor, place, featured, deletes).flat().flatMap(item => (item.block === null ? [] : [[item.action, item.block]]))
 
 describe("a bot's menu", () => {
@@ -58,10 +58,9 @@ describe("a bot's menu", () => {
   })
 
   it('blocks only Delete… on a Hermes that cannot delete bots, saying how to delete one on the Hermes machine', () => {
-    expect(DELETES_BOTS).toBe(false)
-    const how = deleteRefusal(editor, false)
-    for (const place of ['pinned', 'section', 'hidden'] as const) expect(blocks(place, false), place).toEqual([['delete', how]])
-    expect(blocks('card', false)).toEqual([])
+    const how = "This Hermes can't delete bots from Highwing. To delete Editor, run hermes profile delete editor on the Hermes machine."
+    for (const place of ['pinned', 'section', 'hidden'] as const) expect(blocks(place, false, false), place).toEqual([['delete', how]])
+    expect(blocks('card', false, false)).toEqual([])
   })
 
   it('can use every item of a normal bot on a Hermes that deletes bots, and still blocks Delete… on the default bot', () => {
@@ -85,6 +84,33 @@ describe("a group chat's menu", () => {
 
   it('says what deleting takes, and that Hermes cannot bring it back', () => {
     expect(DELETE_WORDS.group).toBe("Hermes ends this group chat and deletes its messages. It can't bring them back.")
+    expect(DELETE_WORDS.bot('Editor')).toBe("Hermes stops Editor and deletes it, with its chats, memory, skills, routines and settings. It can't bring them back.")
+  })
+})
+
+describe("a bot's delete dialog, once Hermes answered", () => {
+  const EDITOR = id('editor')
+
+  it('closes when the bot is deleted with nothing left to do', () => {
+    expect(afterDelete(editor, { ok: true, value: { bot: EDITOR, retry: null } })).toBeNull()
+  })
+
+  it('stays to give the command Hermes names when it could not finish', () => {
+    expect(afterDelete(editor, { ok: true, value: { bot: EDITOR, retry: 'hermes profile purge-identity editor' } })).toEqual({ bot: editor, phase: 'pending', retry: 'hermes profile purge-identity editor' })
+  })
+
+  it("shows Hermes's refusal, and for a Hermes that can't delete bots the same words as the blocked menu item", () => {
+    expect(afterDelete(editor, { ok: false, refusal: { kind: 'stale', message: 'Hermes no longer has this bot.' } })).toEqual({ bot: editor, phase: 'refused', why: 'Hermes no longer has this bot.' })
+    expect(afterDelete(editor, { ok: false, refusal: { kind: 'unsupported', message: "This Hermes can't delete bots from Highwing." } }))
+      .toEqual({ bot: editor, phase: 'refused', why: "This Hermes can't delete bots from Highwing. To delete Editor, run hermes profile delete editor on the Hermes machine." })
+  })
+
+  it('moves focus, once the row leaves, to the row below it, else the one above, else the search', () => {
+    const bots = listed(fact('default', 'Hermes', { isDefault: true }), fact('editor', 'Editor'), fact('rae', 'Rae'), fact('sam', 'Sam'))
+    const view = sidebarOf(listOf(bots, null), false, null)
+    const row = (bot: string) => ({ to: 'row', bot })
+    expect(afterBotOf(id('rae'), view)).toEqual([row('sam'), row('editor'), row('default'), { to: 'search' }])
+    expect(afterBotOf(id('sam'), view)).toEqual([row('rae'), row('editor'), row('default'), { to: 'search' }])
   })
 })
 
