@@ -1,6 +1,8 @@
 import type { BackgroundProcess, CommandOutcome, ControlAction, ProcessId, SessionControl } from '@highwing/hermes/domain'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { countsDown, goalParts, heartbeatParts, loopParts, pressesOf, processesWords, processState, ranWords, VERDICT_WORDS, type Card, type Press } from './stack'
+import { ICON } from '../chrome/PopupMenu'
+import { CopyButton } from '../chat/Copy'
+import { countsDown, goalParts, heartbeatParts, lastLines, loopParts, pressesOf, processChip, processesParts, processesWords, ranWords, tookWords, VERDICT_WORDS, type Card, type Press, type ProcessChip } from './stack'
 
 interface StatusStackProps {
   readonly processes: readonly BackgroundProcess[]
@@ -12,6 +14,12 @@ interface StatusStackProps {
 
 type Row = Card | 'processes'
 type Said = { readonly words: string; readonly refused: boolean } | null
+
+function flip<T>(held: ReadonlySet<T>, item: T): ReadonlySet<T> {
+  const next = new Set(held)
+  if (!next.delete(item)) next.add(item)
+  return next
+}
 
 function useNow(ticking: boolean): number {
   const [now, setNow] = useState(Date.now)
@@ -29,13 +37,15 @@ interface PanelProps {
   readonly parts: readonly string[]
   readonly open: boolean
   readonly onToggle: () => void
+  readonly live?: boolean
   readonly children: ReactNode
 }
 
-function Panel({ title, parts, open, onToggle, children }: PanelProps) {
+function Panel({ title, parts, open, onToggle, live = false, children }: PanelProps) {
   return (
     <div className={open ? 'panel open' : 'panel'}>
       <button type="button" className="head" aria-expanded={open} onClick={onToggle}>
+        {live && <span className="live" aria-hidden="true" />}
         <span className="title">{title}</span>
         {parts.map(part => <span key={part} className="count"> {part}</span>)}
         <span className="chev" aria-hidden="true" />
@@ -45,11 +55,21 @@ function Panel({ title, parts, open, onToggle, children }: PanelProps) {
   )
 }
 
+const GLYPH: Readonly<Record<ProcessChip['is'], ReactNode>> = {
+  running: <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />,
+  done: <path d="M20 6 9 17l-5-5" />,
+  failed: <path d="M18 6 6 18M6 6l12 12" />,
+  stopped: <rect width="10" height="10" x="7" y="7" rx="1" />,
+  lost: <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" />,
+  ended: <path d="M5 12h14" />
+}
+
 export function StatusStack({ processes, control, disabled, onKill, onControl }: StatusStackProps) {
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set())
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState<{ readonly card: Card; readonly press: Press } | null>(null)
   const [said, setSaid] = useState<Said>(null)
+  const [whole, setWhole] = useState<ReadonlySet<ProcessId>>(new Set())
   const trigger = useRef<HTMLButtonElement | null>(null)
   const goal = control?.goal ?? null
   const loop = control?.loop ?? null
@@ -57,11 +77,8 @@ export function StatusStack({ processes, control, disabled, onKill, onControl }:
   const now = useNow(loop !== null && countsDown(loop))
   const off = disabled || sending
 
-  const toggle = (row: Row) => setOpen(held => {
-    const next = new Set(held)
-    if (!next.delete(row)) next.add(row)
-    return next
-  })
+  const toggle = (row: Row) => setOpen(held => flip(held, row))
+  const toggleWhole = (id: ProcessId) => setWhole(held => flip(held, id))
 
   const send = async <T,>(call: () => Promise<CommandOutcome<T>>, words: (value: T) => string | null) => {
     setSending(true)
@@ -109,19 +126,37 @@ export function StatusStack({ processes, control, disabled, onKill, onControl }:
       {(processes.length > 0 || goal !== null || loop !== null || heartbeat !== null) && (
         <section className="status-stack" aria-label="Working beside the chat">
           {processes.length > 0 && (
-            <Panel title={processesWords(processes)} parts={[]} open={open.has('processes')} onToggle={() => toggle('processes')}>
-              {processes.map(process => (
-                <section key={process.id} className="process">
-                  <p className="process-head">
-                    <code>{process.command}</code>
-                    <span>{processState(process)}</span>
-                    {process.state.s === 'running' && (
-                      <button type="button" aria-label="Stop process" disabled={off} onClick={() => void send(() => onKill(process.id), () => null)}>Stop</button>
+            <Panel
+              title={processesWords(processes)} parts={processesParts(processes)} live={processes.some(process => process.state.s === 'running')}
+              open={open.has('processes')} onToggle={() => toggle('processes')}
+            >
+              {processes.map(process => {
+                const chip = processChip(process)
+                const took = tookWords(process)
+                const shown = whole.has(process.id)
+                const tail = lastLines(process.tail)
+                return (
+                  <section key={process.id} className={`process ${chip.is}`}>
+                    <div className="process-head">
+                      <button type="button" className="command" aria-expanded={shown} onClick={() => toggleWhole(process.id)}>
+                        <code>{process.command}</code>
+                      </button>
+                      <span className="outcome"><svg {...ICON}>{GLYPH[chip.is]}</svg>{chip.words}</span>
+                      {took !== null && <span className="took">{took}</span>}
+                      {chip.is === 'running' && (
+                        <button type="button" className="stop" aria-label="Stop process" disabled={off} onClick={() => void send(() => onKill(process.id), () => null)}>Stop</button>
+                      )}
+                    </div>
+                    {shown && <div className="copyable whole"><pre>{process.command}</pre><CopyButton text={process.command} name="Copy command" /></div>}
+                    {process.tail !== '' && <pre className="tail">{shown ? process.tail.replace(/\n$/, '') : tail.shown}</pre>}
+                    {tail.cut > 0 && (
+                      <button type="button" className="more" aria-expanded={shown} onClick={() => toggleWhole(process.id)}>
+                        {shown ? 'Show less' : `Show full output (${tail.cut} more ${tail.cut === 1 ? 'line' : 'lines'})`}
+                      </button>
                     )}
-                  </p>
-                  {process.tail !== '' && <pre>{process.tail}</pre>}
-                </section>
-              ))}
+                  </section>
+                )
+              })}
             </Panel>
           )}
           {goal !== null && (
