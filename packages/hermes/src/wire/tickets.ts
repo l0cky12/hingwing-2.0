@@ -116,13 +116,14 @@ export function transcribeWith(run: RunHermes, reach: (origin: string) => Promis
 }
 
 /** A fresh ticket per request: Hermes's ticket is single use and lives 30 seconds (gateway-ssh-clients.md, client rule 3). One bound to `ask.profile`'s home when it names one. */
-export function callWith(run: RunHermes, forward: (origin: string) => Promise<string>): CallHermes {
+export function callWith(run: RunHermes, forward: (origin: string, ms: number) => Promise<string>): CallHermes {
   return async ask => {
     const serve = await run(SERVE, { deadlineMs: SERVE_MS, input: askNativeHttp(ask.profile) })
     const minted = serve.ok ? httpTicketOf(serve.code, serve.stdout) : { refused: null }
     if ('refused' in minted) throw new TicketRefused(minted.refused)
     const { path, json } = profiled(ask)
-    return sendWithTicket(await forward(minted.origin), minted.ticket, { method: ask.method, path, json, ms: READ_MS })
+    const ms = ask.ms ?? READ_MS
+    return sendWithTicket(await forward(minted.origin, ms), minted.ticket, { method: ask.method, path, json, ms })
   }
 }
 

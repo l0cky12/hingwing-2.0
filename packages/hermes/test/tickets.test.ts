@@ -178,8 +178,9 @@ describe('callWith', () => {
     const ran: { readonly args: string; readonly input: string | undefined }[] = []
     const run: RunHermes = async (args, { input }) => (ran.push({ args: args.join(' '), input }), serve)
     const forwarded: string[] = []
-    const call = callWith(run, async from => (forwarded.push(from), origin))
-    return { call, ran, forwarded }
+    const waits: number[] = []
+    const call = callWith(run, async (from, ms) => (forwarded.push(from), waits.push(ms), origin))
+    return { call, ran, forwarded, waits }
   }
 
   it('asks --serve for a native-http ticket with no profile, and sends it as the one header of one GET, with no Origin', async () => {
@@ -213,6 +214,14 @@ describe('callWith', () => {
     expect(headers['content-type']).toBe('application/json')
     expect(headers['x-hermes-gateway-ticket']).toBe('edit')
     expect(headers.origin).toBeUndefined()
+  })
+
+  it("gives the forward a request's own deadline, so a relay waits as long as Hermes may take, and 10 s otherwise", async () => {
+    const gateway = await listener()
+    const far = calling(ticketAt('http://127.0.0.1:4100'), gateway.origin)
+    await far.call({ method: 'PUT', path: '/api/tools/toolsets/web', profile: null, json: { enabled: true }, ms: 30_000 })
+    await far.call({ method: 'GET', path: '/api/plugins/kanban/board', profile: null })
+    expect(far.waits).toEqual([30_000, 10_000])
   })
 
   it('mints a new ticket for every request', async () => {
@@ -324,5 +333,9 @@ describe('profiled', () => {
 
   it("names the profile in a PUT's body, and never in its query", () => {
     expect(profiled({ method: 'PUT', path: '/api/config', profile: 'ada', json: { config: { a: 1 } } })).toEqual({ path: '/api/config', json: { config: { a: 1 }, profile: 'ada' } })
+  })
+
+  it("names the profile in a PUT's query, and not its body, for a route that reads it there", () => {
+    expect(profiled({ method: 'PUT', path: '/api/tools/toolsets/web', profile: 'a b', profileIn: 'query', json: { enabled: true } })).toEqual({ path: '/api/tools/toolsets/web?profile=a%20b', json: { enabled: true } })
   })
 })

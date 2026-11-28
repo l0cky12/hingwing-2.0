@@ -3,7 +3,7 @@ import type { BotId } from '../src/domain/bots'
 import { holdsEdit, parseCommandRules, RULE_KINDS, ruleOf, withEdit } from '../src/domain/rules'
 import { openHermes } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
-import { scriptedDialer, type Fixture } from '../src/testing/fixture'
+import { noCall, scriptedDialer, type Fixture } from '../src/testing/fixture'
 import { configCall, RuleBook } from '../src/testing/rules'
 import { parseConfigStamp } from '../src/wire/parse'
 import { callsIn, WITH_BOTS } from './support/errand'
@@ -13,7 +13,7 @@ const RULES = { allow: ['delete in root path', 'podman *'], deny: ['git push --f
 async function launched(fixture: Fixture) {
   const clock = manualClock()
   const script = scriptedDialer(fixture, { clock })
-  const hermes = openHermes({ dial: script, clock, client: { name: 'highwing-test', version: '0.0.0' } })
+  const hermes = openHermes({ call: noCall, dial: script, clock, client: { name: 'highwing-test', version: '0.0.0' } })
   await clock.advance(0)
   return { hermes, script, calls: () => callsIn(script.received).filter(call => call.method === 'config.get') }
 }

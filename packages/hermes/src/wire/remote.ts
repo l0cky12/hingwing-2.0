@@ -1,6 +1,6 @@
 import { machineOf, type SshHost } from '../domain/reach'
 import { DialError, dialWith, type CallHermes, type Clock, type Dialer, type Mint } from './link'
-import { relay, sshExec } from './ssh'
+import { relay, sshExec, UPGRADE_MS } from './ssh'
 import { callWith, mintWith, transcribeWith, type RunHermes } from './tickets'
 import { TRANSCRIBE_MS, type Transcribe } from './transcribe'
 
@@ -48,10 +48,11 @@ export function remoteRoute(host: SshHost, options: { readonly sshBin?: string; 
       return local
     }
   })
-  const call = callWith(run, async origin => {
+  const call = callWith(run, async (origin, ms) => {
     const tunnel = tunnelOf(origin, 'http:')
     if (tunnel === null) throw new Error('Hermes named an HTTP address Highwing cannot forward.')
-    return `http://127.0.0.1:${await relay(host, tunnel.port, { ...options, signal })}`
+    // The far side stays silent until Hermes answers, so the relay waits as long as the request may.
+    return `http://127.0.0.1:${await relay(host, tunnel.port, { ...options, signal, firstByteMs: Math.max(ms, UPGRADE_MS) })}`
   })
 
   /** A dial that a dispose cut short fails as `dropped`, whatever its killed ssh looked like. */

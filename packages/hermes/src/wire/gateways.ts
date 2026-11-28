@@ -450,7 +450,7 @@ export function gatewaysByUrl(deps: GatewayDeps): Gateways {
       const call: CallHermes = async ask => {
         if (namesCurrent(ask)) throw new Error(CURRENT_IS_OWN)
         const { path, json } = profiled(ask)
-        const sent = (bearer: string) => send(ask.method, `${url}${path}`, { bearer, signal: life.signal, ...(json === undefined ? {} : { json }) })
+        const sent = (bearer: string) => send(ask.method, `${url}${path}`, { bearer, signal: life.signal, ...(json === undefined ? {} : { json }), ...(ask.ms === undefined ? {} : { ms: ask.ms }) })
         const held = loginOf(url)
         const bearer = await held.bearer()
         const answer = await sent(bearer)

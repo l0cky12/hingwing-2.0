@@ -83,13 +83,17 @@ export interface HttpAnswer { readonly status: number; readonly body: unknown }
 
 /**
  * One request of the gateway's HTTP API. `profile` names the bot whose config or data it is, and null the profile
- * the route's own credential belongs to. `json` is a PUT's body.
+ * the route's own credential belongs to. `json` is a PUT's body. `profileIn: 'query'` is for a PUT route that reads
+ * the profile from its query, as the toolset routes do (hermes_cli/web_routers/tools.py:274-336). `ms`: how long
+ * Hermes may take to answer, for a request that does its work before it answers. Default 10 s.
  */
 export interface HermesAsk {
   readonly method: 'GET' | 'PUT'
   readonly path: string
   readonly profile: string | null
   readonly json?: Readonly<Record<string, unknown>>
+  readonly profileIn?: 'query'
+  readonly ms?: number
 }
 
 /**
@@ -98,10 +102,10 @@ export interface HermesAsk {
  */
 export type CallHermes = (ask: HermesAsk) => Promise<HttpAnswer>
 
-/** Where a request names its profile: a GET in its query, a PUT in its body, as Hermes's routes read them. */
-export function profiled({ method, path, profile, json }: HermesAsk): { readonly path: string; readonly json: Readonly<Record<string, unknown>> | undefined } {
+/** Where a request names its profile: a GET in its query, a PUT in its body unless it says otherwise, as Hermes's routes read them. */
+export function profiled({ method, path, profile, json, profileIn }: HermesAsk): { readonly path: string; readonly json: Readonly<Record<string, unknown>> | undefined } {
   if (profile === null) return { path, json }
-  if (method === 'GET') return { path: `${path}${path.includes('?') ? '&' : '?'}profile=${encodeURIComponent(profile)}`, json }
+  if (method === 'GET' || profileIn === 'query') return { path: `${path}${path.includes('?') ? '&' : '?'}profile=${encodeURIComponent(profile)}`, json }
   return { path, json: { ...json, profile } }
 }
 

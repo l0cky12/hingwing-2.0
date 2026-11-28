@@ -55,7 +55,7 @@ const addressesOf = (target: Target) => byKind<readonly GatewayUrl[]>(target, { 
 /** Every gateway address a saved server can be reached at, so a sign-in is kept for as long as a way needs it. */
 const addressesIn = ({ list }: Servers) => list.flatMap(({ ways }) => ways.flatMap(addressesOf))
 
-async function savedConnection(settingsDir: string, opener: Opener, open: (dial: Dialer, place: string) => Hermes, armIntro: () => Promise<void>): Promise<ConnectionOwner> {
+async function savedConnection(settingsDir: string, opener: Opener, open: (route: Pick<Route, 'dial' | 'call'>, place: string) => Hermes, armIntro: () => Promise<void>): Promise<ConnectionOwner> {
   // An installed build takes neither variable: one would keep sign-ins unsealed, the other would cut a real sign-in short.
   const verifying = !app.isPackaged
   const signInMs = verifying && /^[1-9]\d*$/.test(HIGHWING_SIGN_IN_MS ?? '') ? Number(HIGHWING_SIGN_IN_MS) : null
@@ -149,16 +149,20 @@ app.whenReady().then(async () => {
   await attachments.sweep(new Set((await drafts.load()).flatMap(draft => draft.attachments.map(held => held.id))))
   const unread = unreadStore(join(settingsDir, UNREAD_DIR))
   // Unpackaged Electron reports its own version. The desktop package is the app version.
-  const open = (dial: Dialer, place: string) => openHermes({
-    dial, client: { name: 'highwing', version }, onPane: pane.ask, uploads: attachments,
+  const open = ({ dial, call }: Pick<Route, 'dial' | 'call'>, place: string) => openHermes({
+    dial, call, client: { name: 'highwing', version }, onPane: pane.ask, uploads: attachments,
     unread: { chats: unread.load(place), keep: chats => unread.keep(place, chats) }
   })
-  const played = fixture && scriptedDialer(fixture, {
-    timing: 'recorded', latencyMs: fixtureLatency(HIGHWING_FIXTURE_LATENCY_MS),
-    ...(HIGHWING_FIXTURE_CALLS ? { onReceived: (frame: unknown) => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(maskedFrame(frame))}\n`) } : {})
-  })
-  const owner = fixture && played
-    ? pinnedConnection(open(played, 'fixture'), fixtureCall(fixture.header, played.rules), fixtureTranscribe(fixture.header.transcribe))
+  const pinned = (held: NonNullable<typeof fixture>) => {
+    const dial = scriptedDialer(held, {
+      timing: 'recorded', latencyMs: fixtureLatency(HIGHWING_FIXTURE_LATENCY_MS),
+      ...(HIGHWING_FIXTURE_CALLS ? { onReceived: (frame: unknown) => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(maskedFrame(frame))}\n`) } : {})
+    })
+    const call = fixtureCall(held.header, dial.rules, HIGHWING_FIXTURE_CALLS ? frame => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(frame)}\n`) : undefined)
+    return pinnedConnection(open({ dial, call }, 'fixture'), call, fixtureTranscribe(held.header.transcribe))
+  }
+  const owner = fixture
+    ? pinned(fixture)
     : await savedConnection(settingsDir, opener, open, intro.armIntro)
   pane.follow(owner.setup)
   const pictureDeps = { choose: pictureFile, read: readHead, set: (bot: BotId, data: string) => owner.run({ do: 'setBotPicture', bot, data }) }

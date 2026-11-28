@@ -141,7 +141,7 @@ function harness(loaded: Settings, save: () => Promise<void> = async () => {}, a
       log.push('arm')
       await arm()
     },
-    open: (dial: Dialer, place: string) => {
+    open: ({ dial }: { readonly dial: Dialer }, place: string) => {
       const { held } = dial as Dialer & { readonly held: Opened }
       held.place = place
       return {

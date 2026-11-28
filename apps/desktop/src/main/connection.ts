@@ -1,4 +1,4 @@
-import type { CallHermes, CheckOptions, CheckResult, Dialer, Feed, Hermes, Picked, PickedRoute, Transcribe } from '@highwing/hermes'
+import type { CallHermes, CheckOptions, CheckResult, Feed, Hermes, Picked, PickedRoute, Transcribe } from '@highwing/hermes'
 import {
   currentServer, firstStep, nextServers, sameTarget, type CheckStep, type Command, type CommandOutcome, type Recording, type Server, type ServerEdit, type ServerId, type Servers, type SetupFailure, type Target,
   type Timed
@@ -39,7 +39,7 @@ export interface ConnectionDeps {
   /** The id of a server about to be made. Never one a saved server has. */
   newId(): ServerId
   /** `place`: which connection this is, the same for the same server in every run. */
-  open(dial: Dialer, place: string): Hermes
+  open(route: Pick<PickedRoute, 'dial' | 'call'>, place: string): Hermes
   armIntro(): Promise<void>
 }
 
@@ -166,7 +166,7 @@ export function ownConnection(deps: ConnectionDeps): ConnectionOwner {
 
   const connect = (server: Server, epoch: number): Open => {
     const route = deps.routeFor(server, picked => onPick(epoch, picked))
-    return { live: { server: server.id, target: server.ways[0], epoch }, hermes: deps.open(route.dial, server.id), route }
+    return { live: { server: server.id, target: server.ways[0], epoch }, hermes: deps.open(route, server.id), route }
   }
   /** Both end before this returns, so a quit that does not wait for the promise still leaves no process behind. */
   const disconnect = ({ hermes, route }: Open): Promise<void> => {

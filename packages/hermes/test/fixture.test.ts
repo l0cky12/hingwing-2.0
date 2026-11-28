@@ -3,12 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import type { BotId } from '../src/domain/bots'
 import type { RoutineId } from '../src/domain/routines'
 import { parseRoutineRuns, runsPath } from '../src/domain/runs'
 import { BOARD_PATH, taskPath } from '../src/domain/tasks'
 import type { FixtureRoutes } from '../src/testing/calls'
 import { type FixtureStep, fixtureCall, loadFixture } from '../src/testing/fixture'
 import { checkParams } from '../src/testing/params'
+import type { CallHermes } from '../src/wire/link'
 import { GATEWAY_EVENT_TYPES } from '../src/wire/contract.generated'
 
 const ERRAND = fileURLToPath(new URL('../../../fixtures/errand.jsonl', import.meta.url))
@@ -297,6 +299,7 @@ describe('loadFixture', () => {
   })
 
   describe("a routine's run history", () => {
+
     const fixtureFile = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../../../fixtures/${name}`, import.meta.url)), 'utf8')) as Record<string, unknown>
 
     const getter = (routes: FixtureRoutes) => (path: string, profile: string | null = null) => fixtureCall(routes, null)({ method: 'GET', path, profile })
@@ -343,6 +346,69 @@ describe('loadFixture', () => {
       const answer = await getter({ cron: loaded })(runsPath('4f1c2a9e0b7d' as RoutineId), 'rae')
       const chats = (fixtureFile('profiles/rae-runs.json').chats as { rae: { id: string }[] }).rae.map(chat => chat.id)
       expect(parseRoutineRuns(answer.body)?.flatMap(run => (run.chat === null ? [] : [run.chat]))).toEqual(chats)
+    })
+  })
+
+  describe('toolsets', () => {
+    const rows = JSON.parse(readFileSync(fileURLToPath(new URL('../../../fixtures/tools/switches.json', import.meta.url)), 'utf8')) as readonly { readonly name: string; readonly enabled: boolean }[]
+    const RAE = 'rae' as BotId
+    const SAM = 'sam' as BotId
+    const put = (call: CallHermes, bot: BotId | null, name: string, enabled: boolean) => call({ method: 'PUT', path: `/api/tools/toolsets/${name}`, profile: bot, profileIn: 'query', json: { enabled } })
+    const read = async (call: CallHermes, bot: BotId | null) => (await call({ method: 'GET', path: '/api/tools/toolsets', profile: bot })).body as typeof rows
+    const stateOf = (list: typeof rows) => list.map(({ name, enabled }) => `${name}:${enabled ? 'on' : 'off'}`)
+
+    it('reads the rows Hermes sends, and refuses a list that is not rows with a name and a state', () => {
+      expect(loadFixture(write([{ ...header, toolsets: rows }])).header.toolsets).toEqual(rows)
+      expect(loadFixture(write([header])).header).not.toHaveProperty('toolsets')
+      for (const bad of [{}, 'x', [{ name: 'web' }], [{ name: '', enabled: true }], [{ enabled: true }], ['web']]) {
+        const path = write([{ ...header, toolsets: bad }])
+        expect(() => loadFixture(path)).toThrow(`${path}:1: "toolsets" must be a list of the rows GET /api/tools/toolsets sends`)
+      }
+    })
+
+    it('lists the rows, and a switch flips the row it names and answers what Hermes does', async () => {
+      const ask = fixtureCall({ toolsets: rows }, null)
+      expect(stateOf(await read(ask, RAE))).toEqual(['browser:on', 'file:on', 'image_gen:off', 'discord:off'])
+      expect(await put(ask, RAE, 'image_gen', true)).toEqual({ status: 200, body: { ok: true, name: 'image_gen', platform: 'cli', enabled: true, post_setup_started: null } })
+      expect(await put(ask, RAE, 'discord', true)).toMatchObject({ status: 200, body: { platform: 'discord', enabled: true } })
+      expect(await put(ask, RAE, 'browser', false)).toMatchObject({ status: 200, body: { enabled: false } })
+      expect(stateOf(await read(ask, RAE))).toEqual(['browser:off', 'file:on', 'image_gen:on', 'discord:on'])
+    })
+
+    it('keeps each bot its own copy, taken from the header when the bot is first asked about', async () => {
+      const ask = fixtureCall({ toolsets: rows }, null)
+      await put(ask, RAE, 'file', false)
+      expect(stateOf(await read(ask, SAM))).toEqual(['browser:on', 'file:on', 'image_gen:off', 'discord:off'])
+      expect(stateOf(await read(ask, null))).toEqual(['browser:on', 'file:on', 'image_gen:off', 'discord:off'])
+      expect(stateOf(await read(ask, RAE))).toEqual(['browser:on', 'file:off', 'image_gen:off', 'discord:off'])
+      expect(rows.map(({ enabled }) => enabled), 'the header is left as it was').toEqual([true, true, false, false])
+    })
+
+    it('answers 400 for a toolset Hermes does not have, as Hermes does', async () => {
+      const ask = fixtureCall({ toolsets: rows }, null)
+      expect(await put(ask, RAE, 'nope', true)).toEqual({ status: 400, body: { detail: 'Unknown toolset: nope' } })
+      expect(stateOf(await read(ask, RAE))).toEqual(['browser:on', 'file:on', 'image_gen:off', 'discord:off'])
+    })
+
+    it('answers 404 to the list and to a switch when the fixture has no toolsets, as a Hermes without the route does', async () => {
+      const ask = fixtureCall({}, null)
+      expect(await ask({ method: 'GET', path: '/api/tools/toolsets', profile: RAE })).toMatchObject({ status: 404 })
+      expect(await put(ask, RAE, 'browser', false)).toMatchObject({ status: 404 })
+    })
+
+    it('hears every ask as the frame a gateway call would be, with the bot as its profile', async () => {
+      const heard: unknown[] = []
+      const ask = fixtureCall({ toolsets: rows }, null, frame => heard.push(frame))
+      await read(ask, RAE)
+      await put(ask, RAE, 'browser', false)
+      await put(ask, null, 'nope', true)
+      await ask({ method: 'GET', path: BOARD_PATH, profile: null })
+      expect(heard).toEqual([
+        { jsonrpc: '2.0', method: 'GET /api/tools/toolsets', params: { profile: 'rae' } },
+        { jsonrpc: '2.0', method: 'PUT /api/tools/toolsets/browser', params: { profile: 'rae', enabled: false } },
+        { jsonrpc: '2.0', method: 'PUT /api/tools/toolsets/nope', params: { profile: null, enabled: true } },
+        { jsonrpc: '2.0', method: `GET ${BOARD_PATH}`, params: { profile: null } }
+      ])
     })
   })
 

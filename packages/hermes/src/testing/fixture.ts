@@ -8,9 +8,10 @@ import { systemClock, type Reach } from '../wire/link'
 import { transcriptOf, type Transcribe } from '../wire/transcribe'
 import { isKanban, type Kanban } from './kanban'
 import type { RulesHeader } from './rules'
+import { isToolsetRows, type ToolsetRow } from './toolset-rows'
 
 export { play, playToEnd, type Moment } from './play'
-export { fixtureCall } from './calls'
+export { fixtureCall, noCall } from './calls'
 export { RuleBook, type RulesHeader } from './rules'
 export { maskedFrame, recordingDialer } from './record'
 export { fixtureLatency, scriptedDialer, type ScriptedDialer, type ScriptOptions } from './script'
@@ -179,6 +180,11 @@ export interface Fixture {
     readonly homeBotChat?: boolean
     /** The kanban plugin's replies, which the app reads over HTTP rather than the socket. Absent: the Hermes has no kanban plugin and every read of it is a 404. */
     readonly kanban?: Kanban
+    /**
+     * The rows `GET /api/tools/toolsets` answers, whose `PUT` switches them in a copy each bot keeps. Absent: the Hermes has no such route, so the Tools tab
+     * lists the chat's toolsets with no switches.
+     */
+    readonly toolsets?: readonly ToolsetRow[]
     /** Bytes the app's image loader answers with in place of the network and the disk, as base64 under the web URL or absolute path asked for. A key not here is missing. */
     readonly media?: Readonly<Record<string, string>>
     /** What Hermes's speech upload answers: `text` heard (default empty) after `delay_ms` (default 0), or a failure with `error` in its words. Absent: a Hermes with no speech-to-text. */
@@ -780,6 +786,8 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (homeBotChat !== undefined && typeof homeBotChat !== 'boolean') return '"homeBotChat" must be true or false'
   const { kanban } = value
   if (kanban !== undefined && !isKanban(kanban)) return '"kanban" must be { board, tasks }: a kanban board reply, and each card\'s detail reply by task id'
+  const { toolsets } = value
+  if (toolsets !== undefined && !isToolsetRows(toolsets)) return '"toolsets" must be a list of the rows GET /api/tools/toolsets sends, each with a "name" and a true or false "enabled"'
   const { media, transcribe } = value
   if (transcribe !== undefined && !isOneshot(transcribe)) return '"transcribe" must be { text?, error?, delay_ms? }'
   if (media !== undefined && !(isObject(media) && Object.values(media).every(bytes => typeof bytes === 'string'))) return '"media" must map a url or path to base64 bytes'
@@ -860,7 +868,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(tools === undefined ? {} : { tools: tools as readonly ToolsetSeed[] }),
     ...(listOnly === undefined ? {} : { listOnly }),
     ...(reach === undefined ? {} : { reach }), ...(homeBotChat === undefined ? {} : { homeBotChat }),
-    ...(kanban === undefined ? {} : { kanban }),
+    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }),
     ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(transcribe === undefined ? {} : { transcribe }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),

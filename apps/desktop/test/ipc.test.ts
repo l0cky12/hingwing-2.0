@@ -191,10 +191,14 @@ describe('validators', () => {
     expect(parseCommand({ do: 'plugins', bot: ' ' })).toBeNull()
     expect(parseCommand({ do: 'setPlugin', bot: 'research', key: 'image_gen/openai', enabled: false, extra: 1 })).toEqual({ do: 'setPlugin', bot: 'research', key: 'image_gen/openai', enabled: false })
     expect(parseCommand({ do: 'setPlugin', bot: null, key: 'kanban', enabled: true })).toEqual({ do: 'setPlugin', bot: null, key: 'kanban', enabled: true })
-    expect(parseCommand({ do: 'tools', sessionId: null, extra: 1 })).toEqual({ do: 'tools', sessionId: null })
-    expect(parseCommand({ do: 'tools', sessionId: 's-1' })).toEqual({ do: 'tools', sessionId: 's-1' })
-    expect(parseCommand({ do: 'tools', sessionId: ' ' })).toBeNull()
-    expect(parseCommand({ do: 'tools' })).toBeNull()
+    expect(parseCommand({ do: 'tools', bot: null, sessionId: null, extra: 1 })).toEqual({ do: 'tools', bot: null, sessionId: null })
+    expect(parseCommand({ do: 'tools', bot: 'research', sessionId: 's-1' })).toEqual({ do: 'tools', bot: 'research', sessionId: 's-1' })
+    expect(parseCommand({ do: 'tools', bot: null, sessionId: ' ' })).toBeNull()
+    expect(parseCommand({ do: 'tools', bot: ' ', sessionId: null })).toBeNull()
+    expect(parseCommand({ do: 'tools', sessionId: null })).toBeNull()
+    expect(parseCommand({ do: 'tools', bot: null })).toBeNull()
+    expect(parseCommand({ do: 'setToolset', bot: 'research', name: 'web', enabled: false, extra: 1 })).toEqual({ do: 'setToolset', bot: 'research', name: 'web', enabled: false })
+    expect(parseCommand({ do: 'setToolset', bot: null, name: 'web', enabled: true })).toEqual({ do: 'setToolset', bot: null, name: 'web', enabled: true })
     expect(parseCommand({ do: 'connectApp', slug: ' ', bot: null, connectionId: null })).toBeNull()
     expect(parseCommand({ do: 'connectApp', slug: 'github', bot: null })).toBeNull()
     expect(parseCommand({ do: 'appSignIn', opId: '', bot: null })).toBeNull()
@@ -415,6 +419,9 @@ describe('validators', () => {
     ['a plugin switch with no key', { do: 'setPlugin', bot: null, key: ' ', enabled: true }],
     ['a plugin switch with no state', { do: 'setPlugin', bot: null, key: 'kanban' }],
     ['a plugin switch for a bot with a blank name', { do: 'setPlugin', bot: ' ', key: 'kanban', enabled: true }],
+    ['a toolset switch with no name', { do: 'setToolset', bot: null, name: ' ', enabled: true }],
+    ['a toolset switch with no state', { do: 'setToolset', bot: null, name: 'web' }],
+    ['a toolset switch for a bot with a blank name', { do: 'setToolset', bot: ' ', name: 'web', enabled: true }],
     ['the tool servers of a bot with a blank name', { do: 'toolServers', bot: ' ' }],
     ['the tool servers of no bot named at all', { do: 'toolServers' }],
     ['the routines of a bot with no name', { do: 'listRoutines', bot: '' }],
@@ -625,7 +632,7 @@ describe('validators', () => {
       'done', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'preview', 'queued', 'react', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'restore', 'retitle', 'rewind', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotPicture', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTheme', 'side', 'skillText', 'snooze', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotPicture', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTheme', 'setToolset', 'side', 'skillText', 'snooze', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
       'takeControl', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
