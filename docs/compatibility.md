@@ -861,8 +861,11 @@ asks `--serve` for `{"id":1,"purpose":"native-profile-registry","profile":"<bot>
 commit 0ca6a15001 of 2026-11-13, with the profile-bound tickets Highwing's other
 HTTP calls already use. The probe carries a `native-http` ticket with no
 profile. Over a web address both calls carry the sign-in's bearer, as every
-other call there does. Nobody has tried that delete against a real Hermes, and
-a 401 or 403 shows the hint below.
+other call there does. Against a real Hermes 0.23.4 (8fc0374447) on its own
+machine, the probe answered true, `--serve` minted a registry ticket for a
+listed profile, and it refused a name with no profile as `unknown_profile`.
+Nobody has sent the delete itself to a real Hermes, and a 401 or 403 shows the
+hint below.
 
 | Answer | What Highwing does |
 | --- | --- |
