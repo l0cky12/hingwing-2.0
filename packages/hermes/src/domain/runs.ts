@@ -34,7 +34,7 @@ export interface RoutineRun {
 export const RUNS_SHOWN = 20
 
 /** Asked for the routine's bot, whose name the call adds as `?profile=`. */
-export const runsPath = (routine: RoutineId): string => `/api/cron/jobs/${encodeURIComponent(routine)}/runs?limit=${RUNS_SHOWN}`
+export const runsPath = (routine: RoutineId, limit: number = RUNS_SHOWN): string => `/api/cron/jobs/${encodeURIComponent(routine)}/runs?limit=${limit}`
 
 export const NO_REASON = 'Hermes gave no reason.'
 

@@ -1,5 +1,6 @@
 import { TOOLSETS_PATH, toolsetPath } from '../domain/toolsets'
 import { profiled, type CallHermes, type HermesAsk, type HttpAnswer } from '../wire/link'
+import { cronRestCall } from './cron-rest'
 import type { CronScript, MemoryScript } from './fixture'
 import { kanbanCall, MISSING, type Kanban } from './kanban'
 import { memoryReads } from './memory-book'
@@ -61,7 +62,7 @@ function toolsetCalls(toolsets: readonly ToolsetRow[] | undefined): (ask: Hermes
 
 /**
  * The HTTP calls a fixture run answers, as the app makes them: the kanban plugin's routes from the header's `kanban`, a
- * routine's runs from its `cron`, the Memory tab's reads from its `memory`, each bot's toolsets from its `toolsets`, and
+ * routine's runs, and the answers to run it now or change its schedule, from its `cron`, the Memory tab's reads from its `memory`, each bot's toolsets from its `toolsets`, and
  * `/api/config` from the command rules the gateway holds. Any other path is a 404, as it is on a Hermes without that route.
  * `onCalled` hears every request as the frame a gateway call would make, with the bot as `profile`.
  */
@@ -69,11 +70,13 @@ export function fixtureCall({ kanban, cron, memory, toolsets }: FixtureRoutes, r
   const memoryRead = memoryReads(memory)
   const toolsetCall = toolsetCalls(toolsets)
   return async ask => {
-    onCalled({ jsonrpc: '2.0', method: `${ask.method} ${ask.path}`, params: { profile: ask.profile, ...(ask.method === 'PUT' ? ask.json : {}) } })
+    onCalled({ jsonrpc: '2.0', method: `${ask.method} ${ask.path}`, params: { profile: ask.profile, ...(ask.method === 'GET' ? {} : ask.json) } })
     const toolsetAnswer = toolsetCall(ask)
     if (toolsetAnswer !== null) return toolsetAnswer
     const kanbanAnswer = kanbanCall(kanban, ask)
     if (kanbanAnswer !== null) return kanbanAnswer
+    const written = await cronRestCall(ask, cron)
+    if (written !== null) return written
     // The memory and runs routes read the profile from the query, where a GET carries it.
     const { path } = profiled(ask)
     const remembered = ask.method === 'GET' ? memoryRead(path) : null
