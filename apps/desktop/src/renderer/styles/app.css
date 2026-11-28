@@ -803,16 +803,34 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .side-row > .side-asked { font-weight: 400; color: var(--graphite); }
 
 .status-stack { max-width: var(--chat-width); max-height: 40vh; overflow-y: auto; box-sizing: border-box; margin: 0 auto 10px; padding: 0 28px 0 calc(28px + var(--col)); font: var(--text-md)/1.5 var(--sans); }
+.panel.open > .record { border: 1px solid var(--rule); }
+.panel > .head:focus-visible { outline-width: 1.5px; outline-offset: -1.5px; border-radius: var(--radius-sm); }
+.panel > .head .live { flex: none; align-self: center; width: 7px; height: 7px; margin-right: -8px; border-radius: var(--radius-round); background: var(--signal); animation: halo var(--duration-pulse) ease-out infinite; }
 .panel .record p, .panel .record ol { margin: 0; }
 .panel .record h4 { margin: 0; }
-.panel .quiet, .process-head > span { color: var(--graphite); font-size: var(--text-sm); }
-.process-head { display: flex; align-items: baseline; gap: 12px; margin: 0 0 4px; }
-.process-head code { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; font: var(--text-xs) var(--mono); }
-:is(.process-head, .presses) button { padding: 2px 10px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--sheet); color: var(--ink); font: 500 var(--text-sm)/1.5 var(--sans); }
-.process-head button { margin-left: auto; }
+.panel .quiet { color: var(--graphite); font-size: var(--text-sm); }
+.process { --tone: var(--graphite); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.process + .process { padding-top: 12px; border-top: 1px solid var(--rule); }
+.process.running { --tone: var(--signal); }
+.process.done { --tone: var(--moss); }
+.process.failed { --tone: var(--brick); }
+.process.lost { --tone: var(--caution); }
+.process-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.process-head .command { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink); text-align: left; }
+.process-head .command code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--code-size)/1.5 var(--mono); }
+.process-head .command:hover code { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.process .outcome { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px 1px 6px; border: 1px solid transparent; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tone) 12%, var(--sheet)); color: var(--tone); font: 500 var(--text-xs)/1.5 var(--sans); white-space: nowrap; }
+.process .outcome svg { width: 12px; height: 12px; stroke-width: 2.5; }
+.process .took { flex: none; color: var(--graphite); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.process :is(.whole > pre, .tail) { max-height: none; margin: 0; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--paper); }
+.process .whole > pre { padding-right: 72px; font: var(--code-size-sm)/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.process .more { align-self: flex-start; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--graphite); font: 500 var(--text-sm)/1.5 var(--sans); }
+.process .more:hover { color: var(--ink); }
+:is(.process-head .stop, .presses button) { padding: 2px 10px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--sheet); color: var(--ink); font: 500 var(--text-sm)/1.5 var(--sans); }
+.process-head .stop { flex: none; }
 .presses { display: flex; gap: 8px; }
-:is(.process-head, .presses) button:hover:not(:disabled) { background: var(--paper); }
-:is(.process-head, .presses) button:disabled { color: var(--graphite); }
+:is(.process-head .stop, .presses button):hover:not(:disabled) { background: var(--paper); }
+:is(.process-head .stop, .presses button):disabled { color: var(--graphite); }
 /* Hermes's queue for this chat sits over the message box, out of the thread's scroll, on a tinted sheet so a waiting message never reads as a sent one. */
 .queued-strip { max-width: var(--chat-width); max-height: 30vh; overflow-y: auto; box-sizing: border-box; margin: 0 auto 10px; padding: 0 28px 0 calc(28px + var(--col)); font: var(--text-md)/1.45 var(--sans); }
 .queued-strip > * { margin: 0; }
@@ -1367,6 +1385,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
   .diff .del { padding-left: 0; border-left: var(--line-edge) dotted CanvasText; }
 
   .step.open > .record:not(.bare), .prose .code, .approval pre { border: 1px solid CanvasText; }
+  .panel > .head .live { forced-color-adjust: none; background: Highlight; }
   .composer { border-top: 1px solid CanvasText; }
   .composer .pill, .top .bar :is(h1, .members, .pencil) { border-color: CanvasText; }
   .composer button { border: 1px solid ButtonText; }
