@@ -433,6 +433,46 @@ describe('loadFixture', () => {
     })
   })
 
+  describe('deleteBots', () => {
+    const rows = [{ name: 'default', path: '/h', is_default: true }, { name: 'editor', path: '/h/profiles/editor', is_default: false }]
+    const registryOf = () => {
+      let held = rows
+      return { rows: () => held, home: () => 'default', remove: (name: string) => { held = held.filter(row => row.name !== name) } }
+    }
+    const remove = (call: CallHermes, name: string) => call({ method: 'DELETE', path: `/api/profiles/${name}`, profile: name as BotId })
+    const list = (call: CallHermes) => call({ method: 'GET', path: '/api/profiles', profile: null })
+
+    it('reads how a delete answers, and refuses any other word', () => {
+      expect(loadFixture(write([{ ...header, deleteBots: 'pending' }])).header.deleteBots).toBe('pending')
+      expect(loadFixture(write([header])).header).not.toHaveProperty('deleteBots')
+      const path = write([{ ...header, deleteBots: true }])
+      expect(() => loadFixture(path)).toThrow(`${path}:1: "deleteBots" must be "settled" or "pending"`)
+    })
+
+    it('lists the profiles, deletes one so the list loses it, and keeps the default profile', async () => {
+      const call = fixtureCall({ deleteBots: 'settled', registry: registryOf() }, null)
+      expect(await list(call)).toEqual({ status: 200, body: { profiles: rows } })
+      expect(await remove(call, 'editor')).toEqual({ status: 200, body: { ok: true, path: '/h/profiles/editor' } })
+      expect(await list(call)).toEqual({ status: 200, body: { profiles: [rows[0]] } })
+      expect(await remove(call, 'editor'), 'gone already').toEqual({ status: 404, body: { detail: "No profile named 'editor'. See your profiles with: hermes profile list" } })
+      expect(await remove(call, 'default')).toMatchObject({ status: 400, body: { detail: expect.stringContaining('Cannot delete the default profile') } })
+    })
+
+    it("answers a pending settlement with Hermes's retry command, the profile gone all the same", async () => {
+      const call = fixtureCall({ deleteBots: 'pending', registry: registryOf() }, null)
+      expect(await remove(call, 'editor')).toEqual({
+        status: 200, body: { ok: true, path: '/h/profiles/editor', identity_settled: false, settlement_pending: true, retry_command: 'hermes profile purge-identity editor' }
+      })
+      expect(await list(call)).toEqual({ status: 200, body: { profiles: [rows[0]] } })
+    })
+
+    it('has neither route without the header, as a Hermes older than them', async () => {
+      const call = fixtureCall({ registry: registryOf() }, null)
+      expect(await list(call)).toEqual({ status: 404, body: { detail: 'No such API endpoint' } })
+      expect(await remove(call, 'editor')).toEqual({ status: 405, body: { detail: 'Method Not Allowed' } })
+    })
+  })
+
   describe('toolsets', () => {
     const rows = JSON.parse(readFileSync(fileURLToPath(new URL('../../../fixtures/tools/switches.json', import.meta.url)), 'utf8')) as readonly { readonly name: string; readonly enabled: boolean }[]
     const RAE = 'rae' as BotId

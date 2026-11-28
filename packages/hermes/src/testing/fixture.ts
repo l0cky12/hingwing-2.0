@@ -9,6 +9,7 @@ import { transcriptOf, type Transcribe } from '../wire/transcribe'
 import { isRestScript, type CronRest } from './cron-rest'
 import { isFarFiles, type FarFiles } from './files'
 import { isKanban, type Kanban } from './kanban'
+import { isDeleteBots, type DeleteBots } from './profile-rest'
 import type { RulesHeader } from './rules'
 import { isToolsetRows, type ToolsetRow } from './toolset-rows'
 
@@ -105,6 +106,12 @@ export interface Fixture {
      * `profiles.list` as an unknown method, as a Hermes older than the call does.
      */
     readonly profiles?: unknown
+    /**
+     * How `DELETE /api/profiles/<name>` answers for a bot of `profiles`, which then leaves `profiles.list`: `settled` with `ok`, `pending` with
+     * `settlement_pending` and Hermes's retry command. The default bot is a 400 and an unknown one a 404. Absent: the Hermes has neither that route
+     * nor `GET /api/profiles`, so Delete… says how to delete the bot on the Hermes machine.
+     */
+    readonly deleteBots?: DeleteBots
     /** The `warnings` every successful `profiles.create` answers with, as Hermes words a step that failed after it made the profile. Default none. */
     readonly createWarnings?: readonly string[]
     /** profile -> its SOUL.md, the persona `profiles.describe` answers. A profile not here has none. */
@@ -818,7 +825,8 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (homeBotChat !== undefined && typeof homeBotChat !== 'boolean') return '"homeBotChat" must be true or false'
   const { kanban, files } = value
   if (kanban !== undefined && !isKanban(kanban)) return '"kanban" must be { board, tasks }: a kanban board reply, and each card\'s detail reply by task id'
-  const { toolsets } = value
+  const { toolsets, deleteBots } = value
+  if (deleteBots !== undefined && !isDeleteBots(deleteBots)) return '"deleteBots" must be "settled" or "pending"'
   if (toolsets !== undefined && !isToolsetRows(toolsets)) return '"toolsets" must be a list of the rows GET /api/tools/toolsets sends, each with a "name" and a true or false "enabled"'
   if (files !== undefined && !isFarFiles(files)) return '"files" must map an absolute path to the text of the file'
   const { media, transcribe } = value
@@ -901,7 +909,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(tools === undefined ? {} : { tools: tools as readonly ToolsetSeed[] }),
     ...(listOnly === undefined ? {} : { listOnly }),
     ...(reach === undefined ? {} : { reach }), ...(homeBotChat === undefined ? {} : { homeBotChat }),
-    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(files === undefined ? {} : { files }),
+    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(deleteBots === undefined ? {} : { deleteBots }), ...(files === undefined ? {} : { files }),
     ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(transcribe === undefined ? {} : { transcribe }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),

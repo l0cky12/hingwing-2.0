@@ -13,6 +13,7 @@ import { parseEvent } from '../wire/parse'
 import { BACKUP_KEYS, MASKED, type ChatSeed, type Fixture, type FixtureStep, type PluginSeed, type Reads } from './fixture'
 import { launchBookOf, type MemoryBook } from './memory-book'
 import { checkParams } from './params'
+import type { ProfileRegistry } from './profile-rest'
 import { RuleBook } from './rules'
 import { ScriptedRooms } from './rooms'
 import { ScriptedVault } from './vault'
@@ -1060,6 +1061,12 @@ export class ScriptedGateway {
   /** The command rules of every profile, from the header's `rules`. null: the Hermes has no `/api/config` for Highwing to read, and `config.get` of `mtime` is refused. */
   readonly rules: RuleBook | null
   private readonly profiles: Obj[]
+  /** The same rows for the profile REST routes, whose delete takes a bot out of `profiles.list`. */
+  readonly registry: ProfileRegistry = {
+    rows: () => this.profiles,
+    home: () => this.home,
+    remove: name => void this.profiles.splice(0, this.profiles.length, ...this.profiles.filter(row => row.name !== name))
+  }
   private readonly souls: Map<string, string>
   /** profile -> its installed skills, each turned on or off as `profiles.configure` last left it. */
   private readonly skills: Map<string, { readonly name: string; readonly description: string; readonly body: string; enabled: boolean }[]>
