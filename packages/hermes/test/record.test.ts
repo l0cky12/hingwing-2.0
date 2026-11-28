@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { PromptId, RequestId } from '../src/domain/session'
@@ -7,9 +6,10 @@ import { openHermes } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
 import { loadFixture, MASKED, maskedFrame, noCall, playToEnd, recordingDialer, scriptedDialer, type FixtureStep } from '../src/testing/fixture'
 import { ERRAND, paramsOf, PICK, PICK_ASK, PICK_DECLINED, PROFILES, SESSION, SLASH, SUDO, SUDO_ASK, withSteps } from './support/errand'
+import { tempDir } from '../../../scripts/temp-dir'
 
 async function record(drop?: { afterPush: number; missed: number }, fixture = ERRAND) {
-  const path = join(mkdtempSync(join(tmpdir(), 'highwing-record-')), 'errand.jsonl')
+  const path = join(tempDir('highwing-record-'), 'errand.jsonl')
   const clock = manualClock()
   const script = scriptedDialer(fixture, { clock, timing: 'recorded', ...(drop === undefined ? {} : { drop }) })
   const hermes = openHermes({
@@ -70,7 +70,7 @@ describe('recordingDialer', () => {
 
   it('writes an answer to a request as a step, with a typed value masked and a decline as it was sent', async () => {
     const asks = withSteps(12, SUDO_ASK, { answer: SUDO, result: { value: MASKED } }, PICK_ASK, PICK_DECLINED)
-    const path = join(mkdtempSync(join(tmpdir(), 'highwing-record-')), 'asks.jsonl')
+    const path = join(tempDir('highwing-record-'), 'asks.jsonl')
     const clock = manualClock()
     const script = scriptedDialer(asks, { clock })
     const hermes = openHermes({ call: noCall, dial: recordingDialer(script, path, clock), clock, client: { name: 'highwing-test', version: '0' } })

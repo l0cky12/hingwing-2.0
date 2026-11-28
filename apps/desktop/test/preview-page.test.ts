@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ServerId, Session, SessionId, SshHost, Target } from '@highwing/hermes/domain'
 import { describe, expect, it } from 'vitest'
 import type { PaneLayout, Setup } from '../src/ipc-contract'
+import { sharedTempDir } from '../../../scripts/temp-dir'
 import { failureOf, nextPane, pageFor, pageInView, pageUrlOf, pathOfPageUrl, previewOf, reachable, reachOf, servedPath, stepsOf, type Pane, type PaneEvent, type Source } from '../src/main/preview-page'
 
 const SITE = '/tmp/hermes-proto-work/site/index.html'
@@ -204,7 +204,7 @@ describe('a file page', () => {
 })
 
 describe('the page scheme', () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'preview-home-')))
+  const home = realpathSync(sharedTempDir('preview-home-'))
   const site = join(home, 'work/site')
   mkdirSync(site, { recursive: true })
   const page = join(site, 'index.html')

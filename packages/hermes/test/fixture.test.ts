@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
@@ -14,6 +13,7 @@ import { checkParams } from '../src/testing/params'
 import type { CallHermes } from '../src/wire/link'
 import { GATEWAY_EVENT_TYPES } from '../src/wire/contract.generated'
 import { parseCronJob } from '../src/wire/parse'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const ERRAND = fileURLToPath(new URL('../../../fixtures/errand.jsonl', import.meta.url))
 
@@ -145,7 +145,7 @@ describe('checkParams', () => {
 
 describe('loadFixture', () => {
   const write = (lines: readonly unknown[]) => {
-    const path = join(mkdtempSync(join(tmpdir(), 'fixture-')), 'bad.jsonl')
+    const path = join(tempDir('fixture-'), 'bad.jsonl')
     writeFileSync(path, lines.map(line => (typeof line === 'string' ? line : JSON.stringify(line))).join('\n') + '\n')
     return path
   }
