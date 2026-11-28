@@ -162,8 +162,25 @@ describe('send while a turn runs', () => {
       expect(items()).toEqual([])
       await answer(method, ack(status))
       expect(await done).toEqual({ ok: true, value: null })
-      expect(items()).toEqual([{ kind: 'steer', text: 'use the staging db' }])
+      expect(items()).toEqual([{ kind: 'steer', text: 'use the staging db', by: busy === 'steer' ? 'steer' : 'redirect' }])
       expect(actor.session.outbox).toEqual([])
+    })
+
+  it.each([['steer', 'session.steer', 'queued'], ['interrupt', 'session.redirect', 'redirected']] as const)(
+    'hands one message to the turn as %s when picked for it, and leaves the chat in queue mode', async (busy, method, status) => {
+      const { actor, event, tune, command, sent, answer, items } = await stage()
+      event(started)
+      tune('queue')
+      const done = command({ do: 'send', sessionId: ID, text: 'skip the tag', busy })
+      await settle()
+      expect(sent()).toEqual([[method, { session_id: ID, text: 'skip the tag', execution_generation: 1 }]])
+      await answer(method, ack(status))
+      expect(await done).toEqual({ ok: true, value: null })
+      expect(items()).toEqual([{ kind: 'steer', text: 'skip the tag', by: busy === 'steer' ? 'steer' : 'redirect' }])
+      expect(actor.session.tuning.busy).toBe('queue')
+      void command({ do: 'send', sessionId: ID, text: 'then tag it' })
+      await settle()
+      expect(sent(), 'the next message goes as the chat says').toEqual([['prompt.submit', { session_id: ID, text: 'then tag it', input_id: 'id-1' }]])
     })
 
   it.each<BusyMode>(['steer', 'interrupt'])('queues a message with attachments whole in %s mode, and hands nothing to the turn', async busy => {

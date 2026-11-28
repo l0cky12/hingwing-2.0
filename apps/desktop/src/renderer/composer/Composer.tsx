@@ -1,4 +1,4 @@
-import { quoteOf, shownChat, slashLineOf, withQuote, type Attachment, type AttachmentId, type CommandOutcome, type PathMatch, type SendPlan, type SessionId, type SlashCatalog } from '@highwing/hermes/domain'
+import { mentionedBots, quoteOf, shownChat, slashLineOf, withQuote, type Attachment, type AttachmentId, type BusyMode, type CommandOutcome, type PathMatch, type SessionId, type SlashCatalog } from '@highwing/hermes/domain'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { MAX_ATTACHMENTS, type StageResult } from '../../ipc-contract'
 import { Avatar } from '../bots/Avatar'
@@ -6,12 +6,13 @@ import { botIn } from '../bots/roster-view'
 import { Chips } from '../chat/Attachments'
 import { COMMAND_KEY, isShortcut, SEND_KEY_LABEL, sendsMessage } from '../keys'
 import { useTopic } from '../store'
-import { busyHint } from './busy'
+import { busyHint, type Plan } from './busy'
 import { inserted } from './dictation'
 import { Microphone, useDictation } from './Dictate'
 import { attachTo, detach, draftSent, moveAttachment, moveDraft, quoteInto, seedDraft, stagingFor, useAttachments, useDraft, useQuote, useStaging, writeDraft, type DraftSlot } from './drafts'
 import { EDITING_WORDS, removalWords, type Editing } from './edit'
 import { RemoveDialog } from './RemoveDialog'
+import { SendMenu } from './SendMenu'
 import { mentionable, mentionWord, menuOf, picked, type Mention, type Menu, type MenuItem } from './menu'
 import { usePathFiles } from './paths'
 
@@ -35,12 +36,14 @@ interface ComposerProps {
   /** Whether files can be added now. False while the link is down. */
   readonly canAttach: boolean
   readonly showStop: boolean
-  /** `attachments` go with the message, in order. */
-  readonly onSend: (text: string, attachments: readonly AttachmentId[]) => Promise<CommandOutcome<string | null>>
+  /** `attachments` go with the message, in order. `busy`, when given, is how this one message goes while Hermes works. */
+  readonly onSend: (text: string, attachments: readonly AttachmentId[], busy?: BusyMode) => Promise<CommandOutcome<string | null>>
   readonly onStop: () => void
   readonly onInput: () => void
-  /** How a send holding these attachments would reach Hermes now. */
-  readonly planFor?: (attachments: readonly Attachment[]) => SendPlan['by']
+  /** How a send holding these attachments would reach Hermes now, as the chat's busy mode says or as `busy` says. */
+  readonly planFor?: (attachments: readonly Attachment[], busy?: BusyMode) => Plan
+  /** The chat's busy mode, which the send menu marks while Hermes works. */
+  readonly busy?: BusyMode
   readonly editing?: Editing | null
   readonly onCancelEdit?: () => void
   readonly above?: ReactNode
@@ -56,7 +59,7 @@ interface ComposerProps {
 
 const NO_CATALOG: SlashCatalog = []
 const NO_FILES = { word: null, matches: [] } as const
-const SUBMIT_ALWAYS = (): SendPlan['by'] => 'submit'
+const IDLE_ALWAYS = (): Plan => 'idle'
 const FORM_ID = 'composer-form'
 const HINT_ID = 'composer-busy'
 const MENU_ID = 'composer-menu'
@@ -134,7 +137,7 @@ export function admitted(results: readonly StageResult[], held: readonly Attachm
 
 const draggingFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true
 
-export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionId = null, cwd = null, canSend, canAttach, showStop, onSend, onStop, onInput, planFor = SUBMIT_ALWAYS, editing = null, onCancelEdit, above, onEscape, stack, start, end, children }: ComposerProps) {
+export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionId = null, cwd = null, canSend, canAttach, showStop, onSend, onStop, onInput, planFor = IDLE_ALWAYS, busy = 'queue', editing = null, onCancelEdit, above, onEscape, stack, start, end, children }: ComposerProps) {
   const catalog = useTopic('slash') ?? NO_CATALOG
   const roster = useTopic('bots')
   const sendKey = useTopic('sendKey') ?? 'enter'
@@ -169,8 +172,18 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
   const caretTo = useRef<number | null>(null)
   const typed = menuOf(draft, caret, sources, { active, dismissed })
   const menu = focused ? typed : { open: false as const }
-  const hint = group === undefined ? busyHint(planFor(attachments), draft, catalog, editing) : group.warning
+  const plan = planFor(attachments)
+  const hint = group === undefined ? busyHint(plan, draft, catalog, editing) : group.warning
   const blocked = !canSend || pending || staging > 0
+  const relayed = mentionedBots(draft, sources.bots.map(mention => mention.bot)).length > 0
+  const picksMode = group === undefined && editing === null && plan !== 'idle' && !relayed && slashLineOf(draft, catalog) === null
+  // The menu goes when the turn ends, and it may hold the focus then.
+  const inMenu = useRef(false)
+  useLayoutEffect(() => {
+    if (picksMode || !inMenu.current) return
+    inMenu.current = false
+    box.current?.focus()
+  }, [picksMode, box])
 
   const shownActive = menu.open ? menu.active : null
   useLayoutEffect(() => {
@@ -321,7 +334,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
     box.current?.focus()
   }
 
-  const deliver = async () => {
+  const deliver = async (mode?: BusyMode) => {
     setConfirming(false)
     const text = draft.trim()
     if (!canSend || sending.current || staging > 0 || text === '') return
@@ -333,7 +346,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
     const sent = editing === null ? attachments.map(attachment => attachment.id) : []
     const command = slashLineOf(text, catalog) !== null
     const sentQuote = command ? null : quote
-    const outcome = await onSend(withQuote(sentQuote, text), sent).finally(() => {
+    const outcome = await onSend(withQuote(sentQuote, text), sent, mode).finally(() => {
       sending.current = false
       setPending(false)
     })
@@ -463,6 +476,12 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
             <button type="submit" form={FORM_ID} className={`send tone-${ownBot?.tone ?? 'ink'}${blocked || draft.trim() === '' ? '' : ' ready'}`} aria-label="Send" title={`Send (${SEND_KEY_LABEL[sendKey]})`} disabled={blocked}>
               <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
+            {picksMode && (
+              <SendMenu
+                key={`send-${sessionId}`} chat={busy} disabled={blocked || draft.trim() === ''} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)}
+                onFocusIn={held => { inMenu.current = held }}
+              />
+            )}
           </span>
         </div>
         <div className="tools">

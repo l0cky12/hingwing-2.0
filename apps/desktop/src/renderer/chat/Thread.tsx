@@ -1,4 +1,4 @@
-import { quoteOf, versionLabel, type AdmissionId, type Bot, type ChatVersions, type Landing, type PromptId, type PromptReply, type QueuedAction, type Quote, type Relay, type Told, type TurnId, type Version, type Versions } from '@highwing/hermes/domain'
+import { quoteOf, versionLabel, type Bot, type ChatVersions, type Landing, type PromptId, type PromptReply, type Quote, type Relay, type Told, type TurnId, type Version, type Versions } from '@highwing/hermes/domain'
 import { fieldId, findInThread, multiReply, type BesideRow, type Changing, type FindMatch, type PendingRow, type PromptButton, type PromptCard, type ThreadEnd, type ThreadNode, type ThreadView, type TurnView } from '@highwing/thread'
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Avatar, BotFace, useDecodedPicture } from '../bots/Avatar'
@@ -278,9 +278,19 @@ export function Node({ node, endTone, elapsed, open: state, onToggle, onAnswer, 
     case 'status':
       return <p className="notice said" data-find={fieldId(node.key, 'text')}>{node.text}</p>
     case 'steer':
-      return <p className="steer" data-find={fieldId(node.key, 'text')}>{node.text}</p>
+      return (
+        <>
+          <p className="steer" data-find={fieldId(node.key, 'text')}>{node.text}</p>
+          {node.by !== null && <p className="notice steered">{STEERED_WORDS[node.by]}</p>}
+        </>
+      )
   }
 }
+
+const STEERED_WORDS = {
+  steer: 'Sent. Hermes reads it after its current step.',
+  redirect: 'Hermes stopped its step to read this.'
+} as const satisfies Record<'steer' | 'redirect', string>
 
 const END_CLASS = {
   tip: 'working', paused: 'paused', done: 'complete', failed: 'error', stopped: 'interrupted', lost: 'lost'
@@ -430,50 +440,22 @@ export const RelayTurn = memo(function RelayTurn({ relay }: { readonly relay: Re
   )
 })
 
-const LISTED_WORDS = {
-  queued: 'Queued',
-  steering: 'On its way into this turn',
-  lost: "Hermes restarted during this message and can't finish it. Messages behind it wait until you discard it."
-} as const satisfies Record<QueuedRow['status'], string>
+/** A message this window sent that Hermes has not listed yet. Hermes's own list draws over the message box. */
+export type OutboxRow = Exclude<PendingRow, { readonly admissionId: unknown }>
 
-const ACTION_WORDS = {
-  sendNow: { label: 'Send now', pressed: 'Sending…' },
-  edit: { label: 'Edit', pressed: 'Saving…' },
-  cancel: { label: 'Cancel', pressed: 'Cancelling…' },
-  release: { label: 'Discard', pressed: 'Discarding…' }
-} as const satisfies Record<QueuedAction, { label: string; pressed: string }>
+const listed = (row: PendingRow) => 'admissionId' in row
 
-export type QueuedRow = Extract<PendingRow, { readonly admissionId: AdmissionId }>
+/** The thread without the rows Hermes lists, so find in chat skips them as the thread does. */
+const outboxOnly = (view: ThreadView): ThreadView => (view.pending.some(listed) ? { ...view, pending: view.pending.filter(row => !listed(row)) } : view)
 
-export interface QueueControls {
-  readonly canAct: boolean
-  readonly pressed: ReadonlyMap<AdmissionId, QueuedAction>
-  readonly onAct: (row: QueuedRow, action: QueuedAction) => void
-}
-
-function Listed({ row, queue }: { readonly row: QueuedRow; readonly queue: QueueControls }) {
-  const sent = queue.pressed.get(row.admissionId)
-  return (
-    <div className="queued">
-      <p className="notice">{LISTED_WORDS[row.status]}</p>
-      {row.status === 'queued' && row.from === 'elsewhere' && <p className="notice">From another app</p>}
-      {row.actions.map(action => (
-        <button key={action} type="button" disabled={!queue.canAct || sent !== undefined} onClick={() => queue.onAct(row, action)}>
-          {sent === action ? ACTION_WORDS[action].pressed : ACTION_WORDS[action].label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-export function Pending({ row, queue }: { readonly row: PendingRow; readonly queue: QueueControls }) {
+export function Pending({ row }: { readonly row: OutboxRow }) {
   return (
     <article className="turn pending">
       <SentAttachments attachments={row.attachments} />
       <p className="request" data-find={fieldId(row.key, 'text')}><Asked message={row.text} /></p>
       {row.status === 'failed'
         ? <p className="err" data-find={fieldId(row.key, 'detail')}>{row.detail}</p>
-        : row.status === 'sending' ? <p className="notice">Sending</p> : <Listed row={row} queue={queue} />}
+        : <p className="notice">Sending</p>}
     </article>
   )
 }
@@ -501,7 +483,6 @@ interface ThreadProps {
   readonly onNewChat: (text: string) => void
   readonly versions: ChatVersions
   readonly onVersion: (version: Version) => void
-  readonly queue: QueueControls
   readonly canReact: boolean
   readonly onReact: ReactOn
   readonly helpers: HelperControls | null
@@ -523,9 +504,9 @@ const sideFound = ({ id, after, asked, answer }: SideRow): Found => ({
 const landingOf = ({ versions, current }: Versions) => versions[current]?.landing
 const NO_GROUPS: readonly Versions[] = []
 
-export function Thread({ view, relays, sides, onAnswer, onAskAgain, onAnswerRequest, onLoadEarlier, onFindClosed, onFindScrolled, canEdit, regenerateTurnKey, canRegenerate, canBranch, onEdit, onRegenerate, onReply, onBranch, onNewChat, versions, onVersion, queue, canReact, onReact, helpers, showWork }: ThreadProps) {
+export function Thread({ view, relays, sides, onAnswer, onAskAgain, onAnswerRequest, onLoadEarlier, onFindClosed, onFindScrolled, canEdit, regenerateTurnKey, canRegenerate, canBranch, onEdit, onRegenerate, onReply, onBranch, onNewChat, versions, onVersion, canReact, onReact, helpers, showWork }: ThreadProps) {
   const writes = !useContext(ReadOnlyContext)
-  const shown = useMemo(() => shownWork(view, showWork), [view, showWork])
+  const shown = useMemo(() => outboxOnly(shownWork(view, showWork)), [view, showWork])
   const [open, setOpen] = useState<OpenState>(NONE_OPEN)
   const [find, setFind] = useState<FindState | null>(null)
   const [changing, setChanging] = useState<Changing>(new Map())
@@ -667,7 +648,7 @@ export function Thread({ view, relays, sides, onAnswer, onAskAgain, onAnswerRequ
         {(writes ? view.asks : []).map(card => (
           <AskCard key={card.key} card={card} changing={changing.get(card.key) ?? null} onChange={question => change(card.key, question)} onAnswer={onAnswerRequest} />
         ))}
-        {view.pending.map(row => <Pending key={row.key} row={row} queue={queue} />)}
+        {shown.pending.flatMap(row => ('admissionId' in row ? [] : [<Pending key={row.key} row={row} />]))}
       </div>
     </NewestPagesContext>
   )

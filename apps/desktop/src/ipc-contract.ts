@@ -523,7 +523,9 @@ export const validators: Validators = {
   send: raw => {
     const sessionId = sessionIdOf(raw)
     const attachments = attachmentIdsOf(raw.attachments)
-    return sessionId && attachments && filled(raw.text) ? { do: 'send', sessionId, text: raw.text, attachments } : null
+    if (!sessionId || !attachments || !filled(raw.text)) return null
+    if (raw.busy === undefined) return { do: 'send', sessionId, text: raw.text, attachments }
+    return text(raw.busy) && BUSY_MODES.includes(raw.busy) ? { do: 'send', sessionId, text: raw.text, attachments, busy: raw.busy as BusyMode } : null
   },
   side: raw => {
     const sessionId = sessionIdOf(raw)
