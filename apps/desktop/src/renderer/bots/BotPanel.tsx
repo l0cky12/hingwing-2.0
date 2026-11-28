@@ -7,23 +7,35 @@ import { BotEditor, type BotEditorProps } from './BotEditor'
 import { nameProblem } from './bot-form'
 import { Library, type LibraryProps } from './Library'
 import type { LookCalls } from './LookPicker'
-import { NewBotForm } from './NewBotForm'
+import { NewBotForm, type NewBotFormProps } from './NewBotForm'
+import type { PetCalls } from './PetGallery'
 import { Routines, type RoutinesProps } from './Routines'
 
-export const BOT_EDIT_CALLS: Pick<BotEditorProps, 'onDescribe' | 'onEdit' | 'onPickPicture' | 'onRemovePicture' | 'onDrawPicture'> = {
+const PETS: PetCalls = {
+  pets: () => run({ do: 'pets' }),
+  petPicture: ({ slug, url }) => run({ do: 'petPicture', slug, url })
+}
+
+export type BotEditCalls = Pick<BotEditorProps, 'onDescribe' | 'onEdit' | 'onPickPicture' | 'onRemovePicture' | 'onSketchPets' | 'onUsePet' | 'pets'>
+
+export const BOT_EDIT_CALLS: BotEditCalls = {
   onDescribe: bot => run({ do: 'describeBot', bot }),
   onEdit: (bot, edit, revision) => run({ do: 'editBot', bot, edit, revision }),
   onPickPicture: bot => pickBotPicture(bot),
   onRemovePicture: bot => run({ do: 'removeBotPicture', bot }),
-  onDrawPicture: (bot, epoch) => runAt(epoch, { do: 'drawBotPicture', bot })
+  onSketchPets: (bot, idea, epoch) => runAt(epoch, { do: 'sketchBotPets', bot, idea }),
+  onUsePet: (bot, pet, epoch) => runAt(epoch, { do: 'useBotPet', bot, pet }),
+  pets: PETS
 }
+
+/** A new bot's pet, drawn and kept by Hermes once the bot is made. */
+export const drawBotPicture: NewBotFormProps['onDrawPicture'] = (bot, epoch) => runAt(epoch, { do: 'drawBotPicture', bot })
 
 export const LOOKS: LookCalls = {
   canGenerate: () => run({ do: 'canGeneratePicture' }),
   generate: prompt => run({ do: 'generatePicture', prompt }),
   choose: () => window.highwing.choosePicture(),
-  pets: () => run({ do: 'pets' }),
-  petPicture: ({ slug, url }) => run({ do: 'petPicture', slug, url })
+  ...PETS
 }
 
 const ROUTINE_CALLS: Pick<RoutinesProps, 'onList' | 'onControl' | 'onRuns' | 'onOffered' | 'onEdit'> = {
@@ -144,7 +156,7 @@ function OpenPanel({ bot, details, onClose }: { readonly bot: Bot; readonly deta
         )}
         {...BOT_EDIT_CALLS} onClose={onClose}
       />
-      {making !== null && <NewBotForm problemOf={name => nameProblem(name, bots)} models={making} looks={LOOKS} onCreate={create} onDrawPicture={BOT_EDIT_CALLS.onDrawPicture} onClose={() => setMaking(null)} />}
+      {making !== null && <NewBotForm problemOf={name => nameProblem(name, bots)} models={making} looks={LOOKS} onCreate={create} onDrawPicture={drawBotPicture} onClose={() => setMaking(null)} />}
     </>
   )
 }

@@ -13,11 +13,11 @@ import { modalOpen } from '../shortcuts'
 import { run, useTopic } from '../store'
 import { useBotDrafts } from '../composer/drafts'
 import { Avatar } from './Avatar'
-import { BotEditor, type BotEditorProps } from './BotEditor'
-import { BOT_EDIT_CALLS, LOOKS } from './BotPanel'
+import { BotEditor } from './BotEditor'
+import { BOT_EDIT_CALLS, drawBotPicture, LOOKS, type BotEditCalls } from './BotPanel'
 import { nameProblem } from './bot-form'
 import type { LookCalls } from './LookPicker'
-import { NewBotForm } from './NewBotForm'
+import { NewBotForm, type NewBotFormProps } from './NewBotForm'
 import { DeleteDialog } from './DeleteDialog'
 import { MemoryDialog } from './MemoryDialog'
 import { isMenuKey, type Box, type Opener } from '../chrome/popup-menu'
@@ -51,15 +51,14 @@ export function BotsSidebar({ head, compact, foot = null }: { readonly head: Rea
       onDeleteGroup={group => run({ do: 'deleteGroup', group })}
       onModels={() => run({ do: 'botModels', bot: null })}
       {...BOT_EDIT_CALLS}
+      onDrawPicture={drawBotPicture}
       looks={LOOKS}
       foot={foot}
     />
   )
 }
 
-type EditorCalls = Pick<BotEditorProps, 'onDescribe' | 'onEdit' | 'onPickPicture' | 'onRemovePicture' | 'onDrawPicture'>
-
-interface BotsPanelProps extends EditorCalls {
+interface BotsPanelProps extends BotEditCalls {
   readonly head?: ReactNode
   readonly compact: boolean
   readonly onCompact: (compact: boolean) => void
@@ -79,6 +78,7 @@ interface BotsPanelProps extends EditorCalls {
   readonly onRenameGroup: (group: GroupId, name: string) => Promise<CommandOutcome>
   readonly onDeleteGroup: (group: GroupId) => Promise<CommandOutcome>
   readonly onModels: () => Promise<CommandOutcome<ModelMenu>>
+  readonly onDrawPicture: NewBotFormProps['onDrawPicture']
   readonly looks: LookCalls
   readonly foot?: ReactNode
 }
@@ -242,7 +242,7 @@ function useMarks({ bots, onMark, onRefused, onLanded }: MarkCalls) {
 const NO_BOX: Box = { left: 0, top: 0, right: 0, bottom: 0 }
 
 export function BotsPanel({
-  head = <h2>Bots</h2>, compact, onCompact, bots, open, link, groups, activity, drafts, onOpen, onNewChat, onNew, onMark, onCreate, onCreateGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onModels, looks, foot = null, ...editor
+  head = <h2>Bots</h2>, compact, onCompact, bots, open, link, groups, activity, drafts, onOpen, onNewChat, onNew, onMark, onCreate, onCreateGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onModels, onDrawPicture, looks, foot = null, ...editor
 }: BotsPanelProps) {
   const [refused, setRefused] = useState<string | null>(null)
   const [form, setForm] = useState<{ readonly models: ModelMenu | 'loading' } | null>(null)
@@ -542,7 +542,7 @@ export function BotsPanel({
         {foot}
       </aside>
       {form !== null && (
-        <NewBotForm problemOf={name => nameProblem(name, bots)} models={form.models} looks={looks} onCreate={create} onDrawPicture={editor.onDrawPicture} onClose={() => setForm(null)} />
+        <NewBotForm problemOf={name => nameProblem(name, bots)} models={form.models} looks={looks} onCreate={create} onDrawPicture={onDrawPicture} onClose={() => setForm(null)} />
       )}
       {grouping && <GroupForm offered={seatableIn(bots, groups)} listed={groups?.state === 'listed' ? groups.rows.map(row => row.id) : []} onCreate={onCreateGroup} onClose={closeGroupForm} />}
       {editing !== null && (

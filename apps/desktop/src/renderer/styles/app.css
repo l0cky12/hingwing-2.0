@@ -832,6 +832,26 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .confirm-dialog .actions button { padding: 5px 14px; border: 0; border-radius: var(--radius-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
 .confirm-dialog .actions button.primary { background: var(--ink); color: var(--sheet); box-shadow: none; }
 .memory-dialog { width: min(440px, calc(100vw - 32px)); }
+.pet-window { width: min(440px, calc(100vw - 32px)); }
+.pet-window p.look-hint { margin: 0 0 10px; }
+.pet-window :is(input[type="text"], input:not([type]), textarea) { box-sizing: border-box; width: 100%; margin: 0 0 10px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink); font: var(--text-md)/1.45 var(--sans); }
+.pet-window textarea { resize: vertical; }
+.pet-window .look-pets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; max-height: 280px; overflow-y: auto; margin: 0 0 12px; }
+.pet-idea { display: grid; gap: 6px; margin: 0 0 4px; padding: 0; border: 0; }
+.pet-idea legend { margin-bottom: 6px; padding: 0; font-size: var(--text-sm); color: var(--graphite); }
+.pet-idea label { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); }
+.pet-draw { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.pet-window .pet-draw .look-hint { flex: 1; margin: 0; }
+.pet-draw button { flex: none; padding: 5px 14px; border: 0; border-radius: var(--radius-sm); background: var(--ink); color: var(--sheet); }
+.pet-draw button:disabled { opacity: .45; }
+.pet-drafts { display: grid; grid-template-columns: repeat(4, 72px); justify-content: center; gap: 8px; max-height: 240px; overflow-y: auto; margin: 0 0 12px; }
+.pet-draft { box-sizing: border-box; width: 72px; height: 72px; display: grid; place-items: center; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius-md); background: var(--paper); }
+.pet-draft img { display: block; image-rendering: pixelated; object-fit: contain; }
+.pet-draft:hover:not(:disabled) { border-color: var(--ink); }
+.pet-draft[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.pet-draft:disabled:not(.drawing) { opacity: .45; }
+.pet-draft.drawing { animation: pet-drawing var(--duration-pulse) ease-in-out infinite alternate; }
+@keyframes pet-drawing { from { opacity: .35; } to { opacity: .9; } }
 .memory-dialog .memory-entries { max-height: 320px; overflow: auto; margin: 0 0 16px; padding: 0; list-style: none; }
 .memory-dialog .memory-entries li + li { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .memory-dialog .memory-file { margin: 0 0 4px; font: var(--text-xs)/1.4 var(--mono); color: var(--graphite); }
@@ -1483,7 +1503,8 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
   .look-color, .look-face, .face { forced-color-adjust: none; }
   .tip .face { border-radius: var(--radius-round); outline: 2px solid Highlight; outline-offset: 1px; }
   :is(.look-shape, .look-color)[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 2px; }
-  .look-pet[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .look-pet[aria-pressed="true"], .pet-draft[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .pet-draft, .pet-draw button { border: 1px solid ButtonText; }
   .popup-menu [role="separator"] { background: CanvasText; }
   .bot[aria-current]:focus-visible { border-left-width: 5px; padding-left: 7px; }
   .pick-list .box { border: 1.5px solid CanvasText; box-shadow: none; }
