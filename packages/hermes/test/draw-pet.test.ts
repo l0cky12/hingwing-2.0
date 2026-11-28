@@ -3,7 +3,7 @@ import gallery from '../../../fixtures/pets/gallery.json' with { type: 'json' }
 import type { BotDraft, BotId } from '../src/domain/bots'
 import { openHermes } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
-import { scriptedDialer, type Fixture, type Images } from '../src/testing/fixture'
+import { noCall, scriptedDialer, type Fixture, type Images } from '../src/testing/fixture'
 import type { Dialer, WireSocket } from '../src/wire/link'
 import { callsIn, WITH_BOTS } from './support/errand'
 
@@ -21,7 +21,7 @@ async function launched(header: Partial<Fixture['header']>) {
   const script = scriptedDialer({ ...WITH_BOTS, header: { ...WITH_BOTS.header, ...header } }, { clock })
   let socket: WireSocket | null = null
   const dial: Dialer = async request => (socket = await script(request))
-  const hermes = openHermes({ dial, clock, client: { name: 'highwing-test', version: '0.0.0' } })
+  const hermes = openHermes({ call: noCall, dial, clock, client: { name: 'highwing-test', version: '0.0.0' } })
   await clock.advance(0)
   const calls = (method: string) => callsIn(script.received).filter(call => call.method === method)
   const picture = async (bot: BotId) => {
