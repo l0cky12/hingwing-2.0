@@ -205,7 +205,8 @@ describe('the details dialog', () => {
     <BotEditor
       bot={{ id: 'rae' as BotId, name: 'Rae', preview: null, description: null, tone: 'plum', picture, pinned: false, hidden: false }} details={RAE}
       onDescribe={async () => ({ ok: true, value: RAE })} onEdit={async () => ({ ok: true, value: undefined })}
-      onPickPicture={async () => ({ ok: true, value: 'cancelled' })} onRemovePicture={async () => ({ ok: true, value: undefined })} onDrawPicture={async () => ({ ok: true, value: 'kept' })} onClose={() => {}}
+      onPickPicture={async () => ({ ok: true, value: 'cancelled' })} onRemovePicture={async () => ({ ok: true, value: undefined })} onClose={() => {}}
+      onSketchPets={async () => ({ ok: true, value: [] })} onUsePet={async () => ({ ok: true, value: undefined })} pets={{ pets: async () => ({ ok: true, value: [] }), petPicture: async () => ({ ok: true, value: null }) }}
     />
   )
   const markup = shown(true)
@@ -220,8 +221,8 @@ describe('the details dialog', () => {
     expect(markup).toContain('>You write short, plain reports.</textarea>')
   })
 
-  it('offers Upload picture and Generate pet picture, and Remove picture only for a bot that has one, ahead of Cancel and Save', () => {
-    expect(Array.from(markup.matchAll(/<button[^>]*>([^<]*)<\/button>/g), ([, name]) => name)).toEqual(['Upload picture', 'Generate pet picture', 'Remove picture', 'Cancel', 'Save'])
+  it('offers Upload picture, Choose a pet and Draw a pet, and Remove picture only for a bot that has one, ahead of Cancel and Save', () => {
+    expect(Array.from(markup.matchAll(/<button[^>]*>([^<]*)<\/button>/g), ([, name]) => name)).toEqual(['Upload picture', 'Choose a pet', 'Draw a pet', 'Remove picture', 'Cancel', 'Save'])
     expect(shown(false)).not.toContain('Remove picture')
     expect(submitTag(markup)).not.toMatch(/ disabled/)
   })

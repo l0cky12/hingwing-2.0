@@ -1,28 +1,31 @@
 import type { Answer, RequestReply } from '@highwing/hermes/domain'
 import type { QuestionsCard, QuestionView } from '@highwing/thread'
 
+/** What the open question holds. The box under the choices is always there, so `typed` is always a string. */
 export interface Draft {
   readonly picks: readonly string[]
-  readonly other: string | null
+  readonly typed: string
 }
-
-export const OTHER = Symbol('other')
 
 export function draftOf(question: QuestionView): Draft {
-  const answer = question.locked?.answer ?? null
-  if (answer === null) return { picks: [], other: question.choices.length === 0 ? '' : null }
-  const typed = answer.find(pick => !question.choices.includes(pick))
-  return { picks: answer.filter(pick => question.choices.includes(pick)), other: typed ?? (question.choices.length === 0 ? '' : null) }
+  const answer = question.locked?.answer ?? []
+  return { picks: answer.filter(pick => question.choices.includes(pick)), typed: answer.find(pick => !question.choices.includes(pick)) ?? '' }
 }
 
-export function picked(question: QuestionView, draft: Draft, choice: string | typeof OTHER, on: boolean): Draft {
-  if (!question.multi) return choice === OTHER ? { picks: [], other: draft.other ?? '' } : { picks: [choice], other: null }
-  if (choice === OTHER) return { ...draft, other: on ? (draft.other ?? '') : null }
+export function picked(question: QuestionView, draft: Draft, choice: string, on: boolean): Draft {
+  if (!question.multi) return { ...draft, picks: [choice] }
   return { ...draft, picks: on ? question.choices.filter(label => label === choice || draft.picks.includes(label)) : draft.picks.filter(label => label !== choice) }
 }
 
-export function answerOf(draft: Draft): Exclude<Answer, null> | null {
-  const typed = draft.other?.trim() ?? ''
+/** On a single-choice question, typing clears the pick, so whichever was touched last is what Send uses. */
+export function typedIn(question: QuestionView, draft: Draft, typed: string): Draft {
+  return { picks: question.multi ? draft.picks : [], typed }
+}
+
+/** A single-choice question sends its pick alone, and a multi-choice one sends the typed line after the checked choices. */
+export function answerOf(question: QuestionView, draft: Draft): Exclude<Answer, null> | null {
+  const typed = draft.typed.trim()
+  if (!question.multi && draft.picks.length > 0) return draft.picks
   const answer = [...draft.picks, ...(typed === '' ? [] : [typed])]
   return answer.length === 0 ? null : answer
 }

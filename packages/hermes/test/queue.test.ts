@@ -170,8 +170,8 @@ describe('Hermes\'s queue', () => {
 
   it('files words Hermes handed to the running turn, and not once that turn is over', () => {
     const running = feed(live(), event(started(null)))
-    const steered: SessionInput = { in: 'local', action: { did: 'steered', text: 'use trash-put', during: 1 as Generation } }
-    expect(openTurn(feed(running, steered))?.items).toEqual([{ kind: 'steer', text: 'use trash-put' }])
+    const steered: SessionInput = { in: 'local', action: { did: 'steered', text: 'use trash-put', during: 1 as Generation, by: 'redirect' } }
+    expect(openTurn(feed(running, steered))?.items).toEqual([{ kind: 'steer', text: 'use trash-put', by: 'redirect' }])
     const next = feed(running, event({ type: 'turn.ended', outcome: { kind: 'complete' }, finalText: null, rows: [], userRow: null, replyRow: null, usage: null }), event(started(null), 2))
     expect(feed(next, steered).content).toBe(next.content)
   })
@@ -180,11 +180,11 @@ describe('Hermes\'s queue', () => {
 describe('sendPlan', () => {
   const running = (stop: 'none' | 'requested' = 'none', items: Extract<Run, { state: 'running' }>['turn']['items'] = []): Run =>
     ({ state: 'running', generation: 4 as Generation, stop, turn: { id: 't1' as TurnId, request: null, began: null, items, announced: null } })
-  const plan = (run: Run, busy: BusyMode | null, requests = 0, attachments: readonly Attachment[] = []) =>
-    sendPlan({
-      run, tuning: { reasoning: null, busy, effort: null, fast: null, yolo: null, approvals: null },
-      requests: Array.from({ length: requests }, (_, index) => ({ id: `r${index}` as RequestId, ask: { kind: 'secret', for: { is: 'sudo', command: 'x' } }, state: { s: 'waiting', error: null }, deadline: null }))
-    }, attachments)
+  const session = (run: Run, busy: BusyMode | null, requests = 0) => ({
+    run, tuning: { reasoning: null, busy, effort: null, fast: null, yolo: null, approvals: null },
+    requests: Array.from({ length: requests }, (_, index) => ({ id: `r${index}` as RequestId, ask: { kind: 'secret', for: { is: 'sudo', command: 'x' } }, state: { s: 'waiting', error: null }, deadline: null }) as const)
+  })
+  const plan = (run: Run, busy: BusyMode | null, requests = 0, attachments: readonly Attachment[] = []) => sendPlan(session(run, busy, requests), attachments)
   const asking = running('none', [{
     kind: 'prompt', id: 'p1' as PromptId, generation: 4 as Generation, ask: { kind: 'approval', command: 'rm', reason: null, choices: ['once', 'deny'] }, state: { s: 'waiting', error: null }, deadline: null
   }])
@@ -204,6 +204,19 @@ describe('sendPlan', () => {
 
   it.each<BusyMode>(['steer', 'interrupt'])('queues a message with attachments whole in %s mode, since a steer or redirect carries only words', busy => {
     expect(plan(running(), busy, 0, [SHOT])).toEqual({ by: 'submit' })
+  })
+
+  it.each<[BusyMode | null, BusyMode, ReturnType<typeof sendPlan>]>([
+    ['queue', 'steer', { by: 'steer', during: 4 as Generation }],
+    [null, 'interrupt', { by: 'redirect', during: 4 as Generation }],
+    ['interrupt', 'queue', { by: 'submit' }]
+  ])('goes as picked for one message in a chat whose mode is %s', (chat, picked, want) => {
+    expect(sendPlan(session(running(), chat), [], picked)).toEqual(want)
+  })
+
+  it('still queues a picked steer while the turn waits on an approval, or for a message with attachments', () => {
+    expect(sendPlan(session(asking, 'queue'), [], 'steer')).toEqual({ by: 'submit' })
+    expect(sendPlan(session(running(), 'queue'), [SHOT], 'interrupt')).toEqual({ by: 'submit' })
   })
 })
 

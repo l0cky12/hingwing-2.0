@@ -1,9 +1,12 @@
 import type { PromptId, TurnId } from '@highwing/hermes/domain'
 import type { ThreadNode, TurnView } from '@highwing/thread'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
-import { NONE_OPEN } from '../src/renderer/chat/open'
-import { Node, ReadOnlyContext, Turn } from '../src/renderer/chat/Thread'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../src/renderer/store', async original => ({ ...(await original<typeof import('../src/renderer/store')>()), useTopic: () => undefined }))
+
+const { NONE_OPEN } = await import('../src/renderer/chat/open')
+const { Node, ReadOnlyContext, Turn } = await import('../src/renderer/chat/Thread')
 
 type Props = Parameters<typeof Turn>[0]
 
@@ -53,6 +56,6 @@ describe("a question in a routine's past run", () => {
     const markup = draw(true)
     expect(markup).toContain('Hermes has a question')
     expect(markup).toContain('Where should it go?')
-    expect(markup).not.toMatch(/<(input|button)/)
+    expect(markup).not.toMatch(/<(input|button|textarea)/)
   })
 })

@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dbusSend, hasSecretService, type AskBus } from '../src/main/keyring'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const reply = (body: string) => `method return time=1.5 sender=org.freedesktop.DBus -> destination=:1.7 serial=3 reply_serial=2\n${body}\n`
 const NAMES = (...names: readonly string[]) => reply(`   array [\n${names.map(name => `      string "${name}"`).join('\n')}\n   ]`)
@@ -39,7 +39,7 @@ describe('hasSecretService', () => {
 describe('dbusSend', () => {
   const ADDRESS = 'unix:path=/nowhere/bus'
   const binWith = (script: string) => {
-    const dir = mkdtempSync(join(tmpdir(), 'highwing-keyring-'))
+    const dir = tempDir('highwing-keyring-')
     writeFileSync(join(dir, 'dbus-send'), `#!/bin/sh\necho "$@" >> "$0.calls"\n${script}\n`, { mode: 0o755 })
     return { PATH: dir, calls: () => (existsSync(join(dir, 'dbus-send.calls')) ? readFileSync(join(dir, 'dbus-send.calls'), 'utf8') : '') }
   }
@@ -57,9 +57,9 @@ describe('dbusSend', () => {
   })
 
   it.each([
-    ['a dbus-send that fails', binWith('exit 1').PATH],
-    ['a computer with no dbus-send', '/nowhere']
-  ])('reads %s as no answer', (_what, PATH) => {
-    expect(dbusSend({ PATH, DBUS_SESSION_BUS_ADDRESS: ADDRESS })('ListActivatableNames')).toBeNull()
+    ['a dbus-send that fails', () => binWith('exit 1').PATH],
+    ['a computer with no dbus-send', () => '/nowhere']
+  ])('reads %s as no answer', (_what, path) => {
+    expect(dbusSend({ PATH: path(), DBUS_SESSION_BUS_ADDRESS: ADDRESS })('ListActivatableNames')).toBeNull()
   })
 })

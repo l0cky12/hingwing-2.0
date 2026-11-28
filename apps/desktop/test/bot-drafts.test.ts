@@ -40,6 +40,21 @@ describe("a bot's unsent draft, as its row reads it", () => {
     expect(useBotDrafts().has(BOT)).toBe(false)
   })
 
+  it("goes with a deleted bot, in every chat of it, and leaves another bot's alone", async () => {
+    const OTHER = 'editor' as BotId
+    const saved = [savedIn('s1', 'Compare the two papers'), { ...savedIn('s9', 'Tighten the intro'), bot: OTHER }]
+    const { useBotDrafts, useDraft, writeDraft, dropBotDrafts, kept } = await openWindow(saved)
+    writeDraft({ key: `bot:${BOT}`, bot: BOT }, 'Hello again')
+    writeDraft({ key: 'new', bot: BOT }, 'A fresh question')
+    vi.advanceTimersByTime(1_000)
+    kept.length = 0
+    dropBotDrafts(BOT)
+    expect(useBotDrafts().has(BOT)).toBe(false)
+    expect([useDraft(chat('s1')), useDraft({ key: `bot:${BOT}`, bot: BOT }), useDraft({ key: 'new', bot: BOT })]).toEqual(['', '', ''])
+    expect(kept.sort(), 'each is saved empty at once, so a restart brings none back').toEqual(['bot:research', 'chat:s1', 'new'])
+    expect(useBotDrafts().get(OTHER)).toBe('Tighten the intro')
+  })
+
   it('is the newest saved draft after a restart, and a draft typed before they loaded stays newer', async () => {
     const saved = [savedIn('s1', 'Compare the two papers'), savedIn('s2', 'Summarise the second')]
     expect((await openWindow(saved)).useBotDrafts().get(BOT)).toBe('Summarise the second')

@@ -1,8 +1,7 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { BotId } from '../src/domain/bots'
 import type { RoutineId } from '../src/domain/routines'
 import { jobPath, triggerPath } from '../src/domain/routine-edits'
@@ -14,6 +13,7 @@ import { checkParams } from '../src/testing/params'
 import type { CallHermes } from '../src/wire/link'
 import { GATEWAY_EVENT_TYPES } from '../src/wire/contract.generated'
 import { parseCronJob } from '../src/wire/parse'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const ERRAND = fileURLToPath(new URL('../../../fixtures/errand.jsonl', import.meta.url))
 
@@ -145,7 +145,7 @@ describe('checkParams', () => {
 
 describe('loadFixture', () => {
   const write = (lines: readonly unknown[]) => {
-    const path = join(mkdtempSync(join(tmpdir(), 'fixture-')), 'bad.jsonl')
+    const path = join(tempDir('fixture-'), 'bad.jsonl')
     writeFileSync(path, lines.map(line => (typeof line === 'string' ? line : JSON.stringify(line))).join('\n') + '\n')
     return path
   }
@@ -430,6 +430,64 @@ describe('loadFixture', () => {
       expect(parseCronJob((await put(backup, 'every 30m')).body)).toEqual({ id: backup, name: 'Backup check', schedule: 'every 30m', paused: true, nextRunAt: null })
       expect(await put(digest, 'every banana')).toMatchObject({ status: 400 })
       expect(await write_({ method: 'POST', path: triggerPath(backup), profile: RAE, profileIn: 'query', ms: 1 }), 'a paused job has no run now to answer').toMatchObject({ status: 404 })
+    })
+  })
+
+  describe('deleteBots', () => {
+    const rows = [{ name: 'default', path: '/h', is_default: true }, { name: 'editor', path: '/h/profiles/editor', is_default: false }]
+    const registryOf = () => {
+      let held = rows
+      return { rows: () => held, home: () => 'default', remove: (name: string) => { held = held.filter(row => row.name !== name) } }
+    }
+    const remove = (call: CallHermes, name: string) => call({ method: 'DELETE', path: `/api/profiles/${name}`, profile: name as BotId })
+    const list = (call: CallHermes) => call({ method: 'GET', path: '/api/profiles', profile: null })
+
+    it('reads how a delete answers, and refuses any other word', () => {
+      expect(loadFixture(write([{ ...header, deleteBots: 'pending' }])).header.deleteBots).toBe('pending')
+      expect(loadFixture(write([header])).header).not.toHaveProperty('deleteBots')
+      const path = write([{ ...header, deleteBots: true }])
+      expect(() => loadFixture(path)).toThrow(`${path}:1: "deleteBots" must be "settled" or "pending"`)
+      expect(loadFixture(write([{ ...header, deleteBots: 'settled', deleteBotsMs: 2500 }])).header.deleteBotsMs).toBe(2500)
+      const slow = write([{ ...header, deleteBotsMs: -1 }])
+      expect(() => loadFixture(slow)).toThrow(`${slow}:1: "deleteBotsMs" must be a number of ms, 0 or more`)
+    })
+
+    it('keeps the bot listed while a slow delete runs, and answers once it is gone', async () => {
+      vi.useFakeTimers()
+      try {
+        const call = fixtureCall({ deleteBots: 'settled', deleteBotsMs: 2500, registry: registryOf() }, null)
+        const deleting = remove(call, 'editor')
+        await vi.advanceTimersByTimeAsync(2499)
+        expect(await list(call)).toEqual({ status: 200, body: { profiles: rows } })
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await deleting).toMatchObject({ status: 200, body: { ok: true } })
+        expect(await list(call)).toEqual({ status: 200, body: { profiles: [rows[0]] } })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('lists the profiles, deletes one so the list loses it, and keeps the default profile', async () => {
+      const call = fixtureCall({ deleteBots: 'settled', registry: registryOf() }, null)
+      expect(await list(call)).toEqual({ status: 200, body: { profiles: rows } })
+      expect(await remove(call, 'editor')).toEqual({ status: 200, body: { ok: true, path: '/h/profiles/editor' } })
+      expect(await list(call)).toEqual({ status: 200, body: { profiles: [rows[0]] } })
+      expect(await remove(call, 'editor'), 'gone already').toEqual({ status: 404, body: { detail: "No profile named 'editor'. See your profiles with: hermes profile list" } })
+      expect(await remove(call, 'default')).toMatchObject({ status: 400, body: { detail: expect.stringContaining('Cannot delete the default profile') } })
+    })
+
+    it("answers a pending settlement with Hermes's retry command, the profile gone all the same", async () => {
+      const call = fixtureCall({ deleteBots: 'pending', registry: registryOf() }, null)
+      expect(await remove(call, 'editor')).toEqual({
+        status: 200, body: { ok: true, path: '/h/profiles/editor', identity_settled: false, settlement_pending: true, retry_command: 'hermes profile purge-identity editor' }
+      })
+      expect(await list(call)).toEqual({ status: 200, body: { profiles: [rows[0]] } })
+    })
+
+    it('has neither route without the header, as a Hermes older than them', async () => {
+      const call = fixtureCall({ registry: registryOf() }, null)
+      expect(await list(call)).toEqual({ status: 404, body: { detail: 'No such API endpoint' } })
+      expect(await remove(call, 'editor')).toEqual({ status: 405, body: { detail: 'Method Not Allowed' } })
     })
   })
 

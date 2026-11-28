@@ -1,8 +1,7 @@
 import type { Hermes } from '@highwing/hermes'
 import type { BotId, CommandOutcome, FarFile, LibraryItemId, MadeRead, SessionId, SshHost, Target } from '@highwing/hermes/domain'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import * as disk from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Setup } from '../src/ipc-contract'
@@ -11,6 +10,7 @@ import { ownLibrary } from '../src/main/library'
 import type { Source } from '../src/main/preview-page'
 import { folderSaver } from '../src/main/saves'
 import { live } from './support/live'
+import { tempDir } from '../../../scripts/temp-dir'
 
 vi.mock('node:fs/promises', async original => {
   const actual = await original<typeof import('node:fs/promises')>()
@@ -29,7 +29,7 @@ const madeWith = (path: string): MadeRead => ({
 })
 
 function rig(target: Target, options: { readonly made?: MadeRead; readonly sent?: CommandOutcome<Uint8Array> } = {}) {
-  const work = mkdtempSync(join(tmpdir(), 'highwing-library-'))
+  const work = tempDir('highwing-library-')
   const path = join(work, 'notes.md')
   const saves = join(work, 'saves')
   const made = options.made ?? madeWith(path)
@@ -90,7 +90,7 @@ describe("a bot's Library in main", () => {
     const { owner } = rig(HERE)
     const first = owner.hermes
     const switching = { ...owner, run: async () => { switching.hermes = {} as Hermes; return { ok: true, value: madeWith('/home/rae/notes.md') } as never } }
-    const library = ownLibrary({ owner: switching, pane: { show: () => true }, saver: folderSaver(mkdtempSync(join(tmpdir(), 'highwing-library-'))) })
+    const library = ownLibrary({ owner: switching, pane: { show: () => true }, saver: folderSaver(tempDir('highwing-library-')) })
     expect(await library.run({ do: 'readLibrary', bot: RAE, step: 0 }, () => true)).toMatchObject({ ok: false, refusal: { kind: 'stale' } })
     switching.hermes = first
     expect(await library.run({ do: 'saveLibraryItem', bot: RAE, id: 'hermes:/home/rae/notes.md' as LibraryItemId }, () => true)).toMatchObject({ ok: false, refusal: { kind: 'stale' } })

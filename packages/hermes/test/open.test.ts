@@ -451,3 +451,45 @@ describe('a group chat in the pane', () => {
     expect(after([{ on: 'disbanded', group: 'standup' as GroupId }], other).desk.open, 'another group leaves the pane alone').toBe(other.open)
   })
 })
+
+describe('a deleted bot', () => {
+  const PLAN = 'launch-plan' as GroupId
+  const deleted = (bot: BotId, home: BotId | null = EMU): DeskEvent => ({ on: 'deleted', bot, home })
+
+  it.each<[string, readonly DeskEvent[]]>([
+    ['its Bot Chat', [asked(RESEARCH)]],
+    ['a chat picked from its list', [listed(RESEARCH, [R2]), picked(R2)]],
+    ['a new chat with it', [askedNew(RESEARCH, 'd1')]],
+    ['a new chat it has started', [askedNew(RESEARCH, 'd1'), made(RESEARCH, 'd1', B1)]],
+    ['a chat branched in it', [branched(R1, B2, 'again')]],
+    ['one of its routine runs', [{ on: 'asked', ref: { kind: 'run', bot: RESEARCH, sessionId: R2 } }]]
+  ])("moves a window that shows %s to the default bot's own chat", (_what, events) => {
+    const shownIt = after([asked(RESEARCH), ...events], LAUNCHED).desk
+    expect(shownBot(shownIt.open)).toBe(RESEARCH)
+    expect(after([deleted(RESEARCH)], shownIt).desk.open).toEqual({ shown: { kind: 'bot', bot: EMU, sessionId: HOME }, opening: null, missing: null })
+  })
+
+  it('shows nothing when Hermes marks no default bot, until the next facts pick a chat', () => {
+    const { desk } = after([asked(RESEARCH), deleted(RESEARCH, null)], LAUNCHED)
+    expect(desk.open.shown).toBeNull()
+    expect(after([facts({}, { kind: 'chat', bot: null, sessionId: HOME })], desk).desk.open.shown).toEqual({ kind: 'chat', bot: null, sessionId: HOME })
+  })
+
+  it('forgets its Bot Chat, every session it owned, and a lookup or a click that waits for it', () => {
+    const before = after([listed(RESEARCH, [R2]), listed(OPS, [O1]), asked(OPS)], LAUNCHED).desk
+    expect(before.open.opening).toEqual({ kind: 'bot', bot: OPS })
+    const { desk } = after([deleted(OPS), deleted(RESEARCH)], before)
+    expect(desk).toEqual({ open: { shown: { kind: 'bot', bot: EMU, sessionId: HOME }, opening: null, missing: null }, chats: { [EMU]: HOME }, owners: { [HOME]: EMU }, finding: [] })
+  })
+
+  it('leaves a window on another bot where it is', () => {
+    const before = after([asked(RESEARCH)], LAUNCHED).desk
+    expect(after([deleted(OPS)], before).desk.open).toEqual(before.open)
+  })
+
+  it('keeps a group chat open, over the default bot when it was opened over the deleted one', () => {
+    const grouped: DeskEvent = { on: 'asked', ref: { kind: 'group', group: PLAN } }
+    expect(after([asked(RESEARCH), grouped, deleted(RESEARCH)], LAUNCHED).desk.open.shown).toEqual({ kind: 'group', group: PLAN, over: EMU })
+    expect(after([grouped, deleted(RESEARCH)], LAUNCHED).desk.open.shown).toEqual({ kind: 'group', group: PLAN, over: EMU })
+  })
+})
