@@ -28,12 +28,13 @@ import { previewPane, registerPageScheme } from './preview'
 import { reachOf } from './preview-page'
 import { dialogSaver, folderSaver } from './saves'
 import { loadSettings, saveSettings } from './settings'
+import { startupTiming, timeHermes } from './timing'
 import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
 import { isAppUrl, openWindow } from './windows'
 import dictionary from '../../dictionaries/en-US-10-2.bdic?asset'
 
-const { HIGHWING_FIXTURE, HIGHWING_FIXTURE_CALLS, HIGHWING_FIXTURE_LATENCY_MS, HIGHWING_RECORD, HIGHWING_OPEN_LOG, HIGHWING_PICK_FILE, HIGHWING_PICK_FILES, HIGHWING_SAVE_DIR, HIGHWING_NOTIFY_LOG, HIGHWING_MENU_LOG, HIGHWING_MENU_PICK, HIGHWING_SIGN_IN_MS, HIGHWING_TEST_KEYRING, HIGHWING_TRAY_LOG } = process.env
+const { HIGHWING_FIXTURE, HIGHWING_FIXTURE_CALLS, HIGHWING_FIXTURE_LATENCY_MS, HIGHWING_RECORD, HIGHWING_OPEN_LOG, HIGHWING_PICK_FILE, HIGHWING_PICK_FILES, HIGHWING_SAVE_DIR, HIGHWING_NOTIFY_LOG, HIGHWING_MENU_LOG, HIGHWING_MENU_PICK, HIGHWING_SIGN_IN_MS, HIGHWING_TEST_KEYRING, HIGHWING_TIMING, HIGHWING_TRAY_LOG } = process.env
 const fixture = HIGHWING_FIXTURE ? loadFixture(HIGHWING_FIXTURE) : null
 
 const PICTURE_DIALOG: OpenDialogOptions = {
@@ -159,12 +160,15 @@ app.whenReady().then(async () => {
       timing: 'recorded', latencyMs: fixtureLatency(HIGHWING_FIXTURE_LATENCY_MS),
       ...(HIGHWING_FIXTURE_CALLS ? { onReceived: (frame: unknown) => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(maskedFrame(frame))}\n`) } : {})
     })
-    const call = fixtureCall(held.header, dial.rules, HIGHWING_FIXTURE_CALLS ? frame => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(frame)}\n`) : undefined)
+    const call = fixtureCall({ ...held.header, registry: dial.registry }, dial.rules, HIGHWING_FIXTURE_CALLS ? frame => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(frame)}\n`) : undefined)
     return pinnedConnection(open({ dial, call }, 'fixture'), call, fixtureTranscribe(held.header.transcribe), fixtureDownload(held.header.files, held.header.chats))
   }
   const owner = fixture
     ? pinned(fixture)
     : await savedConnection(settingsDir, opener, open, intro.armIntro)
+  // Node's clock starts once Electron has started Node, about 90 ms after the process on Linux, so each mark leaves that out.
+  const mark = HIGHWING_TIMING ? startupTiming(() => performance.now(), line => console.log(line)) : null
+  if (mark !== null && owner.hermes !== null) timeHermes(owner.hermes, mark)
   pane.follow(owner.setup)
   const pictureDeps = { choose: pictureFile, read: readHead, set: (bot: BotId, data: string) => owner.run({ do: 'setBotPicture', bot, data }) }
   const sources = desktopSources({ dialog, clipboard, focused: () => BrowserWindow.getFocusedWindow() }, HIGHWING_PICK_FILES)
@@ -183,6 +187,7 @@ app.whenReady().then(async () => {
     kinds: () => notices.get()
   })
   const window = openWindow(opener, pane, HIGHWING_MENU_LOG ? recordingMenus(HIGHWING_MENU_LOG, HIGHWING_MENU_PICK) : desktopMenus(Menu))
+  if (mark !== null) window.once('ready-to-show', () => mark('window'))
   const stopTray = installTray(window, owner, onClose, raise, HIGHWING_TRAY_LOG)
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)

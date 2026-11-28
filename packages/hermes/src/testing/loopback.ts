@@ -14,6 +14,7 @@ import { GATEWAY_PROTOCOL, TICKET_PREFIX, type Clock, type Endpoint, type Reach 
 import { downloadAnswer, sendDownload, type Drive } from './files'
 import { ABNORMAL_CLOSE, type ScriptedGateway } from './gateway'
 import { configCall } from './rules'
+import { taskModelsCall } from './task-models'
 
 /** hermes_cli/dashboard_auth/native_http.py's `HEADER`. */
 const HTTP_TICKET_HEADER = 'x-hermes-gateway-ticket'
@@ -132,7 +133,8 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock): Promise<
     const named = [...searchParams.getAll('profile'), ...(json !== null && typeof json === 'object' && 'profile' in json ? [(json as { profile: unknown }).profile] : [])]
     if (!named.every(value => ownProfile(value, grant.profile))) return answer(response, 403, { detail: 'profile_scope_mismatch' })
     if (request.method === 'GET' && pathname === DOWNLOAD_PATH && drive !== null) return sendDownload(response, downloadAnswer(drive, searchParams, grant.profile ?? gateway.home))
-    const reply = configCall(gateway.rules, { method: request.method ?? 'GET', path: pathname, profile: grant.profile, json })
+    const ask = { method: request.method ?? 'GET', path: pathname, profile: grant.profile ?? gateway.home, json }
+    const reply = taskModelsCall(gateway.taskModels, ask) ?? configCall(gateway.rules, ask)
     if (reply === null) return answer(response, 404, { detail: 'Not Found' })
     answer(response, reply.status, reply.body)
   }

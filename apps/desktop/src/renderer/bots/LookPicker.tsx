@@ -1,15 +1,14 @@
-import { FACE_COLOR_NAMES, FACE_SHAPES, type CommandOutcome, type FaceColor, type FaceShape, type PetChoice } from '@highwing/hermes/domain'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { FACE_COLOR_NAMES, FACE_SHAPES, type CommandOutcome, type FaceColor, type FaceShape } from '@highwing/hermes/domain'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PictureFile } from '../../ipc-contract'
 import { DEFAULT_LOOK, FACE_COLORS, faceSvg, lookWords, rimOf, shapeFor, surpriseFor, titleOf, type Face, type Look } from './look'
-import { blobUrlOf, decodes } from './pictures'
+import { PetGallery, usePetGallery, type PetCalls } from './PetGallery'
+import { decodes, useBlobUrl } from './pictures'
 
-export interface LookCalls {
+export interface LookCalls extends PetCalls {
   readonly canGenerate: () => Promise<CommandOutcome<boolean>>
   readonly generate: (prompt: string) => Promise<CommandOutcome<string>>
   readonly choose: () => Promise<CommandOutcome<PictureFile>>
-  readonly pets: () => Promise<CommandOutcome<readonly PetChoice[]>>
-  readonly petPicture: (pet: PetChoice) => Promise<CommandOutcome<string | null>>
 }
 
 interface LookPickerProps {
@@ -24,18 +23,7 @@ const TABS = [['shape', 'Shape'], ['generate', 'Generate'], ['upload', 'Upload']
 type Tab = typeof TABS[number][0]
 
 type Drawing = { readonly at: 'unknown' | 'checking' | 'none' | 'ready'; readonly words: string | null } | { readonly at: 'busy' }
-type PetList = { readonly at: 'unread' | 'reading' } | { readonly at: 'read'; readonly pets: readonly PetChoice[] } | { readonly at: 'refused'; readonly words: string }
-type Thumb = { readonly at: 'loading' | 'missing' } | { readonly at: 'read'; readonly picture: string }
 
-/**
- * Hermes answers `pet.thumb` with no picture alike for a pet with none and for a fetch or read that failed, and keeps nothing on
- * a failure (agent/pet/store.py:233-246). So no picture is never taken as final.
- */
-export const thumbOf = (outcome: CommandOutcome<string | null>): Thumb =>
-  outcome.ok && outcome.value !== null ? { at: 'read', picture: outcome.value } : { at: 'missing' }
-
-const SHOWN_PETS = 24
-const SHOWN_SHARE = 0.1
 const HOW = 'Click it to pick a shape, generate a picture, upload one or choose a pet.'
 const UNASKED: CommandOutcome<never> = { ok: false, refusal: { kind: 'rejected', message: "Highwing couldn't ask Hermes to draw it." } }
 const UNREADABLE_WORDS = "Highwing couldn't read that picture."
@@ -77,14 +65,6 @@ const Pencil = () => <svg {...icon} aria-hidden="true"><path d="M4 20h4L19 9l-4-
 const Dice = () => <svg {...icon} aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01" /></svg>
 const Spark = () => <svg {...icon} aria-hidden="true"><path d="m12 3 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" /></svg>
 
-function useBlobUrl(data: string | null): string | null {
-  const url = useMemo(() => (data === null ? null : blobUrlOf(data)), [data])
-  useEffect(() => () => {
-    if (url !== null) URL.revokeObjectURL(url)
-  }, [url])
-  return url
-}
-
 export function FaceArt({ shape, color, size }: { readonly shape: FaceShape; readonly color: FaceColor; readonly size: number }) {
   return <span className="look-face" dangerouslySetInnerHTML={{ __html: faceSvg(shape, color, size) }} />
 }
@@ -95,46 +75,6 @@ export function LookArt({ look, name, size }: { readonly look: Look; readonly na
   return url === null ? null : <img className={`look-picture${look.from === 'pet' ? ' pet' : ''}`} src={url} alt="" width={size} height={size} />
 }
 
-interface PetTileProps {
-  readonly pet: PetChoice
-  readonly thumb: Thumb | undefined
-  readonly pressed: boolean
-  readonly onShown: () => void
-  readonly onPick: (picture: string) => void
-}
-
-const titleOfTile = (pet: PetChoice, thumb: Thumb | undefined) => (thumb?.at === 'missing' ? `No picture of ${pet.name} yet` : pet.name)
-
-export function PetTile({ pet, thumb, pressed, onShown, onPick }: PetTileProps) {
-  const picture = thumb?.at === 'read' ? thumb.picture : null
-  const url = useBlobUrl(picture)
-  const tile = useRef<HTMLButtonElement>(null)
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    // A tile whose edge only touches the grid's counts as intersecting, so a share of it in view is what counts as shown.
-    const watch = new IntersectionObserver(entries => setShown((entries.at(-1)?.intersectionRatio ?? 0) >= SHOWN_SHARE), { threshold: SHOWN_SHARE })
-    if (tile.current !== null) watch.observe(tile.current)
-    return () => watch.disconnect()
-  }, [])
-  useEffect(() => {
-    if (shown) onShown()
-  }, [shown])
-  return (
-    <button
-      ref={tile} type="button" className="look-pet" aria-pressed={pressed} aria-busy={thumb === undefined || thumb.at === 'loading' || undefined}
-      disabled={picture === null} title={titleOfTile(pet, thumb)} onClick={() => { if (picture !== null) onPick(picture) }}
-    >
-      <span className="look-pet-art">{url !== null && <img src={url} alt="" width={40} height={40} />}</span>
-      <span className="look-pet-name">{pet.name}</span>
-    </button>
-  )
-}
-
-const matchesOf = (pets: readonly PetChoice[], query: string) => {
-  const words = query.trim().toLowerCase()
-  return pets.filter(pet => words === '' || pet.name.toLowerCase().includes(words) || pet.slug.toLowerCase().includes(words)).slice(0, SHOWN_PETS)
-}
-
 export function LookPicker({ look, name, calls, onLook, onWaiting }: LookPickerProps) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('shape')
@@ -142,9 +82,7 @@ export function LookPicker({ look, name, calls, onLook, onWaiting }: LookPickerP
   const [prompt, setPrompt] = useState('')
   const [drawing, setDrawing] = useState<Drawing>({ at: 'unknown', words: null })
   const [upload, setUpload] = useState<{ readonly busy: boolean; readonly words: string | null }>({ busy: false, words: null })
-  const [petList, setPetList] = useState<PetList>({ at: 'unread' })
-  const [query, setQuery] = useState('')
-  const [thumbs, setThumbs] = useState<ReadonlyMap<string, Thumb>>(new Map())
+  const gallery = usePetGallery(calls)
   const [awaiting, setAwaiting] = useState<Source | null>(null)
   const [choosing, setChoosing] = useState(false)
   const [pending] = useState(() => pendingLook(setAwaiting))
@@ -182,25 +120,13 @@ export function LookPicker({ look, name, calls, onLook, onWaiting }: LookPickerP
     }
   }, [open])
 
-  const matches = petList.at === 'read' ? matchesOf(petList.pets, query) : []
-  // Hermes reads thumbs on a small pool shared with every slow call, so only a tile the user can see asks for its own.
-  const readThumb = (pet: PetChoice) => {
-    const held = thumbs.get(pet.slug)
-    if (held !== undefined && held.at !== 'missing') return
-    setThumbs(now => new Map(now).set(pet.slug, { at: 'loading' }))
-    void calls.petPicture(pet).then(outcome => setThumbs(now => new Map(now).set(pet.slug, thumbOf(outcome))))
-  }
-
   const show = (next: Tab) => {
     setTab(next)
     if (next === 'generate' && (drawing.at === 'unknown' || drawing.at === 'none')) {
       setDrawing({ at: 'checking', words: null })
       void calls.canGenerate().then(outcome => setDrawing(outcome.ok ? { at: outcome.value ? 'ready' : 'none', words: null } : { at: 'unknown', words: outcome.refusal.message }))
     }
-    if (next === 'pet' && (petList.at === 'unread' || petList.at === 'refused')) {
-      setPetList({ at: 'reading' })
-      void calls.pets().then(outcome => setPetList(outcome.ok ? { at: 'read', pets: outcome.value } : { at: 'refused', words: outcome.refusal.message }))
-    }
+    if (next === 'pet') gallery.read()
   }
   const onTabKey = (event: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
@@ -309,25 +235,7 @@ export function LookPicker({ look, name, calls, onLook, onWaiting }: LookPickerP
     ),
     pet: () => (
       <>
-        {/* Enter in the search box would otherwise submit the New bot form. */}
-        <input
-          aria-label="Search pets" placeholder="Search pets" value={query} autoComplete="off" spellCheck={false}
-          onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }}
-        />
-        {petList.at === 'reading' && <p className="look-hint" role="status">Loading pets…</p>}
-        {petList.at === 'refused' && <p className="form-refused" role="alert">{petList.words}</p>}
-        {petList.at === 'read' && petList.pets.length === 0 && <p className="look-note">This Hermes lists no pets.</p>}
-        {petList.at === 'read' && petList.pets.length > 0 && matches.length === 0 && <p className="look-note">No pets match “{query.trim()}”.</p>}
-        {matches.length > 0 && (
-          <div className="look-pets" role="group" aria-label="Pets">
-            {matches.map(pet => (
-              <PetTile
-                key={pet.slug} pet={pet} thumb={thumbs.get(pet.slug)} pressed={look.from === 'pet' && look.slug === pet.slug} onShown={() => readThumb(pet)}
-                onPick={picture => take({ from: 'pet', slug: pet.slug, name: pet.name, picture })}
-              />
-            ))}
-          </div>
-        )}
+        <PetGallery gallery={gallery} chosen={look.from === 'pet' ? look.slug : null} onPick={(pet, picture) => take({ from: 'pet', slug: pet.slug, name: pet.name, picture })} />
         {shapeInstead}
       </>
     )

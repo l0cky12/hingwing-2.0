@@ -1,4 +1,4 @@
-import type { Bot, BotActivities, BotActivity, BotCreated, BotDetails, BotDraft, BotId, BotMark, Bots, CommandOutcome, GroupDraft, GroupId, Groups, Link, Marked, ModelMenu, OpenChat } from '@highwing/hermes/domain'
+import type { Bot, BotActivities, BotActivity, BotCreated, BotDeleted, BotDetails, BotDraft, BotId, BotMark, Bots, CommandOutcome, GroupDraft, GroupId, Groups, Link, Marked, ModelMenu, OpenChat } from '@highwing/hermes/domain'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { activityIn } from '@highwing/hermes/domain'
@@ -11,18 +11,18 @@ import { SearchIcon } from '../chrome/SidebarHead'
 import { COMMAND_KEY, isShortcut } from '../keys'
 import { modalOpen } from '../shortcuts'
 import { run, useTopic } from '../store'
-import { useBotDrafts } from '../composer/drafts'
+import { dropBotDrafts, useBotDrafts } from '../composer/drafts'
 import { Avatar } from './Avatar'
-import { BotEditor, type BotEditorProps } from './BotEditor'
-import { BOT_EDIT_CALLS, LOOKS } from './BotPanel'
+import { BotEditor } from './BotEditor'
+import { BOT_EDIT_CALLS, drawBotPicture, LOOKS, type BotEditCalls } from './BotPanel'
 import { nameProblem } from './bot-form'
 import type { LookCalls } from './LookPicker'
-import { NewBotForm } from './NewBotForm'
-import { DeleteDialog } from './DeleteDialog'
+import { NewBotForm, type NewBotFormProps } from './NewBotForm'
+import { BotDeleteDialog, DeleteDialog } from './DeleteDialog'
 import { MemoryDialog } from './MemoryDialog'
 import { isMenuKey, type Box, type Opener } from '../chrome/popup-menu'
-import { anchorOf, botMenuOf, DELETE_WORDS, groupMenuOf, sameOwner, type GroupAction, type MenuAction, type MenuOwner, type OpenMenu } from './bot-menu'
-import { afterGroupOf, elementIn, fallbackOf, focusIn, moreOf, openerTarget, rowOf, stayedIn, type FocusTarget } from './focus'
+import { afterDelete, anchorOf, botMenuOf, DELETE_WORDS, groupMenuOf, sameOwner, type BotDelete, type GroupAction, type MenuAction, type MenuOwner, type OpenMenu } from './bot-menu'
+import { afterBotOf, afterGroupOf, elementIn, fallbackOf, focusIn, moreOf, openerTarget, rowOf, stayedIn, type FocusTarget } from './focus'
 import { busyIn, focusAfter, runsAt, SAID, type MarkRun } from './marks'
 import { NewMenu } from './NewMenu'
 import { newGroupBlock, plusMenuOf, seatableIn, type PlusItem } from './plus-menu'
@@ -49,17 +49,22 @@ export function BotsSidebar({ head, compact, foot = null }: { readonly head: Rea
       onOpenGroup={group => void run({ do: 'open', ref: { kind: 'group', group } })}
       onRenameGroup={(group, name) => run({ do: 'renameGroup', group, name })}
       onDeleteGroup={group => run({ do: 'deleteGroup', group })}
+      onCanDeleteBots={() => run({ do: 'canDeleteBots' })}
+      onDeleteBot={async bot => {
+        const outcome = await run({ do: 'deleteBot', bot })
+        if (outcome.ok) dropBotDrafts(bot)
+        return outcome
+      }}
       onModels={() => run({ do: 'botModels', bot: null })}
       {...BOT_EDIT_CALLS}
+      onDrawPicture={drawBotPicture}
       looks={LOOKS}
       foot={foot}
     />
   )
 }
 
-type EditorCalls = Pick<BotEditorProps, 'onDescribe' | 'onEdit' | 'onPickPicture' | 'onRemovePicture' | 'onDrawPicture'>
-
-interface BotsPanelProps extends EditorCalls {
+interface BotsPanelProps extends BotEditCalls {
   readonly head?: ReactNode
   readonly compact: boolean
   readonly onCompact: (compact: boolean) => void
@@ -78,7 +83,10 @@ interface BotsPanelProps extends EditorCalls {
   readonly onOpenGroup: (group: GroupId) => void
   readonly onRenameGroup: (group: GroupId, name: string) => Promise<CommandOutcome>
   readonly onDeleteGroup: (group: GroupId) => Promise<CommandOutcome>
+  readonly onCanDeleteBots: () => Promise<CommandOutcome<boolean>>
+  readonly onDeleteBot: (bot: BotId) => Promise<CommandOutcome<BotDeleted>>
   readonly onModels: () => Promise<CommandOutcome<ModelMenu>>
+  readonly onDrawPicture: NewBotFormProps['onDrawPicture']
   readonly looks: LookCalls
   readonly foot?: ReactNode
 }
@@ -242,7 +250,7 @@ function useMarks({ bots, onMark, onRefused, onLanded }: MarkCalls) {
 const NO_BOX: Box = { left: 0, top: 0, right: 0, bottom: 0 }
 
 export function BotsPanel({
-  head = <h2>Bots</h2>, compact, onCompact, bots, open, link, groups, activity, drafts, onOpen, onNewChat, onNew, onMark, onCreate, onCreateGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onModels, looks, foot = null, ...editor
+  head = <h2>Bots</h2>, compact, onCompact, bots, open, link, groups, activity, drafts, onOpen, onNewChat, onNew, onMark, onCreate, onCreateGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCanDeleteBots, onDeleteBot, onModels, onDrawPicture, looks, foot = null, ...editor
 }: BotsPanelProps) {
   const [refused, setRefused] = useState<string | null>(null)
   const [form, setForm] = useState<{ readonly models: ModelMenu | 'loading' } | null>(null)
@@ -253,8 +261,11 @@ export function BotsPanel({
   const [memory, setMemory] = useState(false)
   const [editingGroup, setEditingGroup] = useState<GroupRowView | null>(null)
   const [deletingGroup, setDeletingGroup] = useState<GroupRowView | null>(null)
-  /** A group whose delete Hermes has not answered yet, and where focus goes once its row leaves. */
-  const [leaving, setLeaving] = useState<{ readonly group: GroupId; readonly focus: readonly FocusTarget[] } | null>(null)
+  const [deletingBot, setDeletingBot] = useState<BotDelete | null>(null)
+  /** Whether this Hermes deletes bots for Highwing. false until it says so on this connection. */
+  const [deletes, setDeletes] = useState(false)
+  /** A group whose delete Hermes has not answered yet, or a bot Hermes deleted, and where focus goes once its row leaves. */
+  const [leaving, setLeaving] = useState<{ readonly owner: MenuOwner; readonly focus: readonly FocusTarget[] } | null>(null)
   const [query, setQuery] = useState<string | null>(null)
   const [hidden, setHidden] = useState(HIDDEN_CLOSED)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
@@ -285,6 +296,14 @@ export function BotsPanel({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [compact, onCompact])
+
+  const online = link?.state === 'online'
+  useEffect(() => {
+    if (!online) return setDeletes(false)
+    let asked = true
+    void onCanDeleteBots().then(outcome => { if (asked) setDeletes(outcome.ok && outcome.value) })
+    return () => { asked = false }
+  }, [online])
 
   const groupBlocked = newGroupBlock(link, bots, groups) !== null
   useEffect(() => {
@@ -383,8 +402,7 @@ export function BotsPanel({
     unpin: bot => mark(bot, 'unpin'),
     hide: bot => mark(bot, 'hide'),
     show: bot => mark(bot, 'show'),
-    // botMenuOf blocks Delete… on every bot until DELETES_BOTS is true.
-    delete: () => {}
+    delete: bot => setDeletingBot({ bot, phase: 'asking' })
   }
   const choose = (bot: Bot, action: MenuAction) => {
     setMenu(null)
@@ -410,14 +428,28 @@ export function BotsPanel({
   const deleteGroup = async (row: GroupRowView) => {
     closeDialog(() => setDeletingGroup(null), { to: 'group', group: row.id })
     setRefused(null)
-    setLeaving({ group: row.id, focus: afterGroupOf(row.id, groupRows.map(held => held.id), view) })
+    const owner: MenuOwner = { kind: 'group', group: row.id }
+    setLeaving({ owner, focus: afterGroupOf(row.id, groupRows.map(held => held.id), view) })
     const outcome = await onDeleteGroup(row.id)
     if (outcome.ok) return
-    setLeaving(held => (held?.group === row.id ? null : held))
+    setLeaving(held => (held !== null && sameOwner(held.owner, owner) ? null : held))
     setRefused(outcome.refusal.message)
   }
+  const deleteBot = async (bot: Bot) => {
+    const row: FocusTarget = { to: 'row', bot: bot.id }
+    const after = afterBotOf(bot.id, view)
+    setDeletingBot({ bot, phase: 'deleting' })
+    const outcome = await onDeleteBot(bot.id)
+    if (outcome.ok) setLeaving({ owner: { kind: 'bot', bot: bot.id }, focus: after })
+    else if (outcome.refusal.kind === 'unsupported') setDeletes(false)
+    const next = afterDelete(bot, outcome)
+    if (next === null) closeDialog(() => setDeletingBot(null), row)
+    else setDeletingBot(next)
+  }
+  const stillListed = (owner: MenuOwner) => (owner.kind === 'group' ? groupRows.some(row => row.id === owner.group) : botIn(bots, owner.bot) !== null)
   useLayoutEffect(() => {
-    if (leaving === null || groupRows.some(row => row.id === leaving.group)) return
+    // The dialog that says what is left to run holds focus until it closes.
+    if (leaving === null || stillListed(leaving.owner) || deletingBot !== null) return
     setLeaving(null)
     if (document.activeElement === document.body) focus(leaving.focus, 'in-view')
   })
@@ -436,7 +468,7 @@ export function BotsPanel({
     const row = rows.find(held => held.bot.id === owner.bot)
     return row && (
       <RowMenu
-        key={key} name={row.bot.name} items={botMenuOf(row.bot, row.place, bots?.state === 'listed' && bots.roster.featured?.id === row.bot.id)} more={moreOf(owner)} anchor={() => anchorOf(opener, row.place, measure(owner))}
+        key={key} name={row.bot.name} items={botMenuOf(row.bot, row.place, bots?.state === 'listed' && bots.roster.featured?.id === row.bot.id, deletes)} more={moreOf(owner)} anchor={() => anchorOf(opener, row.place, measure(owner))}
         onChoose={action => choose(row.bot, action)} onBlocked={refuseFromMenu} onClose={closeMenu}
       />
     )
@@ -446,7 +478,7 @@ export function BotsPanel({
     const owner: MenuOwner = { kind: 'bot', bot: row.bot.id }
     return (
       <BotRow
-        key={row.bot.id} row={row} compact={compact} line={lineOf(row.bot, drafts, selected)} current={selected === row.bot.id} busy={opening === row.bot.id || marks.busy.has(row.bot.id)} activity={activityIn(activity, row.bot.id)}
+        key={row.bot.id} row={row} compact={compact} line={lineOf(row.bot, drafts, selected)} current={selected === row.bot.id} busy={opening === row.bot.id || marks.busy.has(row.bot.id) || (deletingBot?.phase === 'deleting' && deletingBot.bot.id === row.bot.id)} activity={activityIn(activity, row.bot.id)}
         menuBy={menuBy(owner)} onPick={() => void pick(row.bot.id)} onMenu={opener => openMenu(owner, opener)}
       />
     )
@@ -455,7 +487,7 @@ export function BotsPanel({
     const owner: MenuOwner = { kind: 'group', group: row.id }
     return (
       <GroupRow
-        key={row.id} row={row} compact={compact} busy={leaving?.group === row.id} menuBy={menuBy(owner)} onOpen={() => onOpenGroup(row.id)} onMenu={opener => openMenu(owner, opener)}
+        key={row.id} row={row} compact={compact} busy={leaving !== null && sameOwner(leaving.owner, owner)} menuBy={menuBy(owner)} onOpen={() => onOpenGroup(row.id)} onMenu={opener => openMenu(owner, opener)}
       />
     )
   }
@@ -542,7 +574,7 @@ export function BotsPanel({
         {foot}
       </aside>
       {form !== null && (
-        <NewBotForm problemOf={name => nameProblem(name, bots)} models={form.models} looks={looks} onCreate={create} onDrawPicture={editor.onDrawPicture} onClose={() => setForm(null)} />
+        <NewBotForm problemOf={name => nameProblem(name, bots)} models={form.models} looks={looks} onCreate={create} onDrawPicture={onDrawPicture} onClose={() => setForm(null)} />
       )}
       {grouping && <GroupForm offered={seatableIn(bots, groups)} listed={groups?.state === 'listed' ? groups.rows.map(row => row.id) : []} onCreate={onCreateGroup} onClose={closeGroupForm} />}
       {editing !== null && (
@@ -567,6 +599,11 @@ export function BotsPanel({
           name={deletingGroup.name} words={DELETE_WORDS.group}
           onCancel={() => closeDialog(() => setDeletingGroup(null), { to: 'group', group: deletingGroup.id })}
           onConfirm={() => void deleteGroup(deletingGroup)}
+        />
+      )}
+      {deletingBot !== null && (
+        <BotDeleteDialog
+          state={deletingBot} onCancel={() => closeDialog(() => setDeletingBot(null), { to: 'row', bot: deletingBot.bot.id })} onConfirm={() => void deleteBot(deletingBot.bot)}
         />
       )}
     </>

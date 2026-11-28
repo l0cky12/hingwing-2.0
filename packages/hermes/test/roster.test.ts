@@ -105,6 +105,20 @@ describe('what Highwing knows about the bots', () => {
     expect(state.asked).toBe(2)
   })
 
+  it('drops a deleted bot at once, and shows no answer asked for before the delete', async () => {
+    const { list, state, answer } = hermes()
+    await answer(ask => ask.resolve(PROFILES))
+    const ids = () => (list.bots.state === 'listed' ? botsIn(list.bots.roster).map(bot => bot.id) : [])
+    expect(ids()).toContain(RESEARCH)
+    list.refresh()
+    list.dropped(RESEARCH)
+    expect(ids()).not.toContain(RESEARCH)
+    expect(list.chats).not.toHaveProperty(RESEARCH)
+    await answer(ask => ask.resolve(PROFILES))
+    expect(ids(), 'the answer from before the delete still lists it').not.toContain(RESEARCH)
+    expect(state.asked, 'asked again after the delete').toBe(3)
+  })
+
   it('reports a change once, and not an answer that changed nothing', async () => {
     const { list, state, answer } = hermes()
     await answer(ask => ask.resolve(PROFILES))

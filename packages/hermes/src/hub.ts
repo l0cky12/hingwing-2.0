@@ -3,8 +3,8 @@ import { DONE, refused, SessionActor, type Upload } from './actor'
 import { activityDesk, busyOf, type Attached } from './activity'
 import { appSignIn, connectApp, listApps, removeApp } from './apps'
 import {
-  addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
-  installPlugin, listPlugins, listToolsets, setBotPicture, setPlugin, setSkill, setToolset, skillText, toolServers
+  addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
+  installPlugin, listPlugins, listToolsets, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, setSkill, setToolset, skillText, toolServers
 } from './bot-admin'
 import type { BotActivities, UnreadChat } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
@@ -223,6 +223,7 @@ const NO_UPLOADS: NonNullable<HermesOptions['uploads']> = { read: async () => nu
 const COMMAND_WITH_ATTACHMENTS = "A command can't carry attachments. Remove them, or send a message instead."
 /** A socket that reaches every bot searches them all, so a search waits for the list of them. */
 const STILL_LISTING = 'Highwing is still listing your bots.'
+const DEFAULT_STAYS = "The default bot can't be deleted."
 
 export function openHermes(options: HermesOptions): Hermes {
   const clock = options.clock ?? systemClock
@@ -651,6 +652,20 @@ export function openHermes(options: HermesOptions): Hermes {
       if (made.ok) await desk.ask({ kind: 'bot', bot: made.value.bot })
       return made
     }
+    if (command.do === 'canDeleteBots') return { ok: true, value: await deleteBotsOffered(options.call) }
+    if (command.do === 'deleteBot') {
+      const listed = bots.get()
+      if (listed.state === 'listed' && listed.roster.featured?.id === command.bot) return refused('rejected', DEFAULT_STAYS)
+      const done = await deleteBot(options.call, command.bot)
+      if (!done.ok) {
+        // A delete that failed or got no answer may still have removed the profile.
+        roster.ask()
+        return done
+      }
+      desk.deleted(command.bot)
+      roster.dropped(command.bot)
+      return done
+    }
     if (command.do === 'createFromTemplate') {
       const template = BOT_TEMPLATES.find(({ id }) => id === command.template)
       const plan = template === undefined ? null : templatePlan(template, command.answers)
@@ -689,6 +704,9 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'setPlugin') return setPlugin(conn, command.bot, command.key, command.enabled)
     if (command.do === 'installPlugin') return installPlugin(conn, command.bot, command.name)
     if (command.do === 'tools') return listToolsets(conn, options.call, command.bot, command.sessionId)
+    if (command.do === 'taskModels') return readTaskModels(options.call, command.bot)
+    if (command.do === 'setTaskModel') return setTaskModel(options.call, command.bot, command.task, command.model, command.confirm === true)
+    if (command.do === 'resetTaskModels') return resetTaskModels(options.call, command.bot)
     if (command.do === 'setToolset') return setToolset(options.call, command.bot, command.name, command.enabled)
     if (command.do === 'listRoutines') return listRoutines(conn, command.bot)
     if (command.do === 'readMade') return readMade({ bot: command.bot, via: conn.as(command.bot) }, command.step, desk.listed)
@@ -709,6 +727,12 @@ export function openHermes(options: HermesOptions): Hermes {
       const drawn = await pets.draw(command.bot)
       roster.ask()
       return drawn
+    }
+    if (command.do === 'sketchBotPets') return pets.sketch(command.bot, command.idea)
+    if (command.do === 'useBotPet') {
+      const used = await pets.use(command.bot, command.pet)
+      roster.ask()
+      return used
     }
     if (command.do === 'editBot' || command.do === 'setBotPicture' || command.do === 'removeBotPicture') {
       const done = command.do === 'editBot' ? await editBot(conn, command.bot, command.edit, command.revision)

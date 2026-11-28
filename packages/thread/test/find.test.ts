@@ -83,7 +83,7 @@ describe('words outside steps', () => {
   })
 
   it('finds words the user steered into the turn', () => {
-    const steered = { ...view, turns: [{ ...turn, nodes: [...turn.nodes, { kind: 'steer', key: 'run:1/8', text: 'Use ISO dates.' } as const] }] }
+    const steered = { ...view, turns: [{ ...turn, nodes: [...turn.nodes, { kind: 'steer', key: 'run:1/8', text: 'Use ISO dates.', by: 'steer' } as const] }] }
     expect(findInThread(steered, 'iso dates')).toEqual([{ field: fieldId('run:1/8', 'text'), start: 4, end: 13, opens: [] }])
   })
 

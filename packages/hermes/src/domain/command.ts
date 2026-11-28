@@ -1,6 +1,6 @@
 import type { AppSignIn, AppsBoard } from './apps'
 import type { BotTemplateId, TemplateAnswers } from './bot-templates'
-import type { BotCreated, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn } from './bots'
+import type { BotCreated, BotDeleted, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch } from './bots'
 import type { GroupDraft, GroupId } from './groups'
 import type { MadeRead } from './library'
 import type { MessagesRead } from './messages'
@@ -8,6 +8,7 @@ import type { ChatRef, Unstarted } from './open'
 import type { BotManagers, ManagerName } from './passwords'
 import type { PathMatch } from './path'
 import type { Plugin, PluginInstalled, PluginSwitched } from './plugins'
+import type { TaskModel } from './task-models'
 import type { ToolsetsRead, ToolsetSwitched } from './toolsets'
 import type { Added, ServerSetup, ToolServer } from './tool-servers'
 import type { Routine, RoutineAction, RoutineId } from './routines'
@@ -39,10 +40,10 @@ export type Command =
   /**
    * A line that starts with a listed `/name` runs that Hermes command or skill instead of going to the
    * agent as text. Text sent while a turn runs queues, steers the turn or redirects it, as the chat's
-   * busy mode says (`sendPlan`). `attachments` go with the message in the order given; absent means
-   * none. A command line with any is refused.
+   * busy mode says (`sendPlan`), or as `busy` says for this message alone. `attachments` go with the
+   * message in the order given; absent means none. A command line with any is refused.
    */
-  | { readonly do: 'send'; readonly sessionId: SessionId; readonly text: string; readonly attachments?: readonly AttachmentId[] }
+  | { readonly do: 'send'; readonly sessionId: SessionId; readonly text: string; readonly attachments?: readonly AttachmentId[]; readonly busy?: BusyMode }
   /** Asks beside the chat (`btw`) or runs a prompt apart from it (`background`). The answer lands in `sides`. Needs the chat attached. */
   | { readonly do: 'side'; readonly sessionId: SessionId; readonly kind: SideTask['kind']; readonly text: string }
   /**
@@ -123,6 +124,13 @@ export type Command =
    * `picture`: the template's face, drawn as a PNG data URL, since only a window can draw.
    */
   | { readonly do: 'createFromTemplate'; readonly template: BotTemplateId; readonly answers: TemplateAnswers; readonly picture: string }
+  /** Whether this Hermes serves the route that deletes a bot. false for one that doesn't, and while it can't be asked. */
+  | { readonly do: 'canDeleteBots' }
+  /**
+   * Hermes stops the bot and deletes it with its chats, memory, skills and settings, for good. Never the default bot. The roster
+   * is read again after any attempt. Once Hermes says the bot is gone, a window that shows one of its chats moves to the default bot.
+   */
+  | { readonly do: 'deleteBot'; readonly bot: BotId }
   /** Whether Hermes has an image model to draw a picture with. false for a Hermes without the call. */
   | { readonly do: 'canGeneratePicture' }
   /** A picture Hermes's image model draws from `prompt`: a PNG, JPEG or WebP data URL of at most `GENERATED_MAX_BYTES`. */
@@ -157,6 +165,15 @@ export type Command =
   | { readonly do: 'botModelSettings'; readonly bot: BotId }
   /** Sets the model the bot's new chats start on. Hermes may want a second yes first, usually for a costly model: send it again with `confirm`. */
   | { readonly do: 'setBotModel'; readonly bot: BotId; readonly model: ModelOption; readonly confirm?: true }
+  /** The side tasks Hermes runs for `bot` (vision, compression, titles, any a plugin adds), each with where it sends its work. */
+  | { readonly do: 'taskModels'; readonly bot: BotId }
+  /**
+   * Sets the model one side task uses for `bot`. null is Automatic: the task follows the bot's default model. Hermes may want a second
+   * yes first, usually for a costly model: send it again with `confirm`.
+   */
+  | { readonly do: 'setTaskModel'; readonly bot: BotId; readonly task: string; readonly model: ModelOption | null; readonly confirm?: true }
+  /** Puts every side task of `bot` back on Automatic. */
+  | { readonly do: 'resetTaskModels'; readonly bot: BotId }
   /**
    * Makes `model` the bot's first backup and keeps the backups after it. null removes every backup. Hermes picks the
    * change up at the start of the next turn, in open chats too.
@@ -195,6 +212,13 @@ export type Command =
    * picture: the bytes go from Hermes to Hermes. A picture set or removed while Hermes draws wins. The roster is asked for again after.
    */
   | { readonly do: 'drawBotPicture'; readonly bot: BotId }
+  /** Hermes draws up to `PETS_PER_DRAW` pets from `idea` and keeps none. The hub holds each until a `useBotPet` names it. */
+  | { readonly do: 'sketchBotPets'; readonly bot: BotId; readonly idea: PetIdea }
+  /**
+   * Makes `pet` the bot's picture. It carries no picture, as the hub reads a gallery pet's from Hermes and holds a drawn one's.
+   * It wins over a pet Hermes is still drawing for the bot, as an upload does. The roster is asked for again after.
+   */
+  | { readonly do: 'useBotPet'; readonly bot: BotId; readonly pet: PetPick }
   /** The bot's picture as a data URL, or null for none. */
   | { readonly do: 'botPicture'; readonly bot: BotId }
   /** The password managers `bot` can use. Each change below answers them read again after it. */
@@ -318,17 +342,20 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'models' | 'botModels' } ? ModelMenu
   : C extends { do: 'createBot' | 'createFromTemplate' } ? BotCreated
   : C extends { do: 'botModelSettings' } ? BotModelSettings
-  : C extends { do: 'setBotModel' } ? ModelSaved
+  : C extends { do: 'setBotModel' | 'setTaskModel' } ? ModelSaved
+  : C extends { do: 'taskModels' } ? readonly TaskModel[]
   : C extends { do: 'describeBot' } ? BotDetails
   : C extends { do: 'skillText' } ? string
   : C extends { do: 'listRoutines' } ? readonly Routine[]
   : C extends { do: 'controlRoutine' } ? Routine | null
   : C extends { do: 'readMade' } ? MadeRead
   : C extends { do: 'botPicture' | 'petPicture' } ? string | null
-  : C extends { do: 'canGeneratePicture' } ? boolean
+  : C extends { do: 'canGeneratePicture' | 'canDeleteBots' } ? boolean
+  : C extends { do: 'deleteBot' } ? BotDeleted
   : C extends { do: 'generatePicture' | 'retitle' } ? string
   : C extends { do: 'pets' } ? readonly PetChoice[]
   : C extends { do: 'drawBotPicture' } ? PetDrawn
+  : C extends { do: 'sketchBotPets' } ? readonly PetSketch[]
   : C extends { do: 'apps' } ? AppsBoard
   : C extends { do: 'connectApp' | 'appSignIn' } ? AppSignIn
   : C extends { do: 'memory' } ? readonly MemoryEntry[]

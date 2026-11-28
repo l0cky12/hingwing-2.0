@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import gallery from '../../../fixtures/pets/gallery.json' with { type: 'json' }
-import type { BotDraft, BotId } from '../src/domain/bots'
+import { PETS_PER_DRAW, type BotDraft, type BotId, type PetSketch, type PetSketchId } from '../src/domain/bots'
 import { openHermes } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
 import { noCall, scriptedDialer, type Fixture, type Images } from '../src/testing/fixture'
@@ -212,5 +212,112 @@ describe('drawing a bot a pet', () => {
     expect(await drawn).toMatchObject({ ok: false, refusal: { message: expect.stringContaining('No space left on device') } })
     await clock.advance(0)
     expect(rosterReads()).toBe(reads + 1)
+  })
+})
+
+describe('drawing pets to pick from', () => {
+  const sketched = async (outcome: Promise<unknown>) => {
+    const settled = await outcome
+    expect(settled).toMatchObject({ ok: true })
+    return (settled as { value: readonly PetSketch[] }).value
+  }
+
+  it("asks Hermes for four pets from the bot's name and description, and keeps none of them", async () => {
+    const { clock, hermes, calls, picture, make } = await withPets(DRAWN)
+    await make()
+    const drawing = hermes.run({ do: 'sketchBotPets', bot: RAE, idea: { from: 'bot' } })
+    await clock.advance(1200)
+    const sketches = await sketched(drawing)
+    expect(sketches.map(sketch => sketch.picture)).toEqual([PET, PET, PET, PET])
+    expect(new Set(sketches.map(sketch => sketch.id)).size).toBe(PETS_PER_DRAW)
+    const [asked, ...more] = calls('pet.generate')
+    expect(more).toEqual([])
+    expect(asked?.params).toEqual({ prompt: 'a helper named rae. What it does: Writes the weekly report', count: PETS_PER_DRAW })
+    expect(calls('profiles.set_asset')).toEqual([])
+    expect(await picture(RAE)).toEqual({ ok: true, value: null })
+  })
+
+  it('draws from the words the user typed, trimmed and cut to 300 characters', async () => {
+    const { clock, hermes, calls } = await withPets(DRAWN)
+    const typed = hermes.run({ do: 'sketchBotPets', bot: 'research' as BotId, idea: { from: 'words', words: '  a small blue fox with goggles ' } })
+    await clock.advance(1200)
+    await sketched(typed)
+    const long = hermes.run({ do: 'sketchBotPets', bot: 'research' as BotId, idea: { from: 'words', words: 'fox '.repeat(100) } })
+    await clock.advance(1200)
+    await sketched(long)
+    expect(calls('pet.generate').map(call => call.params?.prompt)).toEqual(['a small blue fox with goggles', 'fox '.repeat(100).trim().slice(0, 300)])
+  })
+
+  it('keeps the one picked as the bot\'s picture with one profiles.set_asset, and lists the bot with it', async () => {
+    const { clock, hermes, calls, picture, listedWithPicture, make } = await withPets(DRAWN)
+    await make()
+    const drawing = hermes.run({ do: 'sketchBotPets', bot: RAE, idea: { from: 'bot' } })
+    await clock.advance(1200)
+    const [, second] = await sketched(drawing)
+    const used = hermes.run({ do: 'useBotPet', bot: RAE, pet: { from: 'drawn', sketch: second!.id } })
+    await clock.advance(0)
+    expect(await used).toEqual({ ok: true, value: undefined })
+    expect(calls('profiles.set_asset').map(call => call.params)).toEqual([{ name: RAE, asset: 'avatar', data: PET }])
+    expect(await picture(RAE)).toEqual({ ok: true, value: PET })
+    await clock.advance(0)
+    expect(listedWithPicture(RAE)).toBe(true)
+  })
+
+  it('refuses a pet drawn for another bot, or one it never drew, and stores nothing', async () => {
+    const { clock, hermes, calls } = await withPets(DRAWN)
+    const drawing = hermes.run({ do: 'sketchBotPets', bot: 'research' as BotId, idea: { from: 'bot' } })
+    await clock.advance(1200)
+    const [first] = await sketched(drawing)
+    const gone = { ok: false, refusal: { kind: 'rejected', message: 'That pet is gone. Draw again.' } }
+    expect(await hermes.run({ do: 'useBotPet', bot: 'default' as BotId, pet: { from: 'drawn', sketch: first!.id } })).toEqual(gone)
+    expect(await hermes.run({ do: 'useBotPet', bot: 'research' as BotId, pet: { from: 'drawn', sketch: 'nope' as PetSketchId } })).toEqual(gone)
+    expect(calls('profiles.set_asset')).toEqual([])
+  })
+
+  it("keeps a gallery pet's picture, read from Hermes, with one profiles.set_asset", async () => {
+    const { clock, hermes, calls, picture } = await withPets(DRAWN)
+    const used = hermes.run({ do: 'useBotPet', bot: 'research' as BotId, pet: { from: 'gallery', slug: 'tabby', url: 'https://cdn.petdex.dev/curated/tabby/spritesheet.webp' } })
+    await clock.advance(200)
+    expect(await used).toEqual({ ok: true, value: undefined })
+    expect(calls('pet.thumb').map(call => call.params)).toEqual([{ slug: 'tabby', url: 'https://cdn.petdex.dev/curated/tabby/spritesheet.webp' }])
+    expect(calls('profiles.set_asset').map(call => call.params)).toEqual([{ name: 'research', asset: 'avatar', data: gallery.thumbs.tabby }])
+    expect(await picture('research' as BotId)).toEqual({ ok: true, value: gallery.thumbs.tabby })
+  })
+
+  it('stores nothing for a gallery pet Hermes has no picture of', async () => {
+    const { clock, hermes, calls } = await withPets(DRAWN)
+    const used = hermes.run({ do: 'useBotPet', bot: 'research' as BotId, pet: { from: 'gallery', slug: 'dune', url: 'https://cdn.petdex.dev/pets/dune/spritesheet.webp' } })
+    await clock.advance(200)
+    expect(await used).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Hermes has no picture of that pet yet. Choose another.' } })
+    expect(calls('profiles.set_asset')).toEqual([])
+  })
+
+  it('says a Hermes without pets can neither draw nor list them, and stores nothing', async () => {
+    const { clock, hermes, calls } = await launched({ images: DRAWN })
+    const drawing = hermes.run({ do: 'sketchBotPets', bot: 'research' as BotId, idea: { from: 'bot' } })
+    const used = hermes.run({ do: 'useBotPet', bot: 'research' as BotId, pet: { from: 'gallery', slug: 'tabby', url: null } })
+    await clock.advance(0)
+    expect(await drawing).toEqual({ ok: false, refusal: { kind: 'unsupported', message: "This Hermes can't draw pets." } })
+    expect(await used).toEqual({ ok: false, refusal: { kind: 'unsupported', message: "This Hermes can't list pets." } })
+    expect(calls('profiles.set_asset')).toEqual([])
+  })
+
+  it("refuses in Hermes's words when it can't draw, and stores nothing", async () => {
+    const { clock, hermes, calls } = await withPets({ available: false })
+    const drawing = hermes.run({ do: 'sketchBotPets', bot: 'research' as BotId, idea: { from: 'words', words: 'a fox' } })
+    await clock.advance(0)
+    expect(await drawing).toEqual({ ok: false, refusal: { kind: 'rejected', message: `Hermes couldn't draw a pet: ${NO_BACKEND}` } })
+    expect(calls('profiles.set_asset')).toEqual([])
+  })
+
+  it("wins over a pet Hermes is still drawing for the bot, which is thrown away", async () => {
+    const { clock, hermes, picture } = await withPets(DRAWN)
+    const drawn = hermes.run({ do: 'drawBotPicture', bot: 'research' as BotId })
+    await clock.advance(100)
+    const used = hermes.run({ do: 'useBotPet', bot: 'research' as BotId, pet: { from: 'gallery', slug: 'basil', url: null } })
+    await clock.advance(1200)
+    expect(await used).toEqual({ ok: true, value: undefined })
+    expect(await drawn).toEqual({ ok: true, value: 'dropped' })
+    expect(await picture('research' as BotId)).toEqual({ ok: true, value: gallery.thumbs.basil })
   })
 })

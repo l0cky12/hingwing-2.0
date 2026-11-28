@@ -16,13 +16,14 @@ export { offeredBy, sendPlan, type SendPlan } from './queue'
 export { slashLineOf, type SlashCatalog, type SlashEntry } from './slash'
 export { quoteOf, withQuote, type Quote, type QuoteFrom } from './quote'
 export {
-  BOT_MARKS, BOT_TONES, botsIn, canonicalBotId, DELETES_BOTS, FACE_COLOR_NAMES, FACE_SHAPES, GENERATED_MAX_BYTES, isPetSlug, MARK_SETS, PICTURE_MAX_BYTES, PICTURE_RULE, pictureDataUrlOf, pictureTypeOf, rosterOf, shownUnasked, type AvatarTone, type Bot, type BotCreated, type BotDetails, type BotDraft, type BotEdit, type BotFacts, type BotFlag, type BotId, type BotMark, type Bots, type BotSection, type BotTone, type FaceColor, type FaceShape, type Marked, type PetChoice, type PetDrawn, type PictureType, type Roster
+  BOT_MARKS, BOT_TONES, botsIn, canonicalBotId, DELETE_BOT_MS, FACE_COLOR_NAMES, FACE_SHAPES, GENERATED_MAX_BYTES, isPetSlug, MARK_SETS, parseBotDeleted, PETS_PER_DRAW, PICTURE_MAX_BYTES, PICTURE_RULE, pictureDataUrlOf, pictureTypeOf, profilePath, PROFILES_PATH, rosterOf, shownUnasked, type AvatarTone, type Bot, type BotCreated, type BotDeleted, type BotDetails, type BotDraft, type BotEdit, type BotFacts, type BotFlag, type BotId, type BotMark, type Bots, type BotSection, type BotTone, type FaceColor, type FaceShape, type Marked, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId, type PictureType, type Roster
 } from './bots'
 export type { Added, Header, ServerSetup, ServerState, Tested, ToolServer } from './tool-servers'
 export type { PathMatch } from './path'
 export { isManagerName, MANAGER_NAMES, MANAGERS, type BotManagers, type FirstTime, type Manager, type ManagerFacts, type ManagerName, type ManagerState } from './passwords'
 export { CATALOG_TIERS, parsePluginCatalog, pluginsView, type CatalogPlugin, type CatalogTier, type Plugin, type PluginInstalled, type PluginsView, type PluginSwitched } from './plugins'
-export { parseBotToolsets, toolsetPath, TOOLSETS_PATH, type Toolset, type ToolsetsRead, type ToolsetSwitched } from './toolsets'
+export { parseBotToolsets, toolsetPath, TOOLSETS_PATH, webNote, type Toolset, type ToolsetsRead, type ToolsetSwitched } from './toolsets'
+export { parseTaskModels, SET_MODEL_PATH, TASK_MODELS_PATH, type TaskModel, type TaskRoute } from './task-models'
 export type { Skill, SkillLibrary } from './skills'
 export { ROUTINE_ACTIONS, type Routine, type RoutineAction, type RoutineId } from './routines'
 export { mentionedBots, mentionOf, typedMention } from './mention'

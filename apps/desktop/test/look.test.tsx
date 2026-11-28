@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { BotForm } from '../src/renderer/bots/BotForm'
 import { EMPTY_DRAFT } from '../src/renderer/bots/bot-form'
 import { DEFAULT_LOOK, faceOf, faceSvg, lookWords, shapeFor, surpriseFor } from '../src/renderer/bots/look'
-import { LookPicker, pendingLook, PetTile, thumbOf, type LookCalls } from '../src/renderer/bots/LookPicker'
+import { LookPicker, pendingLook, type LookCalls } from '../src/renderer/bots/LookPicker'
+import { PetTile, thumbOf } from '../src/renderer/bots/PetGallery'
 import { NewBotForm } from '../src/renderer/bots/NewBotForm'
 
 const NAMES = ['Rae', 'Ada', 'Sam', 'Research', 'Emu', 'Timothy', 'highwing', 'Pip', 'Ledger', 'Juno']

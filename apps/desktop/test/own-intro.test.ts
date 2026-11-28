@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DONE, DUE, EXAMPLES, OFF } from '../src/intro'
 import { INTRO, ownIntro } from '../src/main/intro'
+import { tempDir } from '../../../scripts/temp-dir'
 
-const emptyDir = () => mkdtempSync(join(tmpdir(), 'highwing-intro-'))
+const emptyDir = () => tempDir('highwing-intro-')
 const text = (dir: string) => readFileSync(join(dir, INTRO.file), 'utf8')
 
 describe('the intro on disk', () => {

@@ -830,32 +830,61 @@ in the same place.
   `profiles.configure` that is an unknown method, says "This Hermes can't
   change bots from Highwing." Error 4064, or a read that no longer lists the
   bot, says "Hermes no longer has this bot."
-- Hermes has no gateway method to delete a profile
-  (`tui_gateway/methods_profiles.py:271-451` registers `profiles.list`,
-  `create`, `describe`, `configure`, `set_asset` and `get_asset`), and no reply
-  it sends says whether it could. `hermes profile delete` runs only on the
-  Hermes machine, and never deletes the default profile. So Delete… in a bot's
-  menu is shown unavailable, and its title and screen-reader description say
-  "This Hermes can't delete bots from Highwing. To delete Editor, run hermes
-  profile delete editor on the Hermes machine." On the default bot they say
-  "The default bot can't be deleted." Choosing it shows the same words in the
-  column's alert line and sends nothing. `DELETES_BOTS` in `packages/hermes/src/domain/bots.ts` holds this,
-  false for every Hermes so far.
-- The missing call is `profiles.delete {name}`, beside `profiles.create` in
-  `tui_gateway/methods_profiles.py`. It would run
-  `delete_profile(name, yes=True)` (`hermes_cli/profiles.py:1700`) and, like
-  the dashboard's `DELETE /api/profiles/{name}`
-  (`hermes_cli/web_routers/profiles.py:906-924`), answer `ok` with
-  `settlement_pending` and the retry command when the profile's directory is
-  gone but its identity is not settled. Highwing does not run
-  `hermes profile delete` through `cli.exec` instead: the dialog would delete
-  by a name that a rename could hand to another bot while it is open, and
-  `cli.exec`'s 60 second limit can stop a delete halfway.
 - Once saved, Highwing shows the flag at once and reads the roster again. If
   that read fails, the flag stays shown until the next one.
 
 Hide changes only where the bot is drawn, here as in Hermes desktop. Its chat,
 its mentions and its default-bot status are unchanged, and it keeps its pin.
+
+### Deleting a bot
+
+Hermes's socket has no method that deletes a profile
+(`tui_gateway/methods_profiles.py:271-451` registers `profiles.list`, `create`,
+`describe`, `configure`, `set_asset` and `get_asset`). Its HTTP API has a route,
+so Delete… in a bot's menu uses that. Highwing does not run
+`hermes profile delete` through `cli.exec`, whose 60 second limit can stop a
+delete halfway.
+
+| Route | When |
+| --- | --- |
+| `GET /api/profiles` | Once each time the connection comes up. It is how Highwing learns that this Hermes has the route below, which can't be asked about without deleting. A `200` with a `profiles` list is the answer. Both routes joined the router in the same Hermes commit, 4523965de9e of 2026-04-27 (`hermes_cli/web_routers/profiles.py:760-762`, `:906-924`) |
+| `DELETE /api/profiles/<bot>` | Delete in the dialog. Hermes runs `delete_profile(name, yes=True)` (`hermes_cli/profiles.py:1699`), as `hermes profile delete` does: it disables the bot's service, stops its gateway, waiting up to 10 s for it, and removes the profile's folder. Highwing waits up to 60 s. The route names the bot in its path and takes no `profile` argument |
+
+On a local or an SSH connection each call carries a one-use ticket from
+`hermes gateway tickets --serve`. Hermes refuses a `native-http` ticket for a
+`DELETE` of a profile with 403 `profile_scope_mismatch`
+(`hermes_cli/dashboard_auth/native_http.py:107-110`). It takes only a
+`native-profile-registry` ticket minted for the profile the path names
+(`_redeem_http_ticket` and `_check_registry_scope`, `:142-181`), so Highwing
+asks `--serve` for `{"id":1,"purpose":"native-profile-registry","profile":"<bot>"}`
+(`hermes_cli/gateway_runtime_tickets.py:20-26`). That purpose shipped in Hermes
+commit 0ca6a15001 of 2026-11-13, with the profile-bound tickets Highwing's other
+HTTP calls already use. The probe carries a `native-http` ticket with no
+profile. Over a web address both calls carry the sign-in's bearer, as every
+other call there does. Against a real Hermes 0.23.4 (8fc0374447) on its own
+machine, the probe answered true, `--serve` minted a registry ticket for a
+listed profile, and it refused a name with no profile as `unknown_profile`.
+Nobody has sent the delete itself to a real Hermes, and a 401 or 403 shows the
+hint below.
+
+| Answer | What Highwing does |
+| --- | --- |
+| `200` `{"ok": true, "path": ...}` | The bot leaves the list at once, with its unread marks and its drafts. A window that shows one of its chats moves to the default bot's own chat. The dialog closes |
+| `200` with `settlement_pending: true` and a `retry_command` | The same, because the folder is already gone (`hermes_cli/profiles.py:1680-1696`). The dialog stays, headed "<name> is deleted", and says "To finish, run `<retry_command>` on the Hermes machine." |
+| `--serve` refuses the ticket as `unsupported_purpose` or `profile_not_served`, a 401, a 403, or a 404 or 405 with FastAPI's own `Not Found` or `Method Not Allowed` | Under the dialog's words: "This Hermes can't delete bots from Highwing. To delete <name>, run hermes profile delete <id> on the Hermes machine." Delete… is shown unavailable until the next connection. A registry ticket for the profile the gateway was launched in is one such 403 (`native_http.py:142-161`) |
+| `404` with any other `detail`, or `--serve` answers `unknown_profile` | "Hermes no longer has this bot." |
+| `400` with a `detail` | The detail's first line, as for `default`: "Cannot delete the default profile (~/.hermes)." |
+| No answer in 60 s, no gateway to mint a ticket | "Highwing couldn't reach Hermes, so it can't tell whether <id> was deleted." |
+| Any other status, such as a 500, or a `200` Highwing can't read | "Hermes didn't finish deleting <id>. It may be partly deleted." |
+
+Highwing reads the roster again after every refusal, since Hermes may have
+removed the profile all the same. It never asks Hermes to delete the default
+bot: Delete… on it is unavailable and says "The default bot can't be deleted."
+
+On an older Hermes, or one that gives the probe no answer, Delete… is shown
+unavailable on every bot. Its title and screen-reader description give the same
+words as the refusal above, and choosing it shows them in the column's alert
+line and sends nothing.
 
 ### Opening a bot's chat
 
@@ -1169,15 +1198,13 @@ On an older Hermes:
 
 Hermes draws a bot a pet-style picture and Highwing keeps it as the bot's
 picture. Highwing asks for one after New bot makes a bot left on its default
-look, after a template makes a bot, and when the user presses Generate pet
-picture in a bot's profile or Edit… dialog, for any bot, the default one
-included. A look the user picked is never replaced. The calls run in this
-order:
+look and after a template makes a bot. A look the user picked is never
+replaced. The calls run in this order:
 
 | Method | Params | What Highwing does with the answer |
 | --- | --- | --- |
 | `profiles.describe` | `{name}` | Reads the name and description the pet is drawn from. A bot Hermes no longer has ends the draw. |
-| `pet.generate` | `{prompt, count: 1}`, with no `style`, `provider` or `referenceImage` | Takes the first draft's `dataUri`, a PNG of at most 160 px a side (`tui_gateway/server.py:1737`). Highwing refuses a draft that is not a PNG, JPEG or WebP of 2 MB or less. It ignores `token` and the `pet.generate.progress` events, and never calls `pet.hatch` or `pet.cancel`. The staged draft stays on the Hermes machine until a later `pet.generate` sweeps drafts older than an hour (`tui_gateway/server.py:1726`). Highwing waits at most three minutes for the answer, then says "Hermes took too long to draw a pet." Hermes keeps drawing after that, since only `pet.cancel` stops it, so a Generate pet picture pressed right after a timeout pays for a second draw. |
+| `pet.generate` | `{prompt, count: 1}`, with no `style`, `provider` or `referenceImage` | Takes the first draft's `dataUri`, a PNG of at most 160 px a side (`tui_gateway/server.py:1737`). Highwing refuses a draft that is not a PNG, JPEG or WebP of 2 MB or less. It ignores `token` and the `pet.generate.progress` events, and never calls `pet.hatch` or `pet.cancel`. The staged draft stays on the Hermes machine until a later `pet.generate` sweeps drafts older than an hour (`tui_gateway/server.py:1726`). Highwing waits at most three minutes for the answer, then says "Hermes took too long to draw a pet." Hermes keeps drawing after that, since only `pet.cancel` stops it, so a Draw pressed right after a timeout pays for a second draw. |
 | `profiles.set_asset` | `{name, asset: "avatar", data}` | As for a new bot's face. The roster is read again after it. |
 
 `pet.generate` is not canonical, so it reaches its legacy handler only on a
@@ -1197,20 +1224,35 @@ is never sent.
 
 At most one draw runs for a bot. A second ask while one runs gets the first
 one's answer. An upload or a removal of the bot's picture made while Hermes
-draws wins, and the pet is thrown away. The picture row then says "The picture
-changed while Hermes drew, so the pet wasn't kept." A draw asked for after that
-starts a new one.
+draws wins, and the pet is thrown away. A draw asked for after that starts a
+new one.
 
 A draw that New bot or a template asks for says nothing when it fails, and the
-bot keeps its face. Generate pet picture shows the reason in the picture row.
+bot keeps its face.
+
+A bot's profile and its Edit… dialog also have Choose a pet and Draw a pet,
+for any bot, the default one included. Neither sends a picture from the
+window:
+
+| Window | Calls | What Highwing does |
+| --- | --- | --- |
+| Choose a pet | `pet.gallery {}`, `pet.thumb {slug, url?}` per tile shown | Lists the gallery as New bot's Pet tab does. A click sends the pet's slug and sheet address, and the hub reads `pet.thumb` again and keeps that picture with `profiles.set_asset`. A pet with no picture yet is refused with "Hermes has no picture of that pet yet. Choose another." |
+| Draw a pet | `profiles.describe {name}` on Auto, then `pet.generate {prompt, count: 4}` | Auto draws from the bot's name and description, as above. Describe sends the typed words, trimmed and cut to 300 characters. Each draft is held to the checks above, and one that fails them is left out. The hub keeps the drafts, at most 32 across draws, and a click names one for `profiles.set_asset`. Draw more asks for 4 more. Nothing is kept until a click, and Cancel keeps nothing. |
+
+A pet kept from either window wins over a pet Hermes is still drawing for a new
+bot, as an upload does. Highwing still ignores `pet.generate.progress`: its
+events carry the draw's `token` but no request id, so the window shows four
+pulsing tiles until the call answers, then the drafts that came.
 
 On an older Hermes:
 
-- Without `pet.generate`, Generate pet picture says "This Hermes can't draw
-  pets." and a new bot keeps its face.
+- Without `pet.generate`, Draw a pet says "This Hermes can't draw pets." and a
+  new bot keeps its face.
+- Without `pet.gallery` or `pet.thumb`, Choose a pet says "This Hermes can't
+  list pets." Upload picture and Remove picture keep working.
 - Error 5031 means Hermes has no image backend that can draw a pet, the backend
-  failed, or it made no usable draft. Highwing shows "Hermes couldn't draw a pet:"
-  followed by Hermes's words, which name the fix (`hermes tools`).
+  failed, or it made no usable draft. Draw a pet shows "Hermes couldn't draw a
+  pet:" followed by Hermes's words, which name the fix (`hermes tools`).
 
 ### A bot's tool servers
 
@@ -1374,6 +1416,50 @@ no switches and a note that says why:
   now." A switch that gets no answer, or no `ok` reply, says "Highwing couldn't
   reach Hermes, so <name> wasn't switched."
 - If `tools.list` is refused too, the tab says "This Hermes can't list its tools."
+
+### A bot's side-task models
+
+Settings → Models lists the side tasks Hermes runs for the bot it shows (vision,
+compression, titles, and any a plugin registers) and sets the model each uses,
+through two dashboard routes over the gateway's HTTP API
+(`hermes_cli/web_routers/models.py:242-451`, read from Hermes 0.23.4). No socket
+call reaches them. Each request names its bot and gets a ticket of that bot, as
+for a bot's toolsets above, and each ask has 30 s in all.
+
+| Route | When |
+| --- | --- |
+| `GET /api/model/auxiliary?profile=<bot>` | When the Models page opens, when the bot changes, when the window regains focus, and after each save. Answers `{tasks: [...], main: {provider, model}}`. A row is `{task, provider, model, base_url, reasoning_effort, local_endpoint}`, and a plugin's task adds `label`, `hint`, `plugin` and `inherit_from`, and `effective` when it inherits. Built-in tasks come first, in Hermes's order, with no label, so Highwing names them |
+| `POST /api/model/set?profile=<bot>` | When a model is picked, with `{"scope": "auxiliary", "task": "<key>", "provider": "<slug>", "model": "<id>"}` for that one task. Automatic sends `"provider": "auto", "model": ""` |
+| `POST /api/model/set?profile=<bot>` | When Reset all is confirmed, with `{"scope": "auxiliary", "task": "__reset__", "provider": "auto", "model": ""}`, which puts every task on provider `auto` with no model |
+
+`provider: auto` means "follow the default model". A plugin task registered with
+`inherit_from` follows its base task instead, and the page says "Follow
+<base task>" and, from `effective`, which model that is now. A row with a
+`base_url` uses a custom endpoint. Highwing shows its model and address and does
+not change them, and it never sends an API key, `base_url`, `reasoning_effort` or
+timeout. Leaving `reasoning_effort` out keeps the task's own. Highwing offers a
+task every model the bot's default-model list offers, and shows a pinned model
+that list lacks as itself.
+
+A costly model answers 200 `{ok: false, confirm_required: true, confirm_message}`
+and saves nothing. The page asks under that task's row, and "Use <model> anyway"
+sends the same pick again with `confirm_expensive_model: true`. An unknown task is
+400 `{"detail": "unknown auxiliary task: <key>"}`, and a Hermes that needs a
+restart is 503 `{"detail": "Restart required: ..."}`. Highwing shows Hermes's
+`detail` in both cases.
+
+On an older Hermes, or one without the routes:
+
+- If the read or a write answers 404, 405 or 403, or no ticket can be had, the
+  page says "This Hermes can't set side-task models from Highwing. Update
+  Hermes." and shows no task rows.
+- If the read answers 200 with a body that has no `tasks` list, the page says
+  "Hermes answered with side tasks Highwing can't read."
+- If the read answers anything else, or gets no answer, the page says "Highwing
+  couldn't reach Hermes to read its side tasks." with Try again.
+- If a write gets no answer, a 5xx other than 503, or a reply that says neither
+  `ok` nor `confirm_required`, the row says "Highwing couldn't tell whether Hermes
+  saved that change." and the page reads the tasks again.
 
 ### Running a routine now and changing its schedule
 

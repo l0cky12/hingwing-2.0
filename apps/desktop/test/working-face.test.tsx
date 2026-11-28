@@ -20,7 +20,7 @@ const drawn = (view: TurnView, bot: Bot | null, showWork: ShowWork = 'all') => r
     <Thread
       view={{ state: 'ready', turns: [view], pending: [], asks: [], earlier: 'none', newestPages: new Map(), changesAt: null } as ThreadView} relays={[]} sides={[]} onAnswer={async () => undefined} onAskAgain={async () => false} onAnswerRequest={async () => false}
       onLoadEarlier={() => {}} onFindClosed={() => {}} onFindScrolled={() => {}} canEdit canRegenerate={false} regenerateTurnKey={null} canBranch onEdit={() => {}} onRegenerate={() => {}} onReply={() => {}}
-      onBranch={() => {}} onNewChat={() => {}} versions={[]} onVersion={() => {}} queue={{ canAct: true, pressed: new Map(), onAct: () => {} }} canReact onReact={() => {}} helpers={null} showWork={showWork}
+      onBranch={() => {}} onNewChat={() => {}} versions={[]} onVersion={() => {}} canReact onReact={() => {}} helpers={null} showWork={showWork}
     />
   </ChatBotContext>
 )

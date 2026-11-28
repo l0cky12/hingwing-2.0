@@ -2,6 +2,7 @@ import { dialWith, systemClock, wireSocket, type Clock, type Dialer, type WireSo
 import type { Fixture } from './fixture'
 import { RING_FRAMES, ScriptedGateway } from './gateway'
 import { loopback, type Loopback, type Upgrade } from './loopback'
+import type { ProfileRegistry } from './profile-rest'
 import type { RuleBook } from './rules'
 
 export interface ScriptOptions {
@@ -44,6 +45,8 @@ export interface ScriptedDialer extends Dialer {
   readonly branchesMade: number
   /** The command rules every profile starts with, as the header's `rules` set them. null: the header has none. A fixture run's HTTP calls share it. */
   readonly rules: RuleBook | null
+  /** The gateway's profiles, for a fixture run's HTTP calls to list and delete. */
+  readonly registry: ProfileRegistry
   /** Loopback only: every upgrade the listener saw. */
   readonly upgrades: readonly Upgrade[]
   /** Stops the loopback listener. */
@@ -149,6 +152,7 @@ export function scriptedDialer(fixture: Fixture, options: ScriptOptions = {}): S
     step: { get: () => gateway.step },
     branchesMade: { get: () => gateway.branchesMade },
     rules: { value: gateway.rules },
+    registry: { value: gateway.registry },
     upgrades: { get: () => upgrades },
     close: { value: async () => (await listener)?.close() }
   }) as ScriptedDialer

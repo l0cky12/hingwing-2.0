@@ -54,6 +54,8 @@ export interface ChatDesk {
    * socket's own profile, to nothing until the next `settle` picks a chat.
    */
   disbanded(group: GroupId): void
+  /** Hermes deleted this bot. A window that shows one of its chats moves to the default bot's own chat, or to nothing when Hermes marks none. */
+  deleted(bot: BotId): void
   /** Hermes listed these chats in the bot's profile, so a click on one opens it in that bot. */
   listed(bot: BotId, sessions: readonly SessionId[]): void
   branched(made: { readonly from: SessionId; readonly sessionId: SessionId; readonly text: string }): void
@@ -284,6 +286,7 @@ export function chatDesk(deps: DeskDeps): ChatDesk {
     isBotChat: id => Object.values(desk.chats).includes(id),
     gone: sessionId => void take({ on: 'gone', sessionId }),
     disbanded: group => void take({ on: 'disbanded', group }),
+    deleted: bot => void take({ on: 'deleted', bot, home: bots.state === 'listed' ? bots.roster.featured?.id ?? null : null }),
     listed: (bot, sessions) => void take({ on: 'listed', bot, sessions }),
     branched: made => void take({ on: 'branched', ...made }),
     online: () => {

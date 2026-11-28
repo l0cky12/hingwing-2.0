@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseSshHost } from '../src/domain/reach'
-import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, ATTACH, attachedOf, HERMES_PATHS, httpTicketOf, PROBE, probeOf, READ_CAP, relay, remoteHermes, runTool, SERVE, servedOf, SSH_OPTIONS, sshFailureOf, sshPing, UPGRADE_MS, sshRead } from '../src/wire/ssh'
+import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, askProfileRegistry, ATTACH, attachedOf, HERMES_PATHS, httpTicketOf, PROBE, probeOf, READ_CAP, relay, remoteHermes, runTool, SERVE, servedOf, SSH_OPTIONS, sshFailureOf, sshPing, UPGRADE_MS, sshRead } from '../src/wire/ssh'
 import { manualClock, settle } from '../src/testing/clock'
+import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 
 describe('sshFailureOf', () => {
   it.each([
@@ -123,6 +124,14 @@ describe('httpTicketOf', () => {
     expect(line.indexOf('\n')).toBe(line.length - 1)
   })
 
+  it('asks for the ticket that deletes one profile on one line, whatever the name holds', () => {
+    for (const name of ['ada', 'a"b', 'two\nlines']) {
+      const line = askProfileRegistry(name)
+      expect(JSON.parse(line)).toEqual({ id: 1, purpose: 'native-profile-registry', profile: name })
+      expect(line.indexOf('\n')).toBe(line.length - 1)
+    }
+  })
+
   it('asks for a ticket bound to a profile on one line, whatever the name holds', () => {
     expect(askNativeHttp(null)).toBe(ASK_NATIVE_HTTP)
     for (const name of ['ada', "o'brien", 'a"b', 'two\nlines']) {
@@ -155,7 +164,7 @@ describe('the command ssh is given', () => {
  */
 describe('the locator, run by sh on a machine of stand-ins', () => {
   const machine = (loginShellFinds: 'its-own' | 'nothing' | 'an-alias') => {
-    const root = mkdtempSync(join(tmpdir(), 'highwing-locator-'))
+    const root = tempDir('highwing-locator-')
     const stub = (path: string, body: string) => {
       mkdirSync(join(path, '..'), { recursive: true })
       writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
@@ -229,7 +238,7 @@ describe('runTool', () => {
 
   it('kills a command at its deadline and keeps what it wrote to stderr', async () => {
     const clock = manualClock()
-    const wrote = join(mkdtempSync(join(tmpdir(), 'highwing-tool-')), 'wrote')
+    const wrote = join(tempDir('highwing-tool-'), 'wrote')
     const run = runTool('/bin/sh', ['-c', `echo waiting >&2; : > ${wrote}; exec sleep 60`], { deadlineMs: 20_000, signal: never, clock })
     while (!existsSync(wrote)) await settle()
     await clock.advance(19_999)
@@ -247,7 +256,7 @@ describe('runTool', () => {
 })
 
 describe('sshRead, through an ssh that runs its command with sh', () => {
-  const root = mkdtempSync(join(tmpdir(), 'highwing-read-'))
+  const root = sharedTempDir('highwing-read-')
   const ssh = join(root, 'ssh')
   writeFileSync(ssh, '#!/bin/sh\nfor arg; do last=$arg; done\nexec /bin/sh -c "$last"\n', { mode: 0o755 })
   const host = parseSshHost('hermes-host')!
@@ -281,7 +290,7 @@ describe('sshRead, through an ssh that runs its command with sh', () => {
 })
 
 describe('sshPing, through an ssh that runs its command with sh', () => {
-  const root = mkdtempSync(join(tmpdir(), 'highwing-ping-'))
+  const root = sharedTempDir('highwing-ping-')
   const tool = (name: string, script: string) => {
     writeFileSync(join(root, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
     return join(root, name)
@@ -314,7 +323,7 @@ describe('relay', () => {
   })
 
   it(`waits past ${UPGRADE_MS} ms for a far side given longer to answer, then lets go of it`, async () => {
-    const silent = join(mkdtempSync(join(tmpdir(), 'highwing-relay-')), 'ssh')
+    const silent = join(tempDir('highwing-relay-'), 'ssh')
     writeFileSync(silent, '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 })
     const clock = manualClock()
     const life = new AbortController()

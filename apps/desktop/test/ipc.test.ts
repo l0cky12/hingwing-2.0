@@ -1,5 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { CallHermes, Hermes, HermesAsk, HttpAnswer, PickedRoute } from '@highwing/hermes'
@@ -18,6 +17,7 @@ import type { AttachSources, StageSource } from '../src/main/attachments'
 import { COALESCE_MS, serveWindows, sessionPatch, type Attaching, type IpcEvent, type IpcMainLike, type PreviewOwner } from '../src/main/ipc'
 import type { LibraryOwner } from '../src/main/library'
 import type { Saver } from '../src/main/saves'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const fixture = loadFixture('fixtures/errand.jsonl')
 const topic = `session:${fixture.header.sessionId}` as const
@@ -182,6 +182,9 @@ describe('validators', () => {
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]).toString('base64')
     expect(parseCommand({ do: 'createBot', draft, picture: `data:image/png;base64,${jpeg}` })).toEqual({ do: 'createBot', draft, picture: `data:image/jpeg;base64,${jpeg}` })
     expect(parseCommand({ do: 'canGeneratePicture', extra: 1 })).toEqual({ do: 'canGeneratePicture' })
+    expect(parseCommand({ do: 'canDeleteBots', extra: 1 })).toEqual({ do: 'canDeleteBots' })
+    expect(parseCommand({ do: 'deleteBot', bot: 'editor', yes: true })).toEqual({ do: 'deleteBot', bot: 'editor' })
+    for (const bot of [undefined, null, '', 7]) expect(parseCommand({ do: 'deleteBot', bot })).toBeNull()
     expect(parseCommand({ do: 'generatePicture', prompt: 'a cheerful robot', extra: 1 })).toEqual({ do: 'generatePicture', prompt: 'a cheerful robot' })
     expect(parseCommand({ do: 'pets', extra: 1 })).toEqual({ do: 'pets' })
     expect(parseCommand({ do: 'apps', bot: null, extra: 1 })).toEqual({ do: 'apps', bot: null })
@@ -204,6 +207,16 @@ describe('validators', () => {
     expect(parseCommand({ do: 'tools', bot: null })).toBeNull()
     expect(parseCommand({ do: 'setToolset', bot: 'research', name: 'web', enabled: false, extra: 1 })).toEqual({ do: 'setToolset', bot: 'research', name: 'web', enabled: false })
     expect(parseCommand({ do: 'setToolset', bot: null, name: 'web', enabled: true })).toEqual({ do: 'setToolset', bot: null, name: 'web', enabled: true })
+    expect(parseCommand({ do: 'taskModels', bot: 'rae', extra: 1 })).toEqual({ do: 'taskModels', bot: 'rae' })
+    expect(parseCommand({ do: 'taskModels', bot: ' ' })).toBeNull()
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: { id: 'fast-small', provider: 'acme', providerName: 'Acme' }, extra: 1 })).toEqual({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: { id: 'fast-small', provider: 'acme', providerName: 'Acme' } })
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: null, confirm: true })).toEqual({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: null, confirm: true })
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: ' ', model: null })).toBeNull()
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: '__reset__', model: null })).toBeNull()
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'vision', model: { id: 3 } })).toBeNull()
+    expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'vision', model: null, confirm: false })).toBeNull()
+    expect(parseCommand({ do: 'resetTaskModels', bot: 'rae' })).toEqual({ do: 'resetTaskModels', bot: 'rae' })
+    expect(parseCommand({ do: 'resetTaskModels', bot: '' })).toBeNull()
     expect(parseCommand({ do: 'connectApp', slug: ' ', bot: null, connectionId: null })).toBeNull()
     expect(parseCommand({ do: 'connectApp', slug: 'github', bot: null })).toBeNull()
     expect(parseCommand({ do: 'appSignIn', opId: '', bot: null })).toBeNull()
@@ -253,6 +266,11 @@ describe('validators', () => {
       .toEqual({ do: 'editBot', bot: 'rae', edit: { name: 'Ray', description: '' }, revision: null })
     expect(parseCommand({ do: 'removeBotPicture', bot: 'rae', data: 'x' })).toEqual({ do: 'removeBotPicture', bot: 'rae' })
     expect(parseCommand({ do: 'drawBotPicture', bot: 'rae', data: PICTURE }), 'a pet carries no picture of the window\'s').toEqual({ do: 'drawBotPicture', bot: 'rae' })
+    expect(parseCommand({ do: 'sketchBotPets', bot: 'rae', idea: { from: 'bot', words: 'x' } })).toEqual({ do: 'sketchBotPets', bot: 'rae', idea: { from: 'bot' } })
+    expect(parseCommand({ do: 'sketchBotPets', bot: 'rae', idea: { from: 'words', words: 'a blue fox' } })).toEqual({ do: 'sketchBotPets', bot: 'rae', idea: { from: 'words', words: 'a blue fox' } })
+    expect(parseCommand({ do: 'useBotPet', bot: 'rae', pet: { from: 'gallery', slug: 'tabby', url: 'https://cdn.petdex.dev/curated/tabby/spritesheet.webp', picture: PICTURE } }), 'a pet carries no picture of the window\'s')
+      .toEqual({ do: 'useBotPet', bot: 'rae', pet: { from: 'gallery', slug: 'tabby', url: 'https://cdn.petdex.dev/curated/tabby/spritesheet.webp' } })
+    expect(parseCommand({ do: 'useBotPet', bot: 'rae', pet: { from: 'drawn', sketch: '3', picture: PICTURE } })).toEqual({ do: 'useBotPet', bot: 'rae', pet: { from: 'drawn', sketch: '3' } })
     expect(parseCommand({ do: 'botPicture', bot: 'rae' })).toEqual({ do: 'botPicture', bot: 'rae' })
   })
 
@@ -448,6 +466,13 @@ describe('validators', () => {
     ['a picture removal for a bot with no name', { do: 'removeBotPicture', bot: ' ' }],
     ['a pet for a bot with no name', { do: 'drawBotPicture', bot: ' ' }],
     ['a pet for a bot that is not named in text', { do: 'drawBotPicture', bot: 7 }],
+    ['pets drawn from nothing typed', { do: 'sketchBotPets', bot: 'rae', idea: { from: 'words', words: '  ' } }],
+    ['pets drawn from an idea of no kind', { do: 'sketchBotPets', bot: 'rae', idea: { from: 'picture', words: 'x' } }],
+    ['pets drawn for a bot with no name', { do: 'sketchBotPets', bot: ' ', idea: { from: 'bot' } }],
+    ['a pet named by its picture alone', { do: 'useBotPet', bot: 'rae', pet: { from: 'picture', data: PICTURE } }],
+    ['a gallery pet whose slug climbs out of the pets folder', { do: 'useBotPet', bot: 'rae', pet: { from: 'gallery', slug: '../x', url: null } }],
+    ['a gallery pet whose sheet is not a web address', { do: 'useBotPet', bot: 'rae', pet: { from: 'gallery', slug: 'tabby', url: 'file:///etc/passwd' } }],
+    ['a drawn pet with no id', { do: 'useBotPet', bot: 'rae', pet: { from: 'drawn', sketch: ' ' } }],
     ['the picture of a bot with no name', { do: 'botPicture', bot: ' ' }],
     ['a blank first message', { do: 'start', chat: { kind: 'bot', bot: 'research', sessionId: null }, text: '' }],
     ['a reply of the wrong kind', { do: 'answer', sessionId: 's1', promptId: 'p1', reply: { kind: 'choice', value: 1 } }],
@@ -632,13 +657,13 @@ describe('validators', () => {
 
   it('cover every command verb', () => {
     expect(Object.keys(validators).sort()).toEqual([
-      'accountUsage', 'addToolServer', 'answer', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canGeneratePicture', 'checkTarget', 'checkpointDiff',
-      'checkpoints', 'closePreview', 'completePath', 'compress', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'createBot', 'createFromTemplate', 'createGroup', 'deleteGroup', 'describeBot', 'discard',
+      'accountUsage', 'addToolServer', 'answer', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkTarget', 'checkpointDiff',
+      'checkpoints', 'closePreview', 'completePath', 'compress', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
       'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
-      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTheme', 'setToolset', 'side', 'skillText', 'snooze', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
-      'takeControl', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'usePasswordManager', 'useServer', 'versions'
+      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'takeControl', 'taskModels', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
 })
@@ -754,7 +779,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const saves: Exported[] = []
   const saver: Saver = {
     save: async (filename, write) => {
-      const at = join(mkdtempSync(join(tmpdir(), 'highwing-ipc-saves-')), filename)
+      const at = join(tempDir('highwing-ipc-saves-'), filename)
       await write(at)
       saves.push({ filename, content: readFileSync(at, 'utf8') })
       if (savedTo instanceof Error) throw savedTo
