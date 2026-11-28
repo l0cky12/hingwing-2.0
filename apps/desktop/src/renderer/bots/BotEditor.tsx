@@ -69,10 +69,12 @@ export function BotEditor({ bot, details: loaded, onDescribe, onEdit, onPickPict
             {tabs?.(sending)}
             <div className="bot-picture">
               <Avatar bot={bot} size={56} />
-              <button type="button" disabled={picturing.busy} onClick={() => void picture(() => onPickPicture(bot.id))}>Upload picture</button>
-              <button ref={openers.choose} type="button" aria-haspopup="dialog" disabled={picturing.busy} onClick={() => open('choose')}>Choose a pet</button>
-              <button ref={openers.draw} type="button" aria-haspopup="dialog" disabled={picturing.busy} onClick={() => open('draw')}>Draw a pet</button>
-              {bot.picture && <button type="button" disabled={picturing.busy} onClick={() => void picture(() => onRemovePicture(bot.id))}>Remove picture</button>}
+              <div className="bot-picture-actions">
+                <button type="button" disabled={picturing.busy} onClick={() => void picture(() => onPickPicture(bot.id))}>Upload picture</button>
+                <button ref={openers.choose} type="button" aria-haspopup="dialog" disabled={picturing.busy} onClick={() => open('choose')}>Choose a pet</button>
+                <button ref={openers.draw} type="button" aria-haspopup="dialog" disabled={picturing.busy} onClick={() => open('draw')}>Draw a pet</button>
+                {bot.picture && <button type="button" disabled={picturing.busy} onClick={() => void picture(() => onRemovePicture(bot.id))}>Remove picture</button>}
+              </div>
               {picturing.words !== null && <p className="form-refused" role="alert">{picturing.words}</p>}
             </div>
           </>

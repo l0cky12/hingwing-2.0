@@ -1169,15 +1169,13 @@ On an older Hermes:
 
 Hermes draws a bot a pet-style picture and Highwing keeps it as the bot's
 picture. Highwing asks for one after New bot makes a bot left on its default
-look, after a template makes a bot, and when the user presses Generate pet
-picture in a bot's profile or Edit… dialog, for any bot, the default one
-included. A look the user picked is never replaced. The calls run in this
-order:
+look and after a template makes a bot. A look the user picked is never
+replaced. The calls run in this order:
 
 | Method | Params | What Highwing does with the answer |
 | --- | --- | --- |
 | `profiles.describe` | `{name}` | Reads the name and description the pet is drawn from. A bot Hermes no longer has ends the draw. |
-| `pet.generate` | `{prompt, count: 1}`, with no `style`, `provider` or `referenceImage` | Takes the first draft's `dataUri`, a PNG of at most 160 px a side (`tui_gateway/server.py:1737`). Highwing refuses a draft that is not a PNG, JPEG or WebP of 2 MB or less. It ignores `token` and the `pet.generate.progress` events, and never calls `pet.hatch` or `pet.cancel`. The staged draft stays on the Hermes machine until a later `pet.generate` sweeps drafts older than an hour (`tui_gateway/server.py:1726`). Highwing waits at most three minutes for the answer, then says "Hermes took too long to draw a pet." Hermes keeps drawing after that, since only `pet.cancel` stops it, so a Generate pet picture pressed right after a timeout pays for a second draw. |
+| `pet.generate` | `{prompt, count: 1}`, with no `style`, `provider` or `referenceImage` | Takes the first draft's `dataUri`, a PNG of at most 160 px a side (`tui_gateway/server.py:1737`). Highwing refuses a draft that is not a PNG, JPEG or WebP of 2 MB or less. It ignores `token` and the `pet.generate.progress` events, and never calls `pet.hatch` or `pet.cancel`. The staged draft stays on the Hermes machine until a later `pet.generate` sweeps drafts older than an hour (`tui_gateway/server.py:1726`). Highwing waits at most three minutes for the answer, then says "Hermes took too long to draw a pet." Hermes keeps drawing after that, since only `pet.cancel` stops it, so a Draw pressed right after a timeout pays for a second draw. |
 | `profiles.set_asset` | `{name, asset: "avatar", data}` | As for a new bot's face. The roster is read again after it. |
 
 `pet.generate` is not canonical, so it reaches its legacy handler only on a
@@ -1197,20 +1195,35 @@ is never sent.
 
 At most one draw runs for a bot. A second ask while one runs gets the first
 one's answer. An upload or a removal of the bot's picture made while Hermes
-draws wins, and the pet is thrown away. The picture row then says "The picture
-changed while Hermes drew, so the pet wasn't kept." A draw asked for after that
-starts a new one.
+draws wins, and the pet is thrown away. A draw asked for after that starts a
+new one.
 
 A draw that New bot or a template asks for says nothing when it fails, and the
-bot keeps its face. Generate pet picture shows the reason in the picture row.
+bot keeps its face.
+
+A bot's profile and its Edit… dialog also have Choose a pet and Draw a pet,
+for any bot, the default one included. Neither sends a picture from the
+window:
+
+| Window | Calls | What Highwing does |
+| --- | --- | --- |
+| Choose a pet | `pet.gallery {}`, `pet.thumb {slug, url?}` per tile shown | Lists the gallery as New bot's Pet tab does. A click sends the pet's slug and sheet address, and the hub reads `pet.thumb` again and keeps that picture with `profiles.set_asset`. A pet with no picture yet is refused with "Hermes has no picture of that pet yet. Choose another." |
+| Draw a pet | `profiles.describe {name}` on Auto, then `pet.generate {prompt, count: 4}` | Auto draws from the bot's name and description, as above. Describe sends the typed words, trimmed and cut to 300 characters. Each draft is held to the checks above, and one that fails them is left out. The hub keeps the drafts, at most 32 across draws, and a click names one for `profiles.set_asset`. Draw more asks for 4 more. Nothing is kept until a click, and Cancel keeps nothing. |
+
+A pet kept from either window wins over a pet Hermes is still drawing for a new
+bot, as an upload does. Highwing still ignores `pet.generate.progress`: its
+events carry the draw's `token` but no request id, so the window shows four
+pulsing tiles until the call answers, then the drafts that came.
 
 On an older Hermes:
 
-- Without `pet.generate`, Generate pet picture says "This Hermes can't draw
-  pets." and a new bot keeps its face.
+- Without `pet.generate`, Draw a pet says "This Hermes can't draw pets." and a
+  new bot keeps its face.
+- Without `pet.gallery` or `pet.thumb`, Choose a pet says "This Hermes can't
+  list pets." Upload picture and Remove picture keep working.
 - Error 5031 means Hermes has no image backend that can draw a pet, the backend
-  failed, or it made no usable draft. Highwing shows "Hermes couldn't draw a pet:"
-  followed by Hermes's words, which name the fix (`hermes tools`).
+  failed, or it made no usable draft. Draw a pet shows "Hermes couldn't draw a
+  pet:" followed by Hermes's words, which name the fix (`hermes tools`).
 
 ### A bot's tool servers
 

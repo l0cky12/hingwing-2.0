@@ -130,7 +130,7 @@ export function DrawPet({ name, onDraw, onUse, onClose }: DrawPetProps) {
           Describe:
         </label>
         <textarea
-          aria-label="Describe the pet" rows={2} maxLength={DESCRIBE_MAX} value={typed} placeholder="a small blue fox with goggles"
+          aria-label="Describe the pet" rows={2} maxLength={DESCRIBE_MAX} value={typed} placeholder="Like “a small blue fox with goggles”"
           onFocus={() => setFrom('words')} onChange={event => setTyped(event.target.value)}
         />
       </fieldset>
