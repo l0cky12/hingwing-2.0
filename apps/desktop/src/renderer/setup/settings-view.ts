@@ -8,7 +8,7 @@ export type RowId =
 
 export const PAGES: readonly { readonly id: Page; readonly label: string; readonly lede: string }[] = [
   { id: 'connection', label: 'Connection', lede: 'The Hermes this app talks to, and how it reaches it.' },
-  { id: 'models', label: 'Models', lede: 'The model each bot starts new chats on, and the one Hermes switches to when that one fails.' },
+  { id: 'models', label: 'Models', lede: 'The model each bot starts new chats on, the one Hermes switches to when that one fails, and the models its side tasks use.' },
   { id: 'appearance', label: 'Appearance', lede: 'How Highwing looks, how its text reads, and what its sidebar shows.' },
   { id: 'composer', label: 'Composer', lede: 'How the message box sends and checks what you write.' },
   { id: 'window', label: 'Window', lede: 'What closing Highwing’s window does.' },
@@ -57,7 +57,7 @@ const shortcutRows: readonly Row[] = SHORTCUTS.map(shortcut => ({
 
 export const ROWS: readonly Row[] = [
   { id: 'connection', page: 'connection', searchText: 'Hermes. Where Hermes runs. SSH, Web, This computer. SSH destination. Gateway address. Change. Connect. Servers. Use. Remove. In use. Add a server. Add a way in. Ways in. Pick. Fastest, In order. Move up, Move down. server host address Tailscale LAN URL sign in online switch several multiple priority fallback failover speed' },
-  { id: 'models', page: 'models', searchText: 'Models. Bot. Each bot keeps its own models. Default model. New chats with this bot start on it. Backup model. Used when the default model fails. No backup. fallback failover provider LLM switch' },
+  { id: 'models', page: 'models', searchText: 'Models. Bot. Each bot keeps its own models. Default model. New chats with this bot start on it. Backup model. Used when the default model fails. No backup. Side tasks. Automatic. Vision. Compression. Titles. Reset all. auxiliary fallback failover provider LLM switch' },
   { id: 'theme', page: 'appearance', searchText: 'Theme. System, Light, Dark. System follows your computer’s light or dark setting. mode colour color' },
   { id: 'accent', page: 'appearance', searchText: 'Accent. Bot, Ink, Slate, Plum, Olive, Mauve, Umber. Bot uses the color of the open chat’s bot. colour color tint header send button' },
   { id: 'show-work', page: 'appearance', searchText: 'Show the bot’s work. Replies only, Actions, Everything. Replies only shows the bot hopping while it works, then just its final reply. thinking reasoning thought tool call steps activity narration pet animation hide collapse verbose' },
