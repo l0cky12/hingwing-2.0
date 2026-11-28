@@ -251,7 +251,7 @@ export type LocalAction =
   | { readonly did: 'send.failed'; readonly inputId: InputId; readonly message: string }
   | { readonly did: 'send.discarded'; readonly inputId: InputId }
   | { readonly did: 'stop' }
-  | { readonly did: 'steered'; readonly text: string; readonly during: Generation }
+  | { readonly did: 'steered'; readonly text: string; readonly during: Generation; readonly by: 'steer' | 'redirect' }
   /** A denial's words went to Hermes, which has them (`turn`) or may have them (`unsure`). */
   | { readonly did: 'told'; readonly promptId: PromptId; readonly text: string; readonly went: Exclude<Told, 'next'> }
   | { readonly did: 'answer'; readonly promptId: PromptId; readonly reply: PromptReply }
@@ -760,7 +760,7 @@ function act(state: Tracked, action: LocalAction): Tracked {
         : state
     case 'steered': {
       const { run } = content
-      return run.state === 'running' && run.generation === action.during ? editTurn(state, turn => pushItem(turn, { kind: 'steer', text: action.text })) : state
+      return run.state === 'running' && run.generation === action.during ? editTurn(state, turn => pushItem(turn, { kind: 'steer', text: action.text, by: action.by })) : state
     }
     case 'told': {
       const { promptId, text, went } = action

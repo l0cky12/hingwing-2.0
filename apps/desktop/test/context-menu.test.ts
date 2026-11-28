@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { contextMenu, recordingMenus, type MenuEntry, type MenuParams } from '../src/main/context-menu'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const FLAGS: Electron.EditFlags = { canUndo: true, canRedo: false, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: false }
 const CLICK: MenuParams = { misspelledWord: '', dictionarySuggestions: [], isEditable: false, selectionText: '', editFlags: FLAGS }
@@ -63,7 +63,7 @@ describe('contextMenu', () => {
 
 describe('recordingMenus', () => {
   it('records each menu and runs the entry picked', () => {
-    const log = join(mkdtempSync(join(tmpdir(), 'highwing-menus-')), 'menus.jsonl')
+    const log = join(tempDir('highwing-menus-'), 'menus.jsonl')
     const target = fakeTarget()
     const show = recordingMenus(log, 'the')
     show({} as Electron.BrowserWindow, contextMenu(TYPO, target))

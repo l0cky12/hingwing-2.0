@@ -1,11 +1,11 @@
 import { nextServers, type ServerId, type Servers, type SshHost, type Target } from '@highwing/hermes/domain'
 import type { GatewayUrl } from '@highwing/hermes/domain'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadSettings, parseSettings, saveSettings, SETTINGS_FILE } from '../src/main/settings'
 import { oneServer, SERVER } from './support/live'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const REMOTE: Target = { kind: 'remote', host: 'hermes-host.example-tailnet.ts.net' as SshHost }
 const LAN: Target = { kind: 'ssh', host: '192.168.1.20' as SshHost }
@@ -20,7 +20,7 @@ const text = (value: unknown) => JSON.stringify(value)
 const version2 = ({ list, current }: Servers) => text({ version: 2, current, servers: list })
 /** What a version 1 file reads as: one server under the place version 1 kept its unread marks. */
 const upgraded = (target: Target, name: string) => ({ state: 'saved', servers: { list: [{ id: text(target), name, ways: [target], pick: 'fastest' }], current: text(target) } })
-const emptyDir = () => mkdtempSync(join(tmpdir(), 'highwing-settings-'))
+const emptyDir = () => tempDir('highwing-settings-')
 const dirWith = (content: string) => {
   const dir = emptyDir()
   writeFileSync(join(dir, SETTINGS_FILE), content)

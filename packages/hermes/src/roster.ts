@@ -45,6 +45,8 @@ export interface BotList {
   /** Sessions changed, so a preview may have. Asks again, except of a Hermes that has no `profiles.list`. */
   refresh(): void
   confirm(bot: BotId, set: { readonly flag: BotFlag; readonly on: boolean }): number
+  /** Hermes deleted this bot. It leaves the roster now, and an answer asked for before this is not shown. Asks again. */
+  dropped(bot: BotId): void
 }
 
 /**
@@ -113,6 +115,11 @@ export function botList(conn: Pick<Connection, 'call'>, changed: () => void): Bo
       if (held.state === 'listed') take({ state: 'listed', facts: held.facts.map(fact => (fact.id === bot ? { ...fact, [flag]: on } : fact)) })
       ask()
       return edition
+    },
+    dropped: bot => {
+      writes++
+      if (held.state === 'listed') take({ state: 'listed', facts: held.facts.filter(fact => fact.id !== bot) })
+      ask()
     }
   }
 }

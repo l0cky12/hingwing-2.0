@@ -1,6 +1,6 @@
 import type { AppSignIn, AppsBoard } from './apps'
 import type { BotTemplateId, TemplateAnswers } from './bot-templates'
-import type { BotCreated, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch } from './bots'
+import type { BotCreated, BotDeleted, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch } from './bots'
 import type { GroupDraft, GroupId } from './groups'
 import type { MadeRead } from './library'
 import type { MessagesRead } from './messages'
@@ -39,10 +39,10 @@ export type Command =
   /**
    * A line that starts with a listed `/name` runs that Hermes command or skill instead of going to the
    * agent as text. Text sent while a turn runs queues, steers the turn or redirects it, as the chat's
-   * busy mode says (`sendPlan`). `attachments` go with the message in the order given; absent means
-   * none. A command line with any is refused.
+   * busy mode says (`sendPlan`), or as `busy` says for this message alone. `attachments` go with the
+   * message in the order given; absent means none. A command line with any is refused.
    */
-  | { readonly do: 'send'; readonly sessionId: SessionId; readonly text: string; readonly attachments?: readonly AttachmentId[] }
+  | { readonly do: 'send'; readonly sessionId: SessionId; readonly text: string; readonly attachments?: readonly AttachmentId[]; readonly busy?: BusyMode }
   /** Asks beside the chat (`btw`) or runs a prompt apart from it (`background`). The answer lands in `sides`. Needs the chat attached. */
   | { readonly do: 'side'; readonly sessionId: SessionId; readonly kind: SideTask['kind']; readonly text: string }
   /**
@@ -123,6 +123,13 @@ export type Command =
    * `picture`: the template's face, drawn as a PNG data URL, since only a window can draw.
    */
   | { readonly do: 'createFromTemplate'; readonly template: BotTemplateId; readonly answers: TemplateAnswers; readonly picture: string }
+  /** Whether this Hermes serves the route that deletes a bot. false for one that doesn't, and while it can't be asked. */
+  | { readonly do: 'canDeleteBots' }
+  /**
+   * Hermes stops the bot and deletes it with its chats, memory, skills and settings, for good. Never the default bot. The roster
+   * is read again after any attempt. Once Hermes says the bot is gone, a window that shows one of its chats moves to the default bot.
+   */
+  | { readonly do: 'deleteBot'; readonly bot: BotId }
   /** Whether Hermes has an image model to draw a picture with. false for a Hermes without the call. */
   | { readonly do: 'canGeneratePicture' }
   /** A picture Hermes's image model draws from `prompt`: a PNG, JPEG or WebP data URL of at most `GENERATED_MAX_BYTES`. */
@@ -332,7 +339,8 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'controlRoutine' } ? Routine | null
   : C extends { do: 'readMade' } ? MadeRead
   : C extends { do: 'botPicture' | 'petPicture' } ? string | null
-  : C extends { do: 'canGeneratePicture' } ? boolean
+  : C extends { do: 'canGeneratePicture' | 'canDeleteBots' } ? boolean
+  : C extends { do: 'deleteBot' } ? BotDeleted
   : C extends { do: 'generatePicture' | 'retitle' } ? string
   : C extends { do: 'pets' } ? readonly PetChoice[]
   : C extends { do: 'drawBotPicture' } ? PetDrawn

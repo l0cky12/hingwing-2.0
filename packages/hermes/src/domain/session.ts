@@ -430,6 +430,8 @@ export interface ReasoningItem<S extends 'open' | 'settled' = 'open'> {
 export interface SteerItem {
   readonly kind: 'steer'
   readonly text: string
+  /** How this window handed the words over. Absent when it did not: a queued message sent now, or a stored row. */
+  readonly by?: 'steer' | 'redirect'
 }
 
 export interface ToolItem<S extends 'open' | 'settled' = 'open'> {

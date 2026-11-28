@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BotsPanel } from '../src/renderer/bots/Bots'
-import { botMenuOf } from '../src/renderer/bots/bot-menu'
+import { afterDelete, botMenuOf, type BotDelete } from '../src/renderer/bots/bot-menu'
+import { BotDeleteDialog } from '../src/renderer/bots/DeleteDialog'
 import type { LookCalls } from '../src/renderer/bots/LookPicker'
 import { RowMenu } from '../src/renderer/bots/RowMenu'
 import { APPROVED, fact, listed } from './support/bots'
@@ -25,6 +26,7 @@ const showing = (
       onMark={async () => ({ ok: true, value: { edition: 2 } })}
       onCreate={async () => ({ ok: true, value: { bot: 'rae' as BotId, warnings: [] } })} onCreateGroup={async () => ({ ok: true, value: undefined })} onOpenGroup={() => {}}
       onRenameGroup={async () => ({ ok: true, value: undefined })} onDeleteGroup={async () => ({ ok: true, value: undefined })}
+      onCanDeleteBots={async () => ({ ok: true, value: true })} onDeleteBot={async bot => ({ ok: true, value: { bot, retry: null } })}
       onModels={async () => ({ ok: true, value: { options: [], fallback: null } })}
       onDescribe={async bot => ({ ok: true, value: { bot, name: 'Rae', description: '', persona: '', revision: 2 } })} onEdit={async () => ({ ok: true, value: undefined })}
       onPickPicture={async () => ({ ok: true, value: 'cancelled' })} onRemovePicture={async () => ({ ok: true, value: undefined })} onDrawPicture={async () => ({ ok: true, value: 'kept' })} looks={NO_LOOKS}
@@ -211,18 +213,60 @@ describe('the bots sidebar', () => {
   })
 })
 
-describe("a bot's menu on a Hermes that can't delete bots", () => {
-  it('draws Delete… as unavailable, with how to delete the bot as its title and its description', () => {
-    const bots = listed(fact('editor', 'Editor'))
-    const editor = bots.state === 'listed' ? botsIn(bots.roster).find(bot => bot.id === 'editor') : undefined
-    if (editor === undefined) throw new Error('expected Editor in the roster')
-    const markup = renderToStaticMarkup(
-      <RowMenu name="Editor" items={botMenuOf(editor, 'section')} more={{ to: 'more', bot: editor.id }} anchor={() => ({ at: 'point', x: 0, y: 0 })} onChoose={() => {}} onBlocked={() => {}} onClose={() => {}} />
-    )
+describe('deleting a bot from its menu', () => {
+  const bots = listed(fact('editor', 'Editor'))
+  const editor = bots.state === 'listed' ? botsIn(bots.roster).find(bot => bot.id === 'editor') : undefined
+  if (editor === undefined) throw new Error('expected Editor in the roster')
+  const HOW = 'This Hermes can&#x27;t delete bots from Highwing. To delete Editor, run hermes profile delete editor on the Hermes machine.'
+  const menu = (deletes: boolean) => renderToStaticMarkup(
+    <RowMenu name="Editor" items={botMenuOf(editor, 'section', false, deletes)} more={{ to: 'more', bot: editor.id }} anchor={() => ({ at: 'point', x: 0, y: 0 })} onChoose={() => {}} onBlocked={() => {}} onClose={() => {}} />
+  )
+  const dialog = (state: BotDelete | null) => {
+    if (state === null) throw new Error('expected the dialog to stay open')
+    return renderToStaticMarkup(<BotDeleteDialog state={state} onCancel={() => {}} onConfirm={() => {}} />)
+  }
+  const buttonsIn = (markup: string) => Array.from(markup.matchAll(/<button([^>]*)>([^<]*)<\/button>/g), ([, tag, label]) => `${label}${/ disabled=""/.test(tag ?? '') ? ' (disabled)' : ''}`)
+
+  it("draws Delete… as unavailable on a Hermes that can't delete bots, with how to delete the bot as its title and its description", () => {
+    const markup = menu(false)
     const del = /<button[^>]*title="([^"]*)"[^>]*aria-disabled="true"[^>]*aria-describedby="([^"]*)"[^>]*>.*?Delete…/.exec(markup)
-    const how = 'This Hermes can&#x27;t delete bots from Highwing. To delete Editor, run hermes profile delete editor on the Hermes machine.'
-    expect(del?.[1]).toBe(how)
-    expect(markup).toContain(`id="${del?.[2]}" aria-hidden="true">${how}</span>`)
+    expect(del?.[1]).toBe(HOW)
+    expect(markup).toContain(`id="${del?.[2]}" aria-hidden="true">${HOW}</span>`)
+  })
+
+  it('draws Delete… as any other item on a Hermes that deletes bots', () => {
+    expect(menu(true)).not.toContain('aria-disabled="true"')
+  })
+
+  it('asks first, saying what goes with the bot, with Cancel and Delete', () => {
+    const asking = dialog({ bot: editor, phase: 'asking' })
+    expect(asking).toContain('>Delete Editor?</h2>')
+    expect(asking).toContain("<p>Hermes stops Editor and deletes it, with its chats, memory, skills, routines and settings. It can&#x27;t bring them back.</p>")
+    expect(buttonsIn(asking)).toEqual(['Cancel', 'Delete'])
+    expect(asking).not.toContain('role="alert"')
+  })
+
+  it('reads Deleting… with neither button usable while Hermes deletes the bot', () => {
+    const deleting = dialog({ bot: editor, phase: 'deleting' })
+    expect(buttonsIn(deleting)).toEqual(['Cancel (disabled)', 'Deleting… (disabled)'])
+    expect(deleting).toContain('aria-busy="true"')
+  })
+
+  it('says the bot is deleted and shows the command Hermes names, with only Close, when the settlement is pending', () => {
+    const pending = dialog(afterDelete(editor, { ok: true, value: { bot: editor.id, retry: 'hermes profile purge-identity editor' } }))
+    expect(pending).toContain('>Editor is deleted</h2>')
+    expect(pending).toContain('<p role="status">To finish, run <code>hermes profile purge-identity editor</code> on the Hermes machine.</p>')
+    expect(buttonsIn(pending)).toEqual(['Close'])
+  })
+
+  it("says why Hermes didn't delete the bot under the words, as an alert, and lets Delete be tried again", () => {
+    const refused = dialog(afterDelete(editor, { ok: false, refusal: { kind: 'offline', message: "Highwing couldn't reach Hermes, so it can't tell whether editor was deleted." } }))
+    expect(refused).toContain('<p class="refused" role="alert">Highwing couldn&#x27;t reach Hermes, so it can&#x27;t tell whether editor was deleted.</p>')
+    expect(buttonsIn(refused)).toEqual(['Cancel', 'Delete'])
+  })
+
+  it("shows today's hint for the Hermes machine when Hermes turns out not to delete bots", () => {
+    expect(dialog(afterDelete(editor, { ok: false, refusal: { kind: 'unsupported', message: "This Hermes can't delete bots from Highwing." } }))).toContain(`role="alert">${HOW}</p>`)
   })
 })
 

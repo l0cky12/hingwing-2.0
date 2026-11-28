@@ -38,6 +38,12 @@ describe('progressOf', () => {
     expect(progressOf(view([turn('t', 3, 'done')]), NO_SIDES)).not.toBe(base)
     expect(progressOf(view([turn('t', 3, 'at')], 1), NO_SIDES)).not.toBe(base)
   })
+
+  it('stays when only Hermes\'s queue changes, since the queue sits over the message box and not at the end of the thread', () => {
+    const base = view([turn('t', 3, 'at')])
+    const queued = { ...base, pending: [{ key: 'q1', text: 'Also update the changelog.', status: 'queued', admissionId: 'adm-1', from: 'here', attachments: [], actions: ['cancel'] }] } as unknown as ThreadView
+    expect(progressOf(queued, NO_SIDES)).toBe(progressOf(base, NO_SIDES))
+  })
   it('changes when an answered side question is drawn, wherever it sits', () => {
     expect(progressOf(view([turn('t', 3)]), [side])).not.toBe(progressOf(view([turn('t', 3)]), NO_SIDES))
   })

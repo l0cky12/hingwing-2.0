@@ -1,5 +1,5 @@
 import { refusalOf } from './actor'
-import { GENERATED_MAX_BYTES, MARK_SETS, PICTURE_RULE, type BotCreated, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId, PETS_PER_DRAW } from './domain/bots'
+import { DELETE_BOT_MS, GENERATED_MAX_BYTES, MARK_SETS, parseBotDeleted, PICTURE_RULE, profilePath, PROFILES_PATH, PETS_PER_DRAW, type BotCreated, type BotDeleted, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId } from './domain/bots'
 import type { Backup, BotModelSettings, Command, ModelMenu, ModelSaved, Outcome, Refusal } from './domain/command'
 import type { BotManagers } from './domain/passwords'
 import type { Plugin, PluginInstalled, PluginSwitched } from './domain/plugins'
@@ -8,7 +8,7 @@ import type { ModelId, ModelOption, SessionId } from './domain/session'
 import type { Skill } from './domain/skills'
 import type { Added, ServerSetup, Tested, ToolServer } from './domain/tool-servers'
 import { NOT_CONNECTED } from './open'
-import { METHOD_NOT_FOUND, Offline, RpcRefusal, TimedOut, type CallHermes, type Connection } from './wire/link'
+import { METHOD_NOT_FOUND, Offline, RpcRefusal, TicketRefused, TimedOut, type CallHermes, type Connection } from './wire/link'
 import {
   descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDrafts, parsePetPicture, parsePets,
   parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
@@ -590,6 +590,54 @@ export async function setToolset(call: CallHermes, bot: BotId | null, name: stri
   }
   const switched = answer?.status === 200 ? parseToolsetSwitched(answer.body, { name, enabled }) : null
   return switched === null ? { ok: false, refusal: { kind: 'offline', message: `Highwing couldn't reach Hermes, so ${name} wasn't switched.` } } : { ok: true, value: switched }
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => value !== null && typeof value === 'object' && !Array.isArray(value)
+const detailOf = (body: unknown): string | null => (isRecord(body) && typeof body.detail === 'string' && body.detail.trim() !== '' ? body.detail.trim() : null)
+
+/**
+ * Whether this Hermes serves `DELETE /api/profiles/{name}`, which can't be asked without deleting. `GET /api/profiles` joined
+ * the same router in the same Hermes commit (4523965de9e, hermes_cli/web_routers/profiles.py:760-762, :906), so a Hermes that
+ * answers the list has the delete. Anything else, such as no answer, is false.
+ */
+export async function deleteBotsOffered(call: CallHermes): Promise<boolean> {
+  const answer = await call({ method: 'GET', path: PROFILES_PATH, profile: null }).catch(() => null)
+  return answer?.status === 200 && isRecord(answer.body) && Array.isArray(answer.body.profiles)
+}
+
+const CANT_DELETE: Refusal = { kind: 'unsupported', message: "This Hermes can't delete bots from Highwing." }
+const BOT_GONE: Refusal = { kind: 'stale', message: 'Hermes no longer has this bot.' }
+/**
+ * `--serve` refusals that say the delete can't go through this Hermes: one that mints no registry ticket, and a gateway that
+ * doesn't serve the bot's profile (hermes_cli/gateway_runtime_tickets.py:97-116). `unknown_profile` is a bot Hermes no longer has.
+ */
+const NO_REGISTRY_TICKET: ReadonlySet<string | null> = new Set(['unsupported_purpose', 'profile_not_served'])
+/** FastAPI's own words for a path or a method no route takes. Hermes's 404 for a profile it doesn't have names the profile instead. */
+const NO_ROUTE: ReadonlySet<string | null> = new Set(['Not Found', 'Method Not Allowed', null])
+
+/**
+ * Asks Hermes to delete `bot`. A 401 or 403 is a credential Hermes won't delete with, such as the registry ticket of the profile
+ * its gateway was launched in (hermes_cli/dashboard_auth/native_http.py:142-161). With no answer, or a 5xx, Hermes may still
+ * have deleted it, so the words don't say it is still there.
+ */
+export async function deleteBot(call: CallHermes, bot: BotId): Promise<Outcome<BotDeleted>> {
+  const refuse = (refusal: Refusal): Outcome<never> => ({ ok: false, refusal })
+  let answer
+  try {
+    answer = await call({ method: 'DELETE', path: profilePath(bot), profile: bot, ms: DELETE_BOT_MS })
+  } catch (error) {
+    if (error instanceof TicketRefused && NO_REGISTRY_TICKET.has(error.code)) return refuse(CANT_DELETE)
+    if (error instanceof TicketRefused && error.code === 'unknown_profile') return refuse(BOT_GONE)
+    return refuse({ kind: 'offline', message: `Highwing couldn't reach Hermes, so it can't tell whether ${bot} was deleted.` })
+  }
+  const { status, body } = answer
+  const deleted = status === 200 ? parseBotDeleted(body, bot) : null
+  if (deleted !== null) return { ok: true, value: deleted }
+  const detail = detailOf(body)
+  if (status === 401 || status === 403 || ((status === 404 || status === 405) && NO_ROUTE.has(detail))) return refuse(CANT_DELETE)
+  if (status === 404) return refuse(BOT_GONE)
+  if (status === 400) return refuse({ kind: 'rejected', message: detail === null ? `Hermes wouldn't delete ${bot}.` : sentence(detail.split('\n')[0] as string) })
+  return refuse({ kind: 'offline', message: `Hermes didn't finish deleting ${bot}. It may be partly deleted.` })
 }
 
 export const removeToolServer = (conn: Wire, bot: BotId | null, name: string): Promise<Outcome<readonly ToolServer[]>> =>

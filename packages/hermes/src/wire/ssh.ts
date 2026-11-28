@@ -27,6 +27,8 @@ export const ASK_INTERACTIVE = '{"id":1,"purpose":"interactive"}\n'
 export const ASK_NATIVE_HTTP = '{"id":1,"purpose":"native-http"}\n'
 /** The same ask for a ticket bound to one profile's home (hermes_cli/gateway_runtime_tickets.py:77-120). The name goes to `--serve`'s stdin, never into a shell. */
 export const askNativeHttp = (profile: string | null): string => (profile === null ? ASK_NATIVE_HTTP : `${JSON.stringify({ id: 1, purpose: 'native-http', profile })}\n`)
+/** The ask for the one-use ticket that deletes `profile` and nothing else (hermes_cli/gateway_runtime_tickets.py:20-26). */
+export const askProfileRegistry = (profile: string): string => `${JSON.stringify({ id: 1, purpose: 'native-profile-registry', profile })}\n`
 
 /** The installer's command locations (Hermes's scripts/install.sh): per-user, root, and the legacy venv. */
 export const HERMES_PATHS = ['$HOME/.local/bin/hermes', '/usr/local/bin/hermes', '$HOME/.hermes/hermes-agent/venv/bin/hermes'] as const
@@ -234,7 +236,7 @@ export type HttpTicket =
   /** `refused`: the reply's `error.code`, or null when there was no reply to read: no gateway to ask, or a hello that named no address. */
   | { readonly refused: string | null }
 
-/** Reads a run of `--serve` that was sent `ASK_NATIVE_HTTP` or `askNativeHttp`: the hello's `api_origin` and the reply's ticket. */
+/** Reads a run of `--serve` that was sent `ASK_NATIVE_HTTP`, `askNativeHttp` or `askProfileRegistry`: the hello's `api_origin` and the reply's ticket. */
 export function httpTicketOf(code: number, stdout: string): HttpTicket {
   const hello = jsonObjectAt(stdout, 0)
   const reply = jsonObjectAt(stdout, 1)

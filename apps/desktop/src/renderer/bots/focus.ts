@@ -26,6 +26,14 @@ export function afterGroupOf(group: GroupId, groups: readonly GroupId[], view: S
   return [...near.map((id): FocusTarget => ({ to: 'group', group: id })), ...botRows(view), { to: 'search' }]
 }
 
+/** Where focus goes once a bot's row leaves the list: the row below it, else the one above. */
+export function afterBotOf(bot: BotId, view: SidebarView): readonly FocusTarget[] {
+  const rows = rowsIn(view).map(row => row.bot.id)
+  const at = rows.indexOf(bot)
+  const near = [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0)).reverse()]
+  return [...near.map((id): FocusTarget => ({ to: 'row', bot: id })), { to: 'search' }]
+}
+
 const ATTRIBUTES: { readonly [T in FocusTarget['to']]: string } = {
   row: 'data-bot', more: 'data-more', group: 'data-group', 'group-more': 'data-group-more', hidden: 'data-hidden-toggle', search: 'data-bots-search'
 }

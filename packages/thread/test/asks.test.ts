@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -9,6 +8,7 @@ import { sessionOf } from '../../hermes/src/domain/reduce'
 import { asks, fold } from '../../hermes/test/support/story'
 import { findInThread } from '../src/find'
 import { checkThread, outline, threadView } from '../src/thread-view'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const AT_PLAY_START = { now: 0, timeZone: 'UTC' }
 const fixture = loadFixture(fileURLToPath(new URL('../../../fixtures/asks.jsonl', import.meta.url)))
@@ -75,7 +75,7 @@ describe('a password typed into the sudo card', () => {
     frames.flatMap(frame => (typeof frame === 'object' && frame !== null && 'result' in frame && (frame as { id?: unknown }).id === id ? [(frame as { result: unknown }).result] : []))
 
   it('reaches the gateway once, as the value alone, and is in no session, no view, no find match and no recorded frame', async () => {
-    const recorded = join(mkdtempSync(join(tmpdir(), 'highwing-typed-')), 'asks.jsonl')
+    const recorded = join(tempDir('highwing-typed-'), 'asks.jsonl')
     const sessionsSeen: string[] = []
     const viewsSeen: string[] = []
     const found: number[] = []
