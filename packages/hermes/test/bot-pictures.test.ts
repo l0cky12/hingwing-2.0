@@ -4,7 +4,7 @@ import { GENERATED_MAX_BYTES, PICTURE_MAX_BYTES, pictureDataUrlOf } from '../src
 import { openHermes } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
 import { noCall, scriptedDialer, type Fixture, type Images, type Pets } from '../src/testing/fixture'
-import { parseGenerated, parsePetDraft, parsePetPicture, parsePets } from '../src/wire/parse'
+import { parseGenerated, parsePetDrafts, parsePetPicture, parsePets } from '../src/wire/parse'
 import { BOUND, callsIn, WITH_BOTS } from './support/errand'
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
@@ -82,26 +82,26 @@ describe('parseGenerated', () => {
   })
 })
 
-describe('parsePetDraft', () => {
+describe('parsePetDrafts', () => {
   const NOT_A_PICTURE = { ok: false, refusal: { kind: 'rejected', message: 'Hermes drew a pet that is not a PNG, JPEG or WebP of 2 MB or less.' } }
 
-  it('answers the first draft, typed by its bytes', () => {
-    expect(parsePetDraft({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: PICTURE }, { index: 1, dataUri: 'x' }] })).toEqual({ ok: true, value: PICTURE })
-    expect(parsePetDraft({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: `data:image/png;base64,${base64([...JPEG, 9])}` }] }))
-      .toEqual({ ok: true, value: `data:image/jpeg;base64,${base64([...JPEG, 9])}` })
+  it("answers every draft that is a picture in Hermes's order, typed by its bytes, and leaves out one that is not", () => {
+    const jpeg = `data:image/png;base64,${base64([...JPEG, 9])}`
+    expect(parsePetDrafts({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: PICTURE }, { index: 1, dataUri: 'x' }, { index: 2, dataUri: jpeg }] }))
+      .toEqual({ ok: true, value: [PICTURE, `data:image/jpeg;base64,${base64([...JPEG, 9])}`] })
   })
 
   it('takes a draft of exactly 2 MB and refuses one a byte over, so what it answers Hermes keeps as a picture', () => {
     const sized = (size: number) => `data:image/png;base64,${Buffer.concat([Buffer.from(PNG), Buffer.alloc(size - PNG.length)]).toString('base64')}`
-    expect(parsePetDraft({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: sized(PICTURE_MAX_BYTES) }] })).toMatchObject({ ok: true })
-    expect(parsePetDraft({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: sized(PICTURE_MAX_BYTES + 1) }] })).toEqual(NOT_A_PICTURE)
+    expect(parsePetDrafts({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: sized(PICTURE_MAX_BYTES) }] })).toEqual({ ok: true, value: [sized(PICTURE_MAX_BYTES)] })
+    expect(parsePetDrafts({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: sized(PICTURE_MAX_BYTES + 1) }] })).toEqual(NOT_A_PICTURE)
   })
 
   it('refuses a draft that is no PNG, JPEG or WebP, and a reply with no draft', () => {
-    expect(parsePetDraft({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: `data:image/gif;base64,${Buffer.from('GIF89a').toString('base64')}` }] })).toEqual(NOT_A_PICTURE)
-    expect(parsePetDraft({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: 'https://cdn.example/a.png' }] })).toEqual(NOT_A_PICTURE)
-    expect(parsePetDraft({ ok: true, token: 't1', drafts: [] })).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Hermes drew no pet.' } })
-    expect(parsePetDraft(null as never)).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Hermes drew no pet.' } })
+    expect(parsePetDrafts({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: `data:image/gif;base64,${Buffer.from('GIF89a').toString('base64')}` }] })).toEqual(NOT_A_PICTURE)
+    expect(parsePetDrafts({ ok: true, token: 't1', drafts: [{ index: 0, dataUri: 'https://cdn.example/a.png' }] })).toEqual(NOT_A_PICTURE)
+    expect(parsePetDrafts({ ok: true, token: 't1', drafts: [] })).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Hermes drew no pet.' } })
+    expect(parsePetDrafts(null as never)).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Hermes drew no pet.' } })
   })
 })
 

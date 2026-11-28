@@ -30,6 +30,7 @@ const showing = (
       onModels={async () => ({ ok: true, value: { options: [], fallback: null } })}
       onDescribe={async bot => ({ ok: true, value: { bot, name: 'Rae', description: '', persona: '', revision: 2 } })} onEdit={async () => ({ ok: true, value: undefined })}
       onPickPicture={async () => ({ ok: true, value: 'cancelled' })} onRemovePicture={async () => ({ ok: true, value: undefined })} onDrawPicture={async () => ({ ok: true, value: 'kept' })} looks={NO_LOOKS}
+      onSketchPets={async () => ({ ok: true, value: [] })} onUsePet={async () => ({ ok: true, value: undefined })} pets={NO_LOOKS}
     />
   )
 const render = (bots: Bots | undefined) => showing(bots, AT_LAUNCH)

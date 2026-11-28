@@ -725,6 +725,12 @@ export function openHermes(options: HermesOptions): Hermes {
       roster.ask()
       return drawn
     }
+    if (command.do === 'sketchBotPets') return pets.sketch(command.bot, command.idea)
+    if (command.do === 'useBotPet') {
+      const used = await pets.use(command.bot, command.pet)
+      roster.ask()
+      return used
+    }
     if (command.do === 'editBot' || command.do === 'setBotPicture' || command.do === 'removeBotPicture') {
       const done = command.do === 'editBot' ? await editBot(conn, command.bot, command.edit, command.revision)
         : await pets.overrule(command.bot, () => setBotPicture(conn, command.bot, command.do === 'setBotPicture' ? command.data : null))

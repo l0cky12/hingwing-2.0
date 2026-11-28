@@ -256,6 +256,11 @@ describe('validators', () => {
       .toEqual({ do: 'editBot', bot: 'rae', edit: { name: 'Ray', description: '' }, revision: null })
     expect(parseCommand({ do: 'removeBotPicture', bot: 'rae', data: 'x' })).toEqual({ do: 'removeBotPicture', bot: 'rae' })
     expect(parseCommand({ do: 'drawBotPicture', bot: 'rae', data: PICTURE }), 'a pet carries no picture of the window\'s').toEqual({ do: 'drawBotPicture', bot: 'rae' })
+    expect(parseCommand({ do: 'sketchBotPets', bot: 'rae', idea: { from: 'bot', words: 'x' } })).toEqual({ do: 'sketchBotPets', bot: 'rae', idea: { from: 'bot' } })
+    expect(parseCommand({ do: 'sketchBotPets', bot: 'rae', idea: { from: 'words', words: 'a blue fox' } })).toEqual({ do: 'sketchBotPets', bot: 'rae', idea: { from: 'words', words: 'a blue fox' } })
+    expect(parseCommand({ do: 'useBotPet', bot: 'rae', pet: { from: 'gallery', slug: 'tabby', url: 'https://cdn.petdex.dev/curated/tabby/spritesheet.webp', picture: PICTURE } }), 'a pet carries no picture of the window\'s')
+      .toEqual({ do: 'useBotPet', bot: 'rae', pet: { from: 'gallery', slug: 'tabby', url: 'https://cdn.petdex.dev/curated/tabby/spritesheet.webp' } })
+    expect(parseCommand({ do: 'useBotPet', bot: 'rae', pet: { from: 'drawn', sketch: '3', picture: PICTURE } })).toEqual({ do: 'useBotPet', bot: 'rae', pet: { from: 'drawn', sketch: '3' } })
     expect(parseCommand({ do: 'botPicture', bot: 'rae' })).toEqual({ do: 'botPicture', bot: 'rae' })
   })
 
@@ -451,6 +456,13 @@ describe('validators', () => {
     ['a picture removal for a bot with no name', { do: 'removeBotPicture', bot: ' ' }],
     ['a pet for a bot with no name', { do: 'drawBotPicture', bot: ' ' }],
     ['a pet for a bot that is not named in text', { do: 'drawBotPicture', bot: 7 }],
+    ['pets drawn from nothing typed', { do: 'sketchBotPets', bot: 'rae', idea: { from: 'words', words: '  ' } }],
+    ['pets drawn from an idea of no kind', { do: 'sketchBotPets', bot: 'rae', idea: { from: 'picture', words: 'x' } }],
+    ['pets drawn for a bot with no name', { do: 'sketchBotPets', bot: ' ', idea: { from: 'bot' } }],
+    ['a pet named by its picture alone', { do: 'useBotPet', bot: 'rae', pet: { from: 'picture', data: PICTURE } }],
+    ['a gallery pet whose slug climbs out of the pets folder', { do: 'useBotPet', bot: 'rae', pet: { from: 'gallery', slug: '../x', url: null } }],
+    ['a gallery pet whose sheet is not a web address', { do: 'useBotPet', bot: 'rae', pet: { from: 'gallery', slug: 'tabby', url: 'file:///etc/passwd' } }],
+    ['a drawn pet with no id', { do: 'useBotPet', bot: 'rae', pet: { from: 'drawn', sketch: ' ' } }],
     ['the picture of a bot with no name', { do: 'botPicture', bot: ' ' }],
     ['a blank first message', { do: 'start', chat: { kind: 'bot', bot: 'research', sessionId: null }, text: '' }],
     ['a reply of the wrong kind', { do: 'answer', sessionId: 's1', promptId: 'p1', reply: { kind: 'choice', value: 1 } }],
@@ -640,8 +652,8 @@ describe('validators', () => {
       'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTheme', 'setToolset', 'side', 'skillText', 'snooze', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
-      'takeControl', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'usePasswordManager', 'useServer', 'versions'
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'takeControl', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
 })

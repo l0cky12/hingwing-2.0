@@ -1,5 +1,5 @@
 import type { BotId, CommandOutcome, PetDrawn } from '@highwing/hermes/domain'
-import { useContext, useEffect, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { Epoch, run } from '../store'
 
 /** `offline`: the read failed because the link was down, so it is made again once the link is back. */
@@ -35,6 +35,14 @@ function blobOf(data: string): Blob | null {
 export function blobUrlOf(data: string): string | null {
   const blob = blobOf(data)
   return blob === null ? null : URL.createObjectURL(blob)
+}
+
+export function useBlobUrl(data: string | null): string | null {
+  const url = useMemo(() => (data === null ? null : blobUrlOf(data)), [data])
+  useEffect(() => () => {
+    if (url !== null) URL.revokeObjectURL(url)
+  }, [url])
+  return url
 }
 
 /**
