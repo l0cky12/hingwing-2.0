@@ -1,7 +1,7 @@
 import {
   APPROVAL_MODES, BOT_MARKS, BOT_TEMPLATES, BOT_TONES, EFFORTS, EXPORT_FORMATS, GROUP_NAME_MAX, GROUP_SIZE, isGroupId, isManagerName, isPetSlug, onThisComputer, PICK_MODES, PICTURE_MAX_BYTES, pictureDataUrlOf, PLAIN_CONTROLS, ROUTINE_ACTIONS, SCHEDULE_MAX, targetOf,
   type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
-  type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption,
+  type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
   type BotActivities, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
   type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
@@ -450,6 +450,16 @@ const unstartedOf = (raw: unknown): Unstarted | null => {
   return ref?.kind === 'bot' || ref?.kind === 'new' ? { ...ref, sessionId: null } : null
 }
 const webPage = (raw: unknown): raw is string => text(raw) && isWebPage(raw)
+const petIdeaOf = (raw: unknown): PetIdea | null => {
+  if (!isObject(raw)) return null
+  if (raw.from === 'bot') return { from: 'bot' }
+  return raw.from === 'words' && filled(raw.words) ? { from: 'words', words: raw.words } : null
+}
+const petPickOf = (raw: unknown): PetPick | null => {
+  if (!isObject(raw)) return null
+  if (raw.from === 'drawn') return filled(raw.sketch) ? { from: 'drawn', sketch: raw.sketch as PetSketchId } : null
+  return raw.from === 'gallery' && text(raw.slug) && isPetSlug(raw.slug) && (raw.url === null || webPage(raw.url)) ? { from: 'gallery', slug: raw.slug, url: raw.url } : null
+}
 const place = (raw: unknown): raw is number => typeof raw === 'number' && Number.isFinite(raw) && raw >= 0
 const rectOf = (raw: unknown): Rect | null =>
   isObject(raw) && place(raw.x) && place(raw.y) && place(raw.width) && place(raw.height) ? { x: raw.x, y: raw.y, width: raw.width, height: raw.height } : null
@@ -747,6 +757,17 @@ export const validators: Validators = {
   drawBotPicture: raw => {
     const bot = botIdOf(raw.bot)
     return bot && { do: 'drawBotPicture', bot }
+  },
+  sketchBotPets: raw => {
+    const bot = botIdOf(raw.bot)
+    const idea = petIdeaOf(raw.idea)
+    return bot && idea && { do: 'sketchBotPets', bot, idea }
+  },
+  // Names a gallery pet or a pet the hub holds, never a picture, so a window still can't store bytes on a bot (#115).
+  useBotPet: raw => {
+    const bot = botIdOf(raw.bot)
+    const pet = petPickOf(raw.pet)
+    return bot && pet && { do: 'useBotPet', bot, pet }
   },
   botPicture: raw => {
     const bot = botIdOf(raw.bot)

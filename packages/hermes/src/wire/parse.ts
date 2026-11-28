@@ -1481,15 +1481,15 @@ export function parseGenerated(reply: ImageGenerateResult): CommandOutcome<strin
 }
 
 /**
- * The first draft of `pet.generate` (tui_gateway/methods_session.py:1613-1663): a PNG of at most 160 px a side with its
- * backdrop keyed out (tui_gateway/server.py:1737). Typed by its bytes and held to the size of a stored picture, so what this
- * answers `profiles.set_asset` keeps. No draft, or one that is no such picture, is refused in words.
+ * The drafts of `pet.generate` (tui_gateway/methods_session.py:1613-1663), in Hermes's order: each a PNG of at most 160 px a
+ * side with its backdrop keyed out (tui_gateway/server.py:1737). Each is typed by its bytes and held to the size of a stored
+ * picture, so what this answers `profiles.set_asset` keeps, and one that is no such picture is left out. None left is refused in words.
  */
-export function parsePetDraft(reply: PetGenerateResult): CommandOutcome<string> {
-  const [first] = isObject(reply) && Array.isArray(reply.drafts) ? reply.drafts.filter(isObject) : []
-  if (first === undefined) return notDrawn('Hermes drew no pet.')
-  const picture = pictureDataUrlOf(first.dataUri, PICTURE_MAX_BYTES)
-  return picture === null ? notDrawn('Hermes drew a pet that is not a PNG, JPEG or WebP of 2 MB or less.') : { ok: true, value: picture }
+export function parsePetDrafts(reply: PetGenerateResult): CommandOutcome<readonly [string, ...string[]]> {
+  const drafts = isObject(reply) && Array.isArray(reply.drafts) ? reply.drafts.filter(isObject) : []
+  if (drafts.length === 0) return notDrawn('Hermes drew no pet.')
+  const [first, ...more] = drafts.flatMap(draft => pictureDataUrlOf(draft.dataUri, PICTURE_MAX_BYTES) ?? [])
+  return first === undefined ? notDrawn('Hermes drew a pet that is not a PNG, JPEG or WebP of 2 MB or less.') : { ok: true, value: [first, ...more] }
 }
 
 /**

@@ -1,5 +1,5 @@
 import { refusalOf } from './actor'
-import { GENERATED_MAX_BYTES, MARK_SETS, PICTURE_RULE, type BotCreated, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type PetChoice, type PetDrawn } from './domain/bots'
+import { GENERATED_MAX_BYTES, MARK_SETS, PICTURE_RULE, type BotCreated, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId, PETS_PER_DRAW } from './domain/bots'
 import type { Backup, BotModelSettings, Command, ModelMenu, ModelSaved, Outcome, Refusal } from './domain/command'
 import type { BotManagers } from './domain/passwords'
 import type { Plugin, PluginInstalled, PluginSwitched } from './domain/plugins'
@@ -10,7 +10,7 @@ import type { Added, ServerSetup, Tested, ToolServer } from './domain/tool-serve
 import { NOT_CONNECTED } from './open'
 import { METHOD_NOT_FOUND, Offline, RpcRefusal, TimedOut, type CallHermes, type Connection } from './wire/link'
 import {
-  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDraft, parsePetPicture, parsePets,
+  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDrafts, parsePetPicture, parsePets,
   parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
 } from './wire/parse'
 
@@ -282,17 +282,26 @@ const PET_DRAW_REASONS: Reasons = {
 const DRAW_TIMEOUT_MS = 180_000
 const CONCEPT_MAX = 300
 
-const petConcept = ({ name, description }: Pick<BotDetails, 'name' | 'description'>): string =>
-  [...`a helper named ${name.trim()}${description.trim() === '' ? '' : `. What it does: ${description.trim()}`}`].slice(0, CONCEPT_MAX).join('')
+const clipped = (words: string) => [...words.trim()].slice(0, CONCEPT_MAX).join('')
 
-const drawPet = (conn: Wire, prompt: string): Promise<Outcome<string>> =>
-  conn.call('pet.generate', { prompt, count: 1 }, DRAW_TIMEOUT_MS).then(parsePetDraft, (error: unknown) => {
+const petConcept = ({ name, description }: Pick<BotDetails, 'name' | 'description'>): string =>
+  clipped(`a helper named ${name.trim()}${description.trim() === '' ? '' : `. What it does: ${description.trim()}`}`)
+
+const drawPets = (conn: Wire, prompt: string, count: number): Promise<Outcome<readonly [string, ...string[]]>> =>
+  conn.call('pet.generate', { prompt, count }, DRAW_TIMEOUT_MS).then(parsePetDrafts, (error: unknown) => {
     if (error instanceof TimedOut) return rejected('Hermes took too long to draw a pet.')
     throw error
   })
 
+/** Sketches a window has not kept yet. Past this many, the oldest is let go and keeping it is refused. */
+const SKETCHES_HELD = 32
+const SKETCH_GONE: Outcome<never> = rejected('That pet is gone. Draw again.')
+const NO_THUMB: Outcome<never> = rejected("Hermes has no picture of that pet yet. Choose another.")
+
 export interface PetDraws {
   draw(bot: BotId): Promise<Outcome<PetDrawn>>
+  sketch(bot: BotId, idea: PetIdea): Promise<Outcome<readonly PetSketch[]>>
+  use(bot: BotId, pet: PetPick): Promise<Outcome>
   overrule<T>(bot: BotId, write: () => Promise<T>): Promise<T>
 }
 
@@ -300,16 +309,18 @@ interface Wish { wanted: boolean; storing: Promise<unknown> | null }
 
 export function petDraws(conn: Wire): PetDraws {
   const drawing = new Map<BotId, { readonly done: Promise<Outcome<PetDrawn>>; readonly wish: Wish }>()
+  const sketches = new Map<PetSketchId, { readonly bot: BotId; readonly picture: string }>()
+  let sketched = 0
   const start = (bot: BotId) => {
     const wish: Wish = { wanted: true, storing: null }
     const done = guarded(PET_DRAW_REASONS, async (): Promise<Outcome<PetDrawn>> => {
       const details = await describeBot(conn, bot)
       if (!details.ok) return details
       if (!wish.wanted) return { ok: true, value: 'dropped' }
-      const drawn = await drawPet(conn, petConcept(details.value))
+      const drawn = await drawPets(conn, petConcept(details.value), 1)
       if (!drawn.ok) return drawn
       if (!wish.wanted) return { ok: true, value: 'dropped' }
-      const storing = setBotPicture(conn, bot, drawn.value)
+      const storing = setBotPicture(conn, bot, drawn.value[0])
       wish.storing = storing
       const stored = await storing
       return stored.ok ? { ok: true, value: 'kept' } : stored
@@ -319,19 +330,52 @@ export function petDraws(conn: Wire): PetDraws {
     drawing.set(bot, { done, wish })
     return done
   }
+  const hold = (bot: BotId, picture: string): PetSketch => {
+    const id = `${++sketched}` as PetSketchId
+    sketches.set(id, { bot, picture })
+    for (const old of sketches.keys()) {
+      if (sketches.size <= SKETCHES_HELD) break
+      sketches.delete(old)
+    }
+    return { id, picture }
+  }
+  const pictureOf = async (bot: BotId, pet: PetPick): Promise<Outcome<string>> => {
+    if (pet.from === 'drawn') {
+      const held = sketches.get(pet.sketch)
+      return held === undefined || held.bot !== bot ? SKETCH_GONE : { ok: true, value: held.picture }
+    }
+    const thumb = await petPicture(conn, pet.slug, pet.url)
+    return !thumb.ok ? thumb : thumb.value === null ? NO_THUMB : { ok: true, value: thumb.value }
+  }
+  const overrule = async <T>(bot: BotId, write: () => Promise<T>): Promise<T> => {
+    const wish = drawing.get(bot)?.wish
+    if (wish !== undefined) {
+      wish.wanted = false
+      await wish.storing
+    }
+    return write()
+  }
   return {
     draw: bot => {
       const held = drawing.get(bot)
       return held !== undefined && held.wish.wanted ? held.done : start(bot)
     },
-    overrule: async (bot, write) => {
-      const wish = drawing.get(bot)?.wish
-      if (wish !== undefined) {
-        wish.wanted = false
-        await wish.storing
+    sketch: (bot, idea) => guarded(PET_DRAW_REASONS, async (): Promise<Outcome<readonly PetSketch[]>> => {
+      let prompt = idea.from === 'words' ? clipped(idea.words) : null
+      if (prompt === null) {
+        const details = await describeBot(conn, bot)
+        if (!details.ok) return details
+        prompt = petConcept(details.value)
       }
-      return write()
-    }
+      if (prompt === '') return rejected('Describe the pet first.')
+      const drawn = await drawPets(conn, prompt, PETS_PER_DRAW)
+      return drawn.ok ? { ok: true, value: drawn.value.map(picture => hold(bot, picture)) } : drawn
+    }),
+    use: async (bot, pet) => {
+      const picture = await pictureOf(bot, pet)
+      return picture.ok ? overrule(bot, () => setBotPicture(conn, bot, picture.value)) : picture
+    },
+    overrule
   }
 }
 

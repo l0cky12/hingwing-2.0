@@ -1,6 +1,6 @@
 import type { AppSignIn, AppsBoard } from './apps'
 import type { BotTemplateId, TemplateAnswers } from './bot-templates'
-import type { BotCreated, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn } from './bots'
+import type { BotCreated, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch } from './bots'
 import type { GroupDraft, GroupId } from './groups'
 import type { MadeRead } from './library'
 import type { MessagesRead } from './messages'
@@ -195,6 +195,13 @@ export type Command =
    * picture: the bytes go from Hermes to Hermes. A picture set or removed while Hermes draws wins. The roster is asked for again after.
    */
   | { readonly do: 'drawBotPicture'; readonly bot: BotId }
+  /** Hermes draws up to `PETS_PER_DRAW` pets from `idea` and keeps none: the hub holds each until a `useBotPet` names it. */
+  | { readonly do: 'sketchBotPets'; readonly bot: BotId; readonly idea: PetIdea }
+  /**
+   * Makes `pet` the bot's picture. It carries no picture: the hub reads a gallery pet's from Hermes and holds a drawn one's.
+   * It wins over a pet Hermes is still drawing for the bot, as an upload does. The roster is asked for again after.
+   */
+  | { readonly do: 'useBotPet'; readonly bot: BotId; readonly pet: PetPick }
   /** The bot's picture as a data URL, or null for none. */
   | { readonly do: 'botPicture'; readonly bot: BotId }
   /** The password managers `bot` can use. Each change below answers them read again after it. */
@@ -329,6 +336,7 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'generatePicture' | 'retitle' } ? string
   : C extends { do: 'pets' } ? readonly PetChoice[]
   : C extends { do: 'drawBotPicture' } ? PetDrawn
+  : C extends { do: 'sketchBotPets' } ? readonly PetSketch[]
   : C extends { do: 'apps' } ? AppsBoard
   : C extends { do: 'connectApp' | 'appSignIn' } ? AppSignIn
   : C extends { do: 'memory' } ? readonly MemoryEntry[]
