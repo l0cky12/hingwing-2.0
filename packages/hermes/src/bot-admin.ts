@@ -554,9 +554,12 @@ const TASKS_UNSURE = "Highwing couldn't tell whether Hermes saved that change."
 const TASK_REFUSED = "Hermes didn't change that side task."
 const RESET_TASKS = '__reset__'
 
-/** An answer, or `unminted` when Hermes gave no ticket for the request, as a Hermes that predates the HTTP routes does. null: no answer. */
+/** Ticket refusals of a Hermes that predates profile-bound tickets. Any other refusal, or none named, means Hermes is not there to reach. */
+const CANT_MINT: ReadonlySet<string | null> = new Set(['unsupported_purpose', 'invalid_request'])
+
+/** An answer, or `unminted` when Hermes can't mint a ticket for the request, as a Hermes that predates the HTTP routes can't. null: no answer. */
 async function askTasks(call: CallHermes, ask: Parameters<CallHermes>[0]): Promise<Awaited<ReturnType<CallHermes>> | 'unminted' | null> {
-  return call(ask).catch((error: unknown) => (error instanceof TicketRefused ? 'unminted' : null))
+  return call(ask).catch((error: unknown) => (error instanceof TicketRefused && CANT_MINT.has(error.code) ? 'unminted' : null))
 }
 
 export async function readTaskModels(call: CallHermes, bot: BotId): Promise<Outcome<readonly TaskModel[]>> {

@@ -77,7 +77,8 @@ describe('reading the side tasks of a bot', () => {
     ['a Hermes without the route', { status: 404, body: { detail: 'Not Found' } }, 'unsupported', CANT_SET],
     ['a route that refuses the method', { status: 405, body: null }, 'unsupported', CANT_SET],
     ['a ticket bound to another profile', { status: 403, body: { detail: 'profile_scope_mismatch' } }, 'unsupported', CANT_SET],
-    ['no ticket to ask with', new TicketRefused(null), 'unsupported', CANT_SET],
+    ['a Hermes that mints no ticket for its routes', new TicketRefused('unsupported_purpose'), 'unsupported', CANT_SET],
+    ['no gateway to mint a ticket', new TicketRefused(null), 'offline', "Highwing couldn't reach Hermes to read its side tasks."],
     ['a body that is no list of tasks', { status: 200, body: [] }, 'unsupported', "Hermes answered with side tasks Highwing can't read."],
     ['a server error', { status: 500, body: null }, 'offline', "Highwing couldn't reach Hermes to read its side tasks."],
     ['no answer', new Error('connect ECONNREFUSED'), 'offline', "Highwing couldn't reach Hermes to read its side tasks."]

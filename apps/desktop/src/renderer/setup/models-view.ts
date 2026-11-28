@@ -94,3 +94,7 @@ export function taskNotes(task: TaskModel): readonly string[] {
 }
 
 export const noneWords = (task: TaskModel): string => (task.follows === null ? 'Automatic' : `Follow ${task.follows.label}`)
+
+/** Hermes's reset also drops a task's own address (web_server_config.py:784-797), so the dialog says so when one has one. */
+export const resetDetail = (bot: string, tasks: readonly TaskModel[]): string =>
+  `Each one will use ${bot}’s default model again, and a plugin’s task will follow the task it builds on.${tasks.some(task => task.route.on === 'endpoint') ? ' A task with its own address loses it, and you’d set it again on the Hermes machine.' : ''}`

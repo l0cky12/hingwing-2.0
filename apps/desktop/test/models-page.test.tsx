@@ -1,7 +1,7 @@
 import type { Backup, BotModelSettings, ModelOption, TaskModel } from '@highwing/hermes/domain'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { FIRST_MODELS, modelsSectionOf, nextModels, taskSectionOf, type ModelsState } from '../src/renderer/setup/models-view'
+import { FIRST_MODELS, modelsSectionOf, nextModels, resetDetail, taskSectionOf, type ModelsState } from '../src/renderer/setup/models-view'
 
 vi.mock('../src/renderer/store', () => ({ Epoch: {}, run: async () => ({ ok: true, value: undefined }), useTopic: () => undefined }))
 
@@ -141,6 +141,11 @@ describe('the side task rows', () => {
     expect(button(listed([TASKS[0] as TaskModel, TASKS[2] as TaskModel]))).toContain('disabled')
     expect(button(listed(TASKS))).not.toContain('disabled')
     expect(button(listed(TASKS, { saving: 'reset' }))).toContain('disabled')
+  })
+
+  it('warns before Reset all that a task with its own address loses it, and only then', () => {
+    expect(resetDetail('Research', TASKS)).toContain('A task with its own address loses it')
+    expect(resetDetail('Research', TASKS.slice(0, 3))).toBe('Each one will use Research’s default model again, and a plugin’s task will follow the task it builds on.')
   })
 
   it('says a Hermes without the routes cannot, in its own words and with no task rows', () => {

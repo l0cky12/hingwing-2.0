@@ -6,7 +6,7 @@ import { RemoveDialog } from '../composer/RemoveDialog'
 import { run, useTopic } from '../store'
 import { BotChooser, startingBot } from './BotChooser'
 import { NO_BOT } from './managers-view'
-import { FIRST_MODELS, modelsSectionOf, moreBackups, nextModels, noneWords, NOT_CONNECTED, taskNotes, taskRow, taskSectionOf, type ModelRow, type ModelsState } from './models-view'
+import { FIRST_MODELS, modelsSectionOf, moreBackups, nextModels, noneWords, NOT_CONNECTED, resetDetail, taskNotes, taskRow, taskSectionOf, type ModelRow, type ModelsState } from './models-view'
 
 const UNLISTED = 'unlisted'
 
@@ -241,7 +241,7 @@ export function SideTasks({ bot, options, state: { tasks, saving, confirm, probl
       {problemOf('reset')}
       {resetting && (
         <RemoveDialog
-          title="Put every side task back on Automatic?" detail={`Each one will use ${bot}’s default model again, and a plugin’s task will follow the task it builds on.`} confirm="Reset all"
+          title="Put every side task back on Automatic?" detail={resetDetail(bot, section.tasks)} confirm="Reset all"
           onCancel={() => setResetting(false)} onConfirm={() => { setResetting(false); onReset() }}
         />
       )}
