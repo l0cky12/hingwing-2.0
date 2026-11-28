@@ -1,4 +1,5 @@
 import type { Feed, Hermes } from '@highwing/hermes'
+import type { Bots } from '@highwing/hermes/domain'
 
 export const MARKS = ['window', 'link', 'bots'] as const
 export type Mark = typeof MARKS[number]
@@ -22,8 +23,10 @@ const whenFirst = <T>(feed: Feed<T>, hit: (value: T) => boolean, then: () => voi
   })
 }
 
-/** Marks `link` when `hermes` is first online and `bots` when it first lists its bots. */
+const ANSWERED: { readonly [S in Bots['state']]: boolean } = { loading: false, offline: false, unsupported: true, refused: true, listed: true }
+
+/** Marks `link` when `hermes` is first online and `bots` when it first answers for its bots, so the sidebar has them or says why not. */
 export function timeHermes(hermes: Pick<Hermes, 'link' | 'bots'>, mark: (mark: Mark) => void): void {
   whenFirst(hermes.link, link => link.state === 'online', () => mark('link'))
-  whenFirst(hermes.bots, bots => bots.state === 'listed', () => mark('bots'))
+  whenFirst(hermes.bots, bots => ANSWERED[bots.state], () => mark('bots'))
 }

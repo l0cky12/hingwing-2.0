@@ -30,7 +30,7 @@ describe('startupTiming', () => {
 })
 
 describe('timeHermes', () => {
-  it('marks the link when it first goes online and the bots when they are first listed', () => {
+  it('marks the link when it first goes online and the bots when Hermes first answers for them', () => {
     const link = feed<Link>({ state: 'connecting', attempt: 1 })
     const bots = feed<Bots>({ state: 'loading' })
     const marks: string[] = []
@@ -42,6 +42,14 @@ describe('timeHermes', () => {
     link.set({ state: 'connecting', attempt: 2 })
     link.set({ state: 'online' })
     expect(marks).toEqual(['link', 'bots'])
+  })
+
+  it.each<Bots>([{ state: 'unsupported' }, { state: 'refused' }])('marks the bots on an answer of $state, which the sidebar shows in place of a list', answer => {
+    const bots = feed<Bots>({ state: 'loading' })
+    const marks: string[] = []
+    timeHermes({ link: feed<Link>({ state: 'connecting', attempt: 1 }), bots }, mark => marks.push(mark))
+    bots.set(answer)
+    expect(marks).toEqual(['bots'])
   })
 
   it('marks at once what is already there', () => {
