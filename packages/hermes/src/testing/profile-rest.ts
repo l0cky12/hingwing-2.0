@@ -3,11 +3,13 @@
  * route by, and the delete. Both read and change the rows the gateway's `profiles.list` answers, so a deleted bot leaves the roster.
  */
 import { PROFILES_PATH } from '../domain/bots'
-import type { HermesAsk, HttpAnswer } from '../wire/link'
+import { systemClock, type HermesAsk, type HttpAnswer } from '../wire/link'
 
-/** `settled`: a delete answers `ok`. `pending`: it answers `ok` with `settlement_pending` and the retry command, as Hermes does when the folder is gone and the bot's identity is not cleared. */
-export type DeleteBots = 'settled' | 'pending'
-export const isDeleteBots = (value: unknown): value is DeleteBots => value === 'settled' || value === 'pending'
+/**
+ * `settled`: a delete answers `ok`. `pending`: it answers `ok` with `settlement_pending` and the retry command, as Hermes does when the folder is
+ * gone and the bot's identity is not cleared. `ms`: how long a delete runs before Hermes answers it, as while it stops the bot's gateway.
+ */
+export interface DeleteBots { readonly answer: 'settled' | 'pending'; readonly ms: number }
 
 /** The gateway's live profile rows. `home`: the name of the default profile, which Hermes never deletes. */
 export interface ProfileRegistry {
@@ -29,7 +31,7 @@ function nameIn(path: string): string | null {
 }
 
 /** null: another path, for the other routes to answer. */
-export function profileRestCall({ method, path }: HermesAsk, deletes: DeleteBots | undefined, registry: ProfileRegistry | undefined): HttpAnswer | null {
+export async function profileRestCall({ method, path }: HermesAsk, deletes: DeleteBots | undefined, registry: ProfileRegistry | undefined): Promise<HttpAnswer | null> {
   if (path !== PROFILES_PATH && !path.startsWith(`${PROFILES_PATH}/`)) return null
   const served = deletes === undefined || registry === undefined ? null : { deletes, registry }
   if (path === PROFILES_PATH) {
@@ -42,7 +44,8 @@ export function profileRestCall({ method, path }: HermesAsk, deletes: DeleteBots
   // hermes_cli/profiles.py:1699-1704, :338-340.
   if (name === served.registry.home()) return { status: 400, body: { detail: 'Cannot delete the default profile (~/.hermes).\nTo remove everything, use: hermes uninstall' } }
   if (name === null || row === undefined) return { status: 404, body: { detail: `No profile named '${name ?? ''}'. See your profiles with: hermes profile list` } }
+  await new Promise<void>(resolve => systemClock.setTimeout(resolve, served.deletes.ms))
   served.registry.remove(name)
   const done = { ok: true, path: row.path ?? null }
-  return { status: 200, body: served.deletes === 'pending' ? { ...done, identity_settled: false, settlement_pending: true, retry_command: `hermes profile purge-identity ${name}` } : done }
+  return { status: 200, body: served.deletes.answer === 'pending' ? { ...done, identity_settled: false, settlement_pending: true, retry_command: `hermes profile purge-identity ${name}` } : done }
 }

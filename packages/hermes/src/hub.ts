@@ -657,11 +657,13 @@ export function openHermes(options: HermesOptions): Hermes {
       const listed = bots.get()
       if (listed.state === 'listed' && listed.roster.featured?.id === command.bot) return refused('rejected', DEFAULT_STAYS)
       const done = await deleteBot(options.call, command.bot)
-      if (done.ok) {
-        desk.deleted(command.bot)
-        roster.dropped(command.bot)
-      // A delete that failed or got no answer may still have removed the profile.
-      } else roster.ask()
+      if (!done.ok) {
+        // A delete that failed or got no answer may still have removed the profile.
+        roster.ask()
+        return done
+      }
+      desk.deleted(command.bot)
+      roster.dropped(command.bot)
       return done
     }
     if (command.do === 'createFromTemplate') {

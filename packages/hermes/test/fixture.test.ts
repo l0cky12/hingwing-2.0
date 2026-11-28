@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { BotId } from '../src/domain/bots'
 import type { RoutineId } from '../src/domain/routines'
 import { jobPath, triggerPath } from '../src/domain/routine-edits'
@@ -447,6 +447,24 @@ describe('loadFixture', () => {
       expect(loadFixture(write([header])).header).not.toHaveProperty('deleteBots')
       const path = write([{ ...header, deleteBots: true }])
       expect(() => loadFixture(path)).toThrow(`${path}:1: "deleteBots" must be "settled" or "pending"`)
+      expect(loadFixture(write([{ ...header, deleteBots: 'settled', deleteBotsMs: 2500 }])).header.deleteBotsMs).toBe(2500)
+      const slow = write([{ ...header, deleteBotsMs: -1 }])
+      expect(() => loadFixture(slow)).toThrow(`${slow}:1: "deleteBotsMs" must be a number of ms, 0 or more`)
+    })
+
+    it('keeps the bot listed while a slow delete runs, and answers once it is gone', async () => {
+      vi.useFakeTimers()
+      try {
+        const call = fixtureCall({ deleteBots: 'settled', deleteBotsMs: 2500, registry: registryOf() }, null)
+        const deleting = remove(call, 'editor')
+        await vi.advanceTimersByTimeAsync(2499)
+        expect(await list(call)).toEqual({ status: 200, body: { profiles: rows } })
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await deleting).toMatchObject({ status: 200, body: { ok: true } })
+        expect(await list(call)).toEqual({ status: 200, body: { profiles: [rows[0]] } })
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('lists the profiles, deletes one so the list loses it, and keeps the default profile', async () => {
