@@ -181,7 +181,7 @@ const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibr
 export const isLibraryCommand = (command: AppCommand): command is LibraryCommand => Object.hasOwn(LIBRARY_VERBS, command.do)
 
 export type AppCommand = Command | SetupCommand | PreviewCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
-export type WindowCommand = Exclude<AppCommand, { readonly do: 'refreshBots' | 'readMade' }>
+export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
   C extends { do: 'export' | 'saveLibraryItem' } ? string | null
@@ -747,11 +747,6 @@ export const validators: Validators = {
   drawBotPicture: raw => {
     const bot = botIdOf(raw.bot)
     return bot && { do: 'drawBotPicture', bot }
-  },
-  setBotPicture: raw => {
-    const bot = botIdOf(raw.bot)
-    const data = pictureDataUrlOf(raw.data, PICTURE_MAX_BYTES)
-    return bot && data !== null ? { do: 'setBotPicture', bot, data } : null
   },
   botPicture: raw => {
     const bot = botIdOf(raw.bot)
