@@ -646,6 +646,11 @@ export const validators: Validators = {
       : null
   },
   canGeneratePicture: () => ({ do: 'canGeneratePicture' }),
+  canDeleteBots: () => ({ do: 'canDeleteBots' }),
+  deleteBot: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot ? { do: 'deleteBot', bot } : null
+  },
   generatePicture: raw => (filled(raw.prompt) ? { do: 'generatePicture', prompt: raw.prompt } : null),
   pets: () => ({ do: 'pets' }),
   petPicture: raw => (text(raw.slug) && isPetSlug(raw.slug) && (raw.url === null || webPage(raw.url)) ? { do: 'petPicture', slug: raw.slug, url: raw.url } : null),

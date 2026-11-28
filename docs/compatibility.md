@@ -830,32 +830,61 @@ in the same place.
   `profiles.configure` that is an unknown method, says "This Hermes can't
   change bots from Highwing." Error 4064, or a read that no longer lists the
   bot, says "Hermes no longer has this bot."
-- Hermes has no gateway method to delete a profile
-  (`tui_gateway/methods_profiles.py:271-451` registers `profiles.list`,
-  `create`, `describe`, `configure`, `set_asset` and `get_asset`), and no reply
-  it sends says whether it could. `hermes profile delete` runs only on the
-  Hermes machine, and never deletes the default profile. So Delete… in a bot's
-  menu is shown unavailable, and its title and screen-reader description say
-  "This Hermes can't delete bots from Highwing. To delete Editor, run hermes
-  profile delete editor on the Hermes machine." On the default bot they say
-  "The default bot can't be deleted." Choosing it shows the same words in the
-  column's alert line and sends nothing. `DELETES_BOTS` in `packages/hermes/src/domain/bots.ts` holds this,
-  false for every Hermes so far.
-- The missing call is `profiles.delete {name}`, beside `profiles.create` in
-  `tui_gateway/methods_profiles.py`. It would run
-  `delete_profile(name, yes=True)` (`hermes_cli/profiles.py:1700`) and, like
-  the dashboard's `DELETE /api/profiles/{name}`
-  (`hermes_cli/web_routers/profiles.py:906-924`), answer `ok` with
-  `settlement_pending` and the retry command when the profile's directory is
-  gone but its identity is not settled. Highwing does not run
-  `hermes profile delete` through `cli.exec` instead: the dialog would delete
-  by a name that a rename could hand to another bot while it is open, and
-  `cli.exec`'s 60 second limit can stop a delete halfway.
 - Once saved, Highwing shows the flag at once and reads the roster again. If
   that read fails, the flag stays shown until the next one.
 
 Hide changes only where the bot is drawn, here as in Hermes desktop. Its chat,
 its mentions and its default-bot status are unchanged, and it keeps its pin.
+
+### Deleting a bot
+
+Hermes's socket has no method that deletes a profile
+(`tui_gateway/methods_profiles.py:271-451` registers `profiles.list`, `create`,
+`describe`, `configure`, `set_asset` and `get_asset`). Its HTTP API has a route,
+so Delete… in a bot's menu uses that. Highwing does not run
+`hermes profile delete` through `cli.exec`, whose 60 second limit can stop a
+delete halfway.
+
+| Route | When |
+| --- | --- |
+| `GET /api/profiles` | Once each time the connection comes up. It is how Highwing learns that this Hermes has the route below, which can't be asked about without deleting. A `200` with a `profiles` list is the answer. Both routes joined the router in the same Hermes commit, 4523965de9e of 2026-04-27 (`hermes_cli/web_routers/profiles.py:760-762`, `:906-924`) |
+| `DELETE /api/profiles/<bot>` | Delete in the dialog. Hermes runs `delete_profile(name, yes=True)` (`hermes_cli/profiles.py:1699`), as `hermes profile delete` does: it disables the bot's service, stops its gateway, waiting up to 10 s for it, and removes the profile's folder. Highwing waits up to 60 s. The route names the bot in its path and takes no `profile` argument |
+
+On a local or an SSH connection each call carries a one-use ticket from
+`hermes gateway tickets --serve`. Hermes refuses a `native-http` ticket for a
+`DELETE` of a profile with 403 `profile_scope_mismatch`
+(`hermes_cli/dashboard_auth/native_http.py:107-110`). It takes only a
+`native-profile-registry` ticket minted for the profile the path names
+(`_redeem_http_ticket` and `_check_registry_scope`, `:142-181`), so Highwing
+asks `--serve` for `{"id":1,"purpose":"native-profile-registry","profile":"<bot>"}`
+(`hermes_cli/gateway_runtime_tickets.py:20-26`). That purpose shipped in Hermes
+commit 0ca6a15001 of 2026-11-13, with the profile-bound tickets Highwing's other
+HTTP calls already use. The probe carries a `native-http` ticket with no
+profile. Over a web address both calls carry the sign-in's bearer, as every
+other call there does. Against a real Hermes 0.23.4 (8fc0374447) on its own
+machine, the probe answered true, `--serve` minted a registry ticket for a
+listed profile, and it refused a name with no profile as `unknown_profile`.
+Nobody has sent the delete itself to a real Hermes, and a 401 or 403 shows the
+hint below.
+
+| Answer | What Highwing does |
+| --- | --- |
+| `200` `{"ok": true, "path": ...}` | The bot leaves the list at once, with its unread marks and its drafts. A window that shows one of its chats moves to the default bot's own chat. The dialog closes |
+| `200` with `settlement_pending: true` and a `retry_command` | The same, because the folder is already gone (`hermes_cli/profiles.py:1680-1696`). The dialog stays, headed "<name> is deleted", and says "To finish, run `<retry_command>` on the Hermes machine." |
+| `--serve` refuses the ticket as `unsupported_purpose` or `profile_not_served`, a 401, a 403, or a 404 or 405 with FastAPI's own `Not Found` or `Method Not Allowed` | Under the dialog's words: "This Hermes can't delete bots from Highwing. To delete <name>, run hermes profile delete <id> on the Hermes machine." Delete… is shown unavailable until the next connection. A registry ticket for the profile the gateway was launched in is one such 403 (`native_http.py:142-161`) |
+| `404` with any other `detail`, or `--serve` answers `unknown_profile` | "Hermes no longer has this bot." |
+| `400` with a `detail` | The detail's first line, as for `default`: "Cannot delete the default profile (~/.hermes)." |
+| No answer in 60 s, no gateway to mint a ticket | "Highwing couldn't reach Hermes, so it can't tell whether <id> was deleted." |
+| Any other status, such as a 500, or a `200` Highwing can't read | "Hermes didn't finish deleting <id>. It may be partly deleted." |
+
+Highwing reads the roster again after every refusal, since Hermes may have
+removed the profile all the same. It never asks Hermes to delete the default
+bot: Delete… on it is unavailable and says "The default bot can't be deleted."
+
+On an older Hermes, or one that gives the probe no answer, Delete… is shown
+unavailable on every bot. Its title and screen-reader description give the same
+words as the refusal above, and choosing it shows them in the column's alert
+line and sends nothing.
 
 ### Opening a bot's chat
 

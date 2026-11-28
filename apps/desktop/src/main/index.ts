@@ -159,7 +159,7 @@ app.whenReady().then(async () => {
       timing: 'recorded', latencyMs: fixtureLatency(HIGHWING_FIXTURE_LATENCY_MS),
       ...(HIGHWING_FIXTURE_CALLS ? { onReceived: (frame: unknown) => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(maskedFrame(frame))}\n`) } : {})
     })
-    const call = fixtureCall(held.header, dial.rules, HIGHWING_FIXTURE_CALLS ? frame => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(frame)}\n`) : undefined)
+    const call = fixtureCall({ ...held.header, registry: dial.registry }, dial.rules, HIGHWING_FIXTURE_CALLS ? frame => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(frame)}\n`) : undefined)
     return pinnedConnection(open({ dial, call }, 'fixture'), call, fixtureTranscribe(held.header.transcribe), fixtureDownload(held.header.files, held.header.chats))
   }
   const owner = fixture

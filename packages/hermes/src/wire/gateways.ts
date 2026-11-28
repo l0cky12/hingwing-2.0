@@ -214,7 +214,7 @@ export function gatewaysByUrl(deps: GatewayDeps): Gateways {
   const signInMs = deps.signInMs ?? SIGN_IN_MS
 
   /** The deadline covers the body too, which the caller reads. */
-  const request = (method: 'GET' | 'POST' | 'PUT', address: string, asked: Asked): Promise<Response> => {
+  const request = (method: HermesAsk['method'], address: string, asked: Asked): Promise<Response> => {
     const deadline = AbortSignal.timeout(asked.ms ?? REQUEST_MS)
     return fetcher(address, {
       method,
@@ -231,7 +231,7 @@ export function gatewaysByUrl(deps: GatewayDeps): Gateways {
   }
 
   const answerOf = async (response: Response): Promise<Answer> => ({ status: response.status, body: jsonOf(await response.text()) })
-  const send = async (method: 'GET' | 'POST' | 'PUT', address: string, asked: Asked): Promise<Answer> => answerOf(await request(method, address, asked))
+  const send = async (method: HermesAsk['method'], address: string, asked: Asked): Promise<Answer> => answerOf(await request(method, address, asked))
 
   const answered = async (url: GatewayUrl, path: string, asked: Asked): Promise<Obj | 'refused'> => {
     const { status, body } = await send('POST', `${url}${path}`, asked).catch(() => { throw cantReach(url) })

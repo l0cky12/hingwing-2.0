@@ -125,6 +125,8 @@ export type DeskEvent =
   | { readonly on: 'gone'; readonly sessionId: SessionId }
   /** The user deleted this group chat. */
   | { readonly on: 'disbanded'; readonly group: GroupId }
+  /** Hermes deleted this bot. `home`: the default bot, where a window that shows the deleted bot moves. null: Hermes marks none. */
+  | { readonly on: 'deleted'; readonly bot: BotId; readonly home: BotId | null }
 
 /** Where Hermes's lists put a session: in a bot's profile, in the socket's own, or in none it lists. */
 export type Whereabouts = { readonly in: 'bot'; readonly bot: BotId } | { readonly in: 'own' } | { readonly in: 'none' }
@@ -259,7 +261,25 @@ export function nextDesk(desk: Desk, event: DeskEvent): { readonly desk: Desk; r
       const { over } = shown
       return done({ ...desk, open: { ...desk.open, shown: over === null ? null : { kind: 'bot', bot: over, sessionId: chatOf(desk, over) ?? null } } })
     }
+    case 'deleted':
+      return done(deleted(desk, event.bot, event.home === event.bot ? null : event.home))
   }
+}
+
+/** Nothing of the bot stays: its Bot Chat, its sessions, a lookup or a click that waits for it. A window that shows it moves to `home`'s Bot Chat. */
+function deleted(desk: Desk, bot: BotId, home: BotId | null): Desk {
+  const { open } = desk
+  const left: Desk = {
+    ...desk,
+    chats: Object.fromEntries(Object.entries(desk.chats).filter(([held]) => held !== bot)),
+    owners: Object.fromEntries(Object.entries(desk.owners).filter(([, owner]) => owner !== bot)),
+    finding: desk.finding.filter(held => held !== bot)
+  }
+  const opening = waitsForBot(open, bot) ? null : open.opening
+  const { shown } = open
+  if (shown?.kind === 'group') return { ...left, open: { ...open, opening, shown: shown.over === bot ? { ...shown, over: home } : shown } }
+  if (shown?.bot !== bot) return { ...left, open: { ...open, opening } }
+  return { ...left, open: { ...open, opening, shown: home === null ? null : { kind: 'bot', bot: home, sessionId: chatOf(left, home) ?? null } } }
 }
 
 /**

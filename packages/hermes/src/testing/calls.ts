@@ -4,6 +4,7 @@ import { cronRestCall } from './cron-rest'
 import type { CronScript, MemoryScript } from './fixture'
 import { kanbanCall, MISSING, type Kanban } from './kanban'
 import { memoryReads } from './memory-book'
+import { profileRestCall, type DeleteBots, type ProfileRegistry } from './profile-rest'
 import { configCall, type RuleBook } from './rules'
 import type { ToolsetRow } from './toolset-rows'
 
@@ -36,6 +37,10 @@ export interface FixtureRoutes {
   readonly cron?: CronScript | undefined
   readonly memory?: MemoryScript | undefined
   readonly toolsets?: readonly ToolsetRow[] | undefined
+  readonly deleteBots?: DeleteBots['answer'] | undefined
+  readonly deleteBotsMs?: number | undefined
+  /** The scripted gateway's profiles (`scriptedDialer(...).registry`). Absent: the profile routes are missing, whatever `deleteBots` says. */
+  readonly registry?: ProfileRegistry | undefined
 }
 
 /**
@@ -63,16 +68,18 @@ function toolsetCalls(toolsets: readonly ToolsetRow[] | undefined): (ask: Hermes
 /**
  * The HTTP calls a fixture run answers, as the app makes them: the kanban plugin's routes from the header's `kanban`, a
  * routine's runs, and the answers to run it now or change its schedule, from its `cron`, the Memory tab's reads from its `memory`, each bot's toolsets from its `toolsets`, and
- * `/api/config` from the command rules the gateway holds. Any other path is a 404, as it is on a Hermes without that route.
+ * `/api/config` from the command rules the gateway holds, and the profile list and a bot's delete from its `deleteBots`. Any other path is a 404, as it is on a Hermes without that route.
  * `onCalled` hears every request as the frame a gateway call would make, with the bot as `profile`.
  */
-export function fixtureCall({ kanban, cron, memory, toolsets }: FixtureRoutes, rules: RuleBook | null, onCalled: (frame: unknown) => void = () => {}): CallHermes {
+export function fixtureCall({ kanban, cron, memory, toolsets, deleteBots, deleteBotsMs, registry }: FixtureRoutes, rules: RuleBook | null, onCalled: (frame: unknown) => void = () => {}): CallHermes {
   const memoryRead = memoryReads(memory)
   const toolsetCall = toolsetCalls(toolsets)
   return async ask => {
     onCalled({ jsonrpc: '2.0', method: `${ask.method} ${ask.path}`, params: { profile: ask.profile, ...(ask.method === 'GET' ? {} : ask.json) } })
     const toolsetAnswer = toolsetCall(ask)
     if (toolsetAnswer !== null) return toolsetAnswer
+    const profileAnswer = await profileRestCall(ask, deleteBots === undefined ? undefined : { answer: deleteBots, ms: deleteBotsMs ?? 0 }, registry)
+    if (profileAnswer !== null) return profileAnswer
     const kanbanAnswer = kanbanCall(kanban, ask)
     if (kanbanAnswer !== null) return kanbanAnswer
     const written = await cronRestCall(ask, cron)
