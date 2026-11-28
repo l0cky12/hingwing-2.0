@@ -12,7 +12,7 @@ const slot = <T,>(start: () => T): [T, (next: T | ((held: T) => T)) => void] => 
   if (!hooks.slots.has(key)) hooks.slots.set(key, start())
   return [hooks.slots.get(key) as T, next => hooks.slots.set(key, typeof next === 'function' ? (next as (held: T) => T)(hooks.slots.get(key) as T) : next)]
 }
-const seen = vi.hoisted(() => ({ topics: {} as Record<string, unknown>, commands: [] as WindowCommand[], edited: null as Promise<unknown> | null, created: null as unknown, saves: [] as unknown[], drew: null as Promise<unknown> | null }))
+const seen = vi.hoisted(() => ({ topics: {} as Record<string, unknown>, commands: [] as WindowCommand[], edited: null as Promise<unknown> | null, created: null as unknown, saves: [] as unknown[], drew: null as Promise<unknown> | null, epochs: [] as number[] }))
 
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
@@ -30,10 +30,8 @@ vi.mock('react', async original => ({
   useContext: () => 0,
   useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read()
 }))
-vi.mock('../src/renderer/store', () => ({
-  Epoch: {},
-  pickBotPicture: async () => ({ ok: true, value: 'cancelled' }),
-  run: async (command: WindowCommand) => {
+vi.mock('../src/renderer/store', () => {
+  const run = async (command: WindowCommand) => {
     seen.commands.push(command)
     if (command.do === 'describeBot') return { ok: true, value: { bot: command.bot, name: command.bot === 'default' ? 'Emu' : 'Rae', description: '', persona: '', revision: 1 } }
     if (command.do === 'botModels') return { ok: true, value: { options: [{ id: 'careful-large', provider: 'acme', providerName: 'Acme' }], fallback: null } }
@@ -42,9 +40,18 @@ vi.mock('../src/renderer/store', () => ({
     if (command.do === 'saveLibraryItem') return seen.saves.shift() ?? { ok: true, value: '/home/u/Downloads/notes.md' }
     if (command.do === 'drawBotPicture' && seen.drew !== null) return seen.drew
     return { ok: true, value: undefined }
-  },
-  useTopic: (topic: string | null) => (topic === null ? undefined : seen.topics[topic])
-}))
+  }
+  return {
+    Epoch: {},
+    pickBotPicture: async () => ({ ok: true, value: 'cancelled' }),
+    run,
+    runAt: (at: number, command: WindowCommand) => {
+      seen.epochs.push(at)
+      return run(command)
+    },
+    useTopic: (topic: string | null) => (topic === null ? undefined : seen.topics[topic])
+  }
+})
 
 vi.mock('../src/renderer/bots/look', async original => ({
   ...(await original<typeof import('../src/renderer/bots/look')>()),

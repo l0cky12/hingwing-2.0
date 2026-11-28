@@ -9,7 +9,7 @@ const host = vi.hoisted(() => ({
 
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
-  useContext: () => 0,
+  useContext: () => 7,
   useSyncExternalStore: () => 0,
   useEffect: (effect: () => void, deps: readonly unknown[]) => {
     const key = String(deps[0])
@@ -66,12 +66,15 @@ describe('a pet drawn after a bot is made', () => {
     host.picture = png(1)
     const face = await shown(bot)
     const asked: BotId[] = []
-    useDrawPetQuietly(async held => {
+    const epochs: number[] = []
+    useDrawPetQuietly(async (held, epoch) => {
       asked.push(held)
+      epochs.push(epoch)
       return outcome
     })(bot)
     await settle()
     expect(asked).toEqual([bot])
+    expect(epochs, 'sent on the connection the form was opened on').toEqual([7])
     expect(await shown(bot)).toBe(face)
     expect(host.reads).toEqual([bot])
   })

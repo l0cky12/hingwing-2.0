@@ -9,7 +9,7 @@ import { useDrawPetQuietly } from '../bots/pictures'
 import { useImage } from '../chat/Image'
 import { connectorsKeys } from '../keys'
 import { line } from '../setup/ConnectionCard'
-import { run, useTopic } from '../store'
+import { run, runAt, useTopic } from '../store'
 import { useSwitches } from '../switches'
 import { TABS, tabAfterKey, type Tab } from './connectors-tabs'
 import { afterInstall, askWords, catalogKind, installedKind, AVAILABLE_PAGE } from './plugins-view'
@@ -582,7 +582,7 @@ export function TemplatesPanel() {
   const [chosen, setChosen] = useState<BotTemplate | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const bots = useTopic('bots')
-  const drawPet = useDrawPetQuietly(bot => run({ do: 'drawBotPicture', bot }))
+  const drawPet = useDrawPetQuietly((bot, at) => runAt(at, { do: 'drawBotPicture', bot }))
   const create = async (template: BotTemplate, answers: TemplateAnswers) => {
     const picture = await pictureOf({ from: 'face', ...template.face }, answers.name).catch(() => null)
     if (picture === null) return UNDRAWN

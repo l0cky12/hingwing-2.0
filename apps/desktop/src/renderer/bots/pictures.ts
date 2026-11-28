@@ -102,9 +102,10 @@ export function useForgetPicture(): (bot: BotId) => void {
   }
 }
 
-export function useDrawPetQuietly(draw: (bot: BotId) => Promise<CommandOutcome<PetDrawn>>): (bot: BotId) => void {
+export function useDrawPetQuietly(draw: (bot: BotId, epoch: number) => Promise<CommandOutcome<PetDrawn>>): (bot: BotId) => void {
+  const epoch = useContext(Epoch)
   const forget = useForgetPicture()
-  return bot => void draw(bot).then(outcome => {
+  return bot => void draw(bot, epoch).then(outcome => {
     if (outcome.ok && outcome.value === 'kept') forget(bot)
   }, () => {})
 }

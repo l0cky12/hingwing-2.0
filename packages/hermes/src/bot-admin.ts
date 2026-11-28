@@ -305,6 +305,7 @@ export function petDraws(conn: Wire): PetDraws {
     const done = guarded(PET_DRAW_REASONS, async (): Promise<Outcome<PetDrawn>> => {
       const details = await describeBot(conn, bot)
       if (!details.ok) return details
+      if (!wish.wanted) return { ok: true, value: 'dropped' }
       const drawn = await drawPet(conn, petConcept(details.value))
       if (!drawn.ok) return drawn
       if (!wish.wanted) return { ok: true, value: 'dropped' }

@@ -1,6 +1,6 @@
 import type { Bot, BotCreated, BotDetails, BotDraft, BotId, ModelMenu, SessionId } from '@highwing/hermes/domain'
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { editRoutine, pickBotPicture, run, useTopic } from '../store'
+import { editRoutine, pickBotPicture, run, runAt, useTopic } from '../store'
 import { Avatar } from './Avatar'
 import { BotMemory } from './BotMemory'
 import { BotEditor, type BotEditorProps } from './BotEditor'
@@ -15,7 +15,7 @@ export const BOT_EDIT_CALLS: Pick<BotEditorProps, 'onDescribe' | 'onEdit' | 'onP
   onEdit: (bot, edit, revision) => run({ do: 'editBot', bot, edit, revision }),
   onPickPicture: bot => pickBotPicture(bot),
   onRemovePicture: bot => run({ do: 'removeBotPicture', bot }),
-  onDrawPicture: bot => run({ do: 'drawBotPicture', bot })
+  onDrawPicture: (bot, epoch) => runAt(epoch, { do: 'drawBotPicture', bot })
 }
 
 export const LOOKS: LookCalls = {

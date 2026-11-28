@@ -159,6 +159,16 @@ describe('drawing a bot a pet', () => {
     expect(await picture('research' as BotId)).toEqual({ ok: true, value: PET })
   })
 
+  it('asks Hermes for no draft when the picture is removed before the draw reaches pet.generate', async () => {
+    const { clock, hermes, calls } = await withPets(DRAWN)
+    const drawn = hermes.run({ do: 'drawBotPicture', bot: 'research' as BotId })
+    const removed = hermes.run({ do: 'removeBotPicture', bot: 'research' as BotId })
+    await clock.advance(1200)
+    expect(await removed).toEqual({ ok: true, value: undefined })
+    expect(await drawn).toEqual({ ok: true, value: 'dropped' })
+    expect(calls('pet.generate')).toHaveLength(0)
+  })
+
   it('pays for one draw when asked twice while Hermes draws, and answers both', async () => {
     const { clock, hermes, calls } = await withPets(DRAWN)
     const first = hermes.run({ do: 'drawBotPicture', bot: 'research' as BotId })

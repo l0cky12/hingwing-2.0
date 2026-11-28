@@ -1,6 +1,7 @@
 import type { Bot, BotDetails, BotDraft, BotId, CommandOutcome, PetDrawn } from '@highwing/hermes/domain'
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import type { PictureChoice } from '../../ipc-contract'
+import { Epoch } from '../store'
 import { Avatar } from './Avatar'
 import { BotForm } from './BotForm'
 import { draftOf, saveEdit, type EditCalls, type Submitted } from './bot-form'
@@ -11,7 +12,8 @@ export interface BotEditorProps extends EditCalls {
   readonly details: BotDetails
   readonly onPickPicture: (bot: BotId) => Promise<CommandOutcome<PictureChoice>>
   readonly onRemovePicture: (bot: BotId) => Promise<CommandOutcome>
-  readonly onDrawPicture: (bot: BotId) => Promise<CommandOutcome<PetDrawn>>
+  /** `epoch`: the connection the editor was opened on, so main refuses a draw once another Hermes is live. */
+  readonly onDrawPicture: (bot: BotId, epoch: number) => Promise<CommandOutcome<PetDrawn>>
   readonly onClose: () => void
   readonly className?: string
   readonly tabs?: (sending: boolean) => ReactNode
@@ -23,6 +25,7 @@ export function BotEditor({ bot, details: loaded, onDescribe, onEdit, onPickPict
   const [details, setDetails] = useState(loaded)
   const [picturing, setPicturing] = useState<Picturing>({ doing: null, words: null, dropped: false })
   const forget = useForgetPicture()
+  const epoch = useContext(Epoch)
 
   const save = async (draft: BotDraft): Promise<Submitted> => {
     const saved = await saveEdit(details, draft, { onDescribe, onEdit })
@@ -44,7 +47,7 @@ export function BotEditor({ bot, details: loaded, onDescribe, onEdit, onPickPict
           <div className="bot-picture">
             <Avatar bot={bot} size={56} />
             <button type="button" disabled={picturing.doing !== null} onClick={() => void picture('file', () => onPickPicture(bot.id))}>Upload picture</button>
-            <button type="button" disabled={picturing.doing !== null} onClick={() => void picture('pet', () => onDrawPicture(bot.id))}>{picturing.doing === 'pet' ? 'Drawing…' : 'Generate pet picture'}</button>
+            <button type="button" disabled={picturing.doing !== null} onClick={() => void picture('pet', () => onDrawPicture(bot.id, epoch))}>{picturing.doing === 'pet' ? 'Drawing…' : 'Generate pet picture'}</button>
             {bot.picture && <button type="button" disabled={picturing.doing !== null} onClick={() => void picture('file', () => onRemovePicture(bot.id))}>Remove picture</button>}
             {picturing.dropped && <p className="look-hint" role="status">The picture changed while Hermes drew, so the pet wasn't kept.</p>}
             {picturing.words !== null && <p className="form-refused" role="alert">{picturing.words}</p>}

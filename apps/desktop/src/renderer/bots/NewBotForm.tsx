@@ -11,7 +11,7 @@ interface NewBotFormProps {
   readonly models: ModelMenu | 'loading'
   readonly looks: LookCalls
   readonly onCreate: (draft: BotDraft, picture: string) => Promise<CommandOutcome<BotCreated>>
-  readonly onDrawPicture: (bot: BotId) => Promise<CommandOutcome<PetDrawn>>
+  readonly onDrawPicture: (bot: BotId, epoch: number) => Promise<CommandOutcome<PetDrawn>>
   readonly onClose: () => void
 }
 

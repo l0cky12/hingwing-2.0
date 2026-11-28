@@ -3,7 +3,7 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WindowCommand } from '../src/ipc-contract'
 
-const seen = vi.hoisted(() => ({ slots: [] as unknown[], at: 0, commands: [] as WindowCommand[], made: null as unknown }))
+const seen = vi.hoisted(() => ({ slots: [] as unknown[], at: 0, commands: [] as WindowCommand[], made: null as unknown, epochs: [] as number[] }))
 
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
@@ -13,13 +13,18 @@ vi.mock('react', async original => ({
     return [seen.slots[at], (next: unknown) => { seen.slots[at] = next }]
   },
   useRef: (start: unknown) => ({ current: start }),
-  useContext: () => 0
+  useContext: () => 7
 }))
 vi.mock('../src/renderer/store', () => ({
   Epoch: {},
   run: async (command: WindowCommand) => {
     seen.commands.push(command)
     return command.do === 'createFromTemplate' ? seen.made : { ok: true, value: 'kept' }
+  },
+  runAt: async (at: number, command: WindowCommand) => {
+    seen.epochs.push(at)
+    seen.commands.push(command)
+    return { ok: true, value: 'kept' }
   },
   useTopic: () => undefined
 }))
@@ -54,6 +59,7 @@ async function create() {
 beforeEach(() => {
   seen.slots = []
   seen.commands = []
+  seen.epochs = []
 })
 
 describe('a bot made from a template', () => {
@@ -65,6 +71,7 @@ describe('a bot made from a template', () => {
     await create()
     expect(seen.commands.map(command => command.do)).toEqual(['createFromTemplate', 'drawBotPicture'])
     expect(seen.commands.at(-1)).toEqual({ do: 'drawBotPicture', bot: 'builder' })
+    expect(seen.epochs, 'sent on the connection the panel was opened on').toEqual([7])
   })
 
   it('asks for no pet when Hermes did not make the bot', async () => {
