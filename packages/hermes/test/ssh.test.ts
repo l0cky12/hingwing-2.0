@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseSshHost } from '../src/domain/reach'
-import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, ATTACH, attachedOf, HERMES_PATHS, httpTicketOf, PROBE, probeOf, READ_CAP, relay, remoteHermes, runTool, SERVE, servedOf, SSH_OPTIONS, sshFailureOf, sshPing, UPGRADE_MS, sshRead } from '../src/wire/ssh'
+import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, askProfileRegistry, ATTACH, attachedOf, HERMES_PATHS, httpTicketOf, PROBE, probeOf, READ_CAP, relay, remoteHermes, runTool, SERVE, servedOf, SSH_OPTIONS, sshFailureOf, sshPing, UPGRADE_MS, sshRead } from '../src/wire/ssh'
 import { manualClock, settle } from '../src/testing/clock'
 
 describe('sshFailureOf', () => {
@@ -121,6 +121,14 @@ describe('httpTicketOf', () => {
     const line = askNativeHttp('we"ird')
     expect(JSON.parse(line)).toEqual({ id: 1, purpose: 'native-http', profile: 'we"ird' })
     expect(line.indexOf('\n')).toBe(line.length - 1)
+  })
+
+  it('asks for the ticket that deletes one profile on one line, whatever the name holds', () => {
+    for (const name of ['ada', 'a"b', 'two\nlines']) {
+      const line = askProfileRegistry(name)
+      expect(JSON.parse(line)).toEqual({ id: 1, purpose: 'native-profile-registry', profile: name })
+      expect(line.indexOf('\n')).toBe(line.length - 1)
+    }
   })
 
   it('asks for a ticket bound to a profile on one line, whatever the name holds', () => {
