@@ -1,5 +1,5 @@
 import type { AdmissionId } from '@highwing/hermes/domain'
-import type { QueuedRow } from '../chat/Thread'
+import type { QueuedRow } from './QueuedStrip'
 
 /** The message an edit was started on. It outlives that message, so a draft meant as an edit is never sent as a new message. */
 export type EditTarget = { readonly press: number; readonly text: string } & (

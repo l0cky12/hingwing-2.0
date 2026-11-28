@@ -10,7 +10,7 @@ function jsonOf(text: string): unknown {
 }
 
 export interface TicketRequest {
-  readonly method: 'GET' | 'POST' | 'PUT'
+  readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   /** The path and query on the gateway's origin. */
   readonly path: string
   readonly json?: Readonly<Record<string, unknown>> | undefined

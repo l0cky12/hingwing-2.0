@@ -1,4 +1,4 @@
-import { activityOf, modelViewOf, sendPlan, type Attachment, type AttachmentId, type BackgroundProcess, type BranchId, type ChatVersions, type CommandOutcome, type HelperId, type ModelMenu, type PromptId, type PromptReply, type QueuedAction, type Quote, type Relay, type SessionId, type Shown, type SideId, type TurnId, type Version } from '@highwing/hermes/domain'
+import { activityOf, modelViewOf, sendPlan, type Attachment, type AttachmentId, type BackgroundProcess, type BranchId, type BusyMode, type ChatVersions, type CommandOutcome, type HelperId, type ModelMenu, type PromptId, type PromptReply, type QueuedAction, type Quote, type Relay, type SessionId, type Shown, type SideId, type TurnId, type Version } from '@highwing/hermes/domain'
 import { threadView } from '@highwing/thread'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { isLocal } from '../../ipc-contract'
@@ -10,6 +10,7 @@ import { ContextMeter } from '../composer/ContextMeter'
 import { editingOf, type EditTarget } from '../composer/edit'
 import { FolderChip } from '../composer/FolderChip'
 import { ModelPicker } from '../composer/ModelPicker'
+import { QueuedStrip, type QueueControls, type QueuedRow } from '../composer/QueuedStrip'
 import { StatusStack } from '../composer/StatusStack'
 import { ComputerCard } from '../computer/Computer'
 import { ThinkingPill } from '../composer/ThinkingPill'
@@ -30,7 +31,7 @@ import type { RequestAnswer } from './Asks'
 import { Sides } from './Sides'
 import { closeSide, sortSides, useClosedSides } from './sides'
 import { useTail } from './tail'
-import { ChatBotContext, ReadOnlyContext, Thread, type AskAgain, type QueueControls, type QueuedRow } from './Thread'
+import { ChatBotContext, ReadOnlyContext, Thread, type AskAgain } from './Thread'
 import { TIME_ZONE, useWakeAt } from './wake'
 
 const PAGE = 0.875
@@ -211,7 +212,8 @@ export function Chat({ chat }: { readonly chat: Shown }) {
   const live = session?.sync.state === 'live'
   const idle = session?.run.state === 'idle'
   const waiting = view !== null && view.pending.some(message => message.status !== 'failed')
-  const listed = useMemo(() => new Map((view?.pending ?? []).flatMap(row => ('admissionId' in row ? [[row.admissionId, row] as const] : []))), [view])
+  const queued = useMemo(() => (view?.pending ?? []).flatMap(row => ('admissionId' in row ? [row] : [])), [view])
+  const listed = useMemo(() => new Map(queued.map(row => [row.admissionId, row] as const)), [queued])
   const [held, setEditing] = useState<Held | null>(null)
   const editing = useMemo(() => (held === null || held.id !== id ? null : editingOf(held, view?.turns ?? [], listed)), [held, id, view, listed])
   const [marks, dispatchMark] = useReducer(marked, listed, unmarked)
@@ -288,10 +290,10 @@ export function Chat({ chat }: { readonly chat: Shown }) {
     const outcome = await run({ do: 'react', sessionId: id, turn, emoji })
     if (!outcome.ok) setRefused({ id, message: outcome.refusal.message })
   }, [id])
-  const deliver = useCallback(async (text: string, attachments: readonly AttachmentId[]): Promise<CommandOutcome<string | null>> => {
+  const deliver = useCallback(async (text: string, attachments: readonly AttachmentId[], busy?: BusyMode): Promise<CommandOutcome<string | null>> => {
     setRefused(null)
     if (chat.sessionId === null) return run({ do: 'start', chat, text, attachments })
-    if (editing === null) return run({ do: 'send', sessionId: chat.sessionId, text, attachments })
+    if (editing === null) return run({ do: 'send', sessionId: chat.sessionId, text, attachments, ...(busy === undefined ? {} : { busy }) })
     const { press } = editing
     if (editing.kind === 'gone') return { ok: false, refusal: { kind: 'stale', message: editing.why } }
     if (editing.kind === 'sent') {
@@ -311,9 +313,9 @@ export function Chat({ chat }: { readonly chat: Shown }) {
   }, [chat, editing, rewrite, listed, mark])
   const featured = bots?.state === 'listed' ? { at: 'listed' as const, id: bots.roster.featured?.id ?? null } : { at: 'pending' as const }
   const requests = examplesFor(useTopic('intro') ?? OFF, chat, featured)
-  const onSend = useCallback(async (text: string, attachments: readonly AttachmentId[]): Promise<CommandOutcome<string | null>> => {
+  const onSend = useCallback(async (text: string, attachments: readonly AttachmentId[], busy?: BusyMode): Promise<CommandOutcome<string | null>> => {
     const offered = requests.length > 0
-    const outcome = await deliver(text, attachments)
+    const outcome = await deliver(text, attachments, busy)
     if (outcome.ok && offered) void run({ do: 'done' })
     return outcome
   }, [deliver, requests])
@@ -352,7 +354,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
   const fill = session?.usage.context ?? null
   const approvals = id !== null && live ? (session?.tuning.approvals ?? null) : null
   const online = useTopic('link')?.state === 'online'
-  const planFor = (held: readonly Attachment[]) => (session !== undefined && live ? sendPlan(session, held).by : 'submit')
+  const planFor = (held: readonly Attachment[], busy?: BusyMode) => (session !== undefined && live && session.run.state === 'running' ? sendPlan(session, held, busy).by : 'idle')
   const tuning = session !== undefined && thinkingShown(session.tuning) ? session.tuning : null
   const cwd = session?.cwd ?? null
   const screen = useTopic('screen')?.screen
@@ -388,7 +390,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
                     <Thread
                       view={drawn.view} relays={drawn.relays} sides={drawn.sides} onAnswer={onAnswer} onAskAgain={live && !readOnly ? onAskAgain : null} onAnswerRequest={onAnswerRequest} onLoadEarlier={onLoadEarlier} onFindClosed={onFindClosed} onFindScrolled={onScroll}
                       canEdit={canEdit} regenerateTurnKey={regenerateTurnKey} canRegenerate={canEdit && editing === null} onEdit={onEdit} onRegenerate={onRegenerate} onReply={onReply}
-                      canBranch={canBranch} onBranch={onBranch} onNewChat={onNewChat} versions={versions} onVersion={onVersion} queue={queue} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
+                      canBranch={canBranch} onBranch={onBranch} onNewChat={onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
                     />
                   </ReadOnlyContext>
                 </ChatBotContext>
@@ -416,6 +418,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
           showStop={session?.run.state === 'running'}
           onSend={onSend}
           planFor={planFor}
+          busy={session?.tuning.busy ?? 'queue'}
           editing={editing}
           onCancelEdit={() => setEditing(null)}
           above={(
@@ -429,10 +432,13 @@ export function Chat({ chat }: { readonly chat: Shown }) {
           onStop={() => { if (id !== null) void run({ do: 'stop', sessionId: id }) }}
           onInput={onInput}
           stack={id !== null && session !== undefined && (
-            <StatusStack
-              key={`stack-${id}`} processes={session.processes ?? NO_PROCESSES} control={session.control} disabled={!live}
-              onKill={processId => run({ do: 'killProcess', sessionId: id, processId })} onControl={action => run({ do: 'control', sessionId: id, action })}
-            />
+            <>
+              <StatusStack
+                key={`stack-${id}`} processes={session.processes ?? NO_PROCESSES} control={session.control} disabled={!live}
+                onKill={processId => run({ do: 'killProcess', sessionId: id, processId })} onControl={action => run({ do: 'control', sessionId: id, action })}
+              />
+              <QueuedStrip rows={queued} queue={queue} />
+            </>
           )}
           start={id !== null && (
             <>

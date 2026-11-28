@@ -39,7 +39,7 @@ function userInputs({ await: method, params: sent, reply: answered }: Call, next
     case 'session.redirect': {
       const text = params.text as string
       const taken = parseCorrection(answered as Parameters<typeof parseCorrection>[0]) === 'taken'
-        ? [local({ did: 'steered', text, during: params.execution_generation as Generation })]
+        ? [local({ did: 'steered', text, during: params.execution_generation as Generation, by: method === 'session.steer' ? 'steer' : 'redirect' })]
         : []
       const denial = next?.await === 'approval.respond' ? next.params as Record<string, unknown> : null
       return denial?.choice === 'deny' ? [local({ did: 'answer', promptId: denial.prompt_id as PromptId, reply: { kind: 'deny', tell: text } }), ...taken] : taken

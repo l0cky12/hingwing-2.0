@@ -1,12 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@highwing/hermes/domain'
 import { ACCENT, MODE, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 
 const text = (value: unknown) => JSON.stringify(value)
-const emptyDir = () => mkdtempSync(join(tmpdir(), 'highwing-preference-'))
+const emptyDir = () => tempDir('highwing-preference-')
 
 interface Case<T> {
   readonly preference: Preference<T>
@@ -147,7 +147,7 @@ it('keeps mode.json as earlier builds wrote it', async () => {
 })
 
 describe('the spell-check.json preference', () => {
-  const dir = emptyDir()
+  const dir = sharedTempDir('highwing-preference-')
 
   it('reads a boolean as this build wrote it, and anything else as on', () => {
     expect(readPreference(SPELL_CHECK, text({ version: 1, spellCheck: false }))).toBe(false)

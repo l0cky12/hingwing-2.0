@@ -166,6 +166,13 @@ export function sweepDrafts(sidebar: Sidebar | undefined, open: DraftKey | null)
   if (gone.length > 0) changed()
 }
 
+/** Hermes deleted this bot, so nothing typed for it can be sent: its own chat's draft, its chats' and a new chat's. */
+export function dropBotDrafts(bot: BotId) {
+  const held = [...drafts.values()].filter(draft => draft.bot === bot)
+  for (const draft of held) keep({ ...draft, ...EMPTY }, 'now')
+  if (held.length > 0) changed()
+}
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => void listeners.delete(listener)

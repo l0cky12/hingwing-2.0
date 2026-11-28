@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { seedDictionary } from '../src/main/dictionary'
+import { tempDir } from '../../../scripts/temp-dir'
 
-const workDir = () => mkdtempSync(join(tmpdir(), 'highwing-dictionary-'))
+const workDir = () => tempDir('highwing-dictionary-')
 const bundled = (dir: string) => {
   const source = join(dir, 'bundled.bdic')
   writeFileSync(source, 'bundled bytes')

@@ -205,6 +205,18 @@ describe('callWith', () => {
     expect(gateway.heard[0]?.url).toBe('/api/config?profile=ada')
   })
 
+  it("asks for the ticket that deletes the bot's profile, and sends the DELETE as it is, with no profile and no body", async () => {
+    const gateway = await listener(200, { ok: true, path: '/h/profiles/ada' })
+    const far = calling(ticketAt('http://127.0.0.1:4100', 'registry'), gateway.origin)
+    expect(await far.call({ method: 'DELETE', path: '/api/profiles/ada', profile: 'ada', ms: 60_000 })).toEqual({ status: 200, body: { ok: true, path: '/h/profiles/ada' } })
+    expect(far.ran).toEqual([{ args: SERVE.join(' '), input: '{"id":1,"purpose":"native-profile-registry","profile":"ada"}\n' }])
+    expect(far.waits, 'a relay waits as long as the delete may take').toEqual([60_000])
+    const [{ method, url, headers, body }] = gateway.heard as [Heard]
+    expect([method, url, body]).toEqual(['DELETE', '/api/profiles/ada', null])
+    expect(headers['x-hermes-gateway-ticket']).toBe('registry')
+    expect(headers['content-type']).toBeUndefined()
+  })
+
   it("sends a PUT's JSON body with the profile in it, and answers Hermes's reply", async () => {
     const gateway = await listener(200, { ok: true })
     const far = calling(ticketAt('http://127.0.0.1:4100', 'edit'), gateway.origin)
