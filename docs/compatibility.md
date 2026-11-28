@@ -925,6 +925,56 @@ lists the bots of one Hermes, so it calls neither. The handed message and its
 reply live in Highwing while it is connected. They are not in the history of
 the chat they were sent from.
 
+### A bot's memory
+
+The details panel's Memory tab shows what Hermes remembers for the open bot:
+the entries of its MEMORY.md and USER.md, and how full each file is. Hermes has
+no socket method that reads memory for a named bot, so Highwing reads three of
+the gateway's HTTP routes, each with `?profile=<bot>`. It reads them each time
+the tab opens, and it never writes memory there.
+
+| Route | What Highwing takes from it |
+| --- | --- |
+| `GET /api/learning/graph?profile=<bot>` | The `memory` list. Each card's `source` names its file: `memory` is MEMORY.md and `profile` is USER.md. Its `body` is the entry's text and its `fingerprint` identifies the whole entry (`agent/learning_graph.py:143-185`) |
+| `GET /api/config?profile=<bot>` | `memory.memory_char_limit` and `memory.user_char_limit`. The route merges Hermes's defaults into the bot's config.yaml, so each cap is there even when config.yaml leaves it out |
+| `GET /api/learning/node?id=<node id>&profile=<bot>` | The whole entry, only for a card whose `body` is cut short. The graph cuts a long entry's body. Highwing knows a body is cut when the first 12 hex digits of the SHA-256 of its text, trimmed as Python's `str.strip()` trims it, differ from the card's `fingerprint`. The node id is the `id` of the graph's matching `kind: "memory"` node, which comes in the same order as the cards. Highwing never reads anything out of the id |
+
+Each read sends the credential the [task board](#task-board) does. For this
+computer and another machine, the line Highwing writes to `--serve` also names
+the bot: `{"id":1,"purpose":"native-http","profile":"<bot>"}`. Hermes refuses
+a ticket on a route whose `?profile=` names another bot, with
+`403 profile_scope_mismatch` (`hermes_cli/dashboard_auth/native_http.py`), and
+mints a ticket for another bot of the same gateway when the line names it
+(`hermes_cli/gateway_runtime_tickets.py`).
+
+Hermes takes `?profile=current` to mean the profile it runs as
+(`hermes_cli/web_server_profiles.py`), yet `current` is a valid profile name.
+Over a web address, Highwing sends no read that names `current`, so the tab of
+a bot named `current` says "Highwing couldn't read this bot's memory from
+Hermes." A ticket read has no such doubt, because the ticket's own profile
+decides, so that bot's tab works on this computer and over SSH.
+
+Each meter counts a file the way Hermes's memory tool does
+(`tools/memory_tool_store.py:314-315`): the entries joined by Hermes's
+three-character separator, a newline, `§` and a newline, counted in
+characters. Highwing holds that separator, not the caps.
+
+On an older Hermes:
+
+- If the graph route answers 404, the tab says "This Hermes can't show memory
+  yet."
+- A cap of 0 shows the size as words, with no meter.
+- If the config route gives no cap for a file, or does not answer, the tab
+  shows that file's entries and its size with no meter, and says Highwing
+  couldn't read how much the file may hold.
+- If no ticket can be had, the read gets no answer, or Hermes refuses it, the
+  tab says "Highwing couldn't read this bot's memory from Hermes." A Hermes
+  whose `--serve` does not take `profile` gets this answer too.
+- If a reply is not shaped as above, the tab says "Hermes answered with memory
+  Highwing can't read."
+
+Tested against Hermes v0.23.4 (`8fc0374447`).
+
 ### A bot's models
 
 Settings' Models page sets two models for each bot: the default, which new
@@ -1104,6 +1154,17 @@ reason as a warning. The picker reads three more calls:
 
 Highwing sends `pet.thumb` only a slug with no `/`, `\`, `:`, `.` or `..`.
 Hermes builds the thumb's cache path from the raw slug (`agent/pet/store.py:68-70`).
+
+A new bot left on its default look, and a bot made from a template, also gets
+a pet picture. Once the bot is made, Highwing calls `image.generate {prompt,
+aspect_ratio: "square", max_bytes: 8000000}` in the background, draws the
+answer onto a 512 px square, and stores it with `profiles.set_asset {name,
+asset: "avatar", data}`.
+The bot shows its face until the pet arrives. A look the person picked is never
+replaced. The same two calls run when someone presses Generate pet picture in a
+bot's Edit dialog, for any bot, including the default one. On a Hermes without
+`image.generate`, or with no image model, a new bot keeps its face and shows no
+message, and the button shows the words Hermes or Highwing gave for the refusal.
 
 On an older Hermes:
 
@@ -1301,3 +1362,76 @@ On an older Hermes, or one without the kanban plugin:
   task board."
 - If the reply isn't Hermes's board, the view says "Hermes answered with a task
   board Highwing can't read."
+
+## Command rules
+
+Settings → Permissions lists what a bot's Hermes always allows and always
+denies, and adds and removes a rule. Hermes has no socket method for either
+list, and no list of commands to ask about first, so the page offers allow and
+deny. Highwing reads and writes the bot's config over the gateway's HTTP API
+(`hermes_cli/web_routers/config_env.py`).
+
+| Call | When |
+| --- | --- |
+| `GET /api/config`, naming the bot's profile | When the page opens, when the token below has moved, when the window comes back to the front, and after each change. This is the config Hermes runs by, with its defaults and any managed settings |
+| `GET /api/config?include_defaults=false`, naming the bot's profile | At the start of each change, for the file as it is, with each `${VAR}` template as written and a list the file lacks left out |
+| `PUT /api/config` with `{"config": {…}, "profile": "<bot>"}` | On Add and on Remove, once, with only the list that changes |
+| `config.get {key: "mtime"}` on the socket, for the bot's profile | Every 4 s while the page is open, and when the window comes back to the front. It answers a token that changes with `config.yaml` (`gateway/session_config.py:96`) |
+
+- `command_allowlist` is the Always allowed list and `approvals.deny` the
+  Denied list. Both read as Hermes reads them: each entry trimmed, blanks left
+  out (`tools/approval_floors.py`). An allow entry is a command, a pattern such
+  as `podman *`, or the name of a kind of command Hermes flagged when you chose
+  Always allow, such as `delete in root path`. A deny entry is a
+  case-insensitive pattern.
+- A PUT deep-merges its `config` over the file: dicts merge and lists replace
+  (`hermes_cli/config.py:1353-1368`). A change sends the list as Highwing just
+  read it from the file, with the one rule added or dropped, and no other key,
+  so `approvals.mode` stays as it is and a `${VAR}` template in another rule is
+  not written back expanded. A list the file holds as text, which Hermes still
+  honors, is not one Highwing can read, so it changes nothing rather than
+  replace it. Highwing then reads the config again and
+  as Hermes runs by it and checks the change is there, because `save_config` drops the keys a managed
+  install holds and still answers `{"ok": true}`.
+- Hermes reads the file again at each check (`_sync_permanent_from_disk` for
+  the allow list, a cache keyed on the file's signature for the deny list), so
+  a change applies to open chats without a restart. `save_permanent_allowlist`
+  can only add an entry, which is why a removal is this write.
+- A rule is one line of text. Highwing trims it, and refuses an empty rule or a
+  second line before it calls Hermes. Adding a rule a list holds, and removing
+  one it lacks, write nothing. A Remove takes a rule as the page lists it, of
+  any length. Highwing sends one change at a time for a connection, so two never
+  read the same list. A change goes to the server it began on, even if the
+  window moves to another meanwhile.
+
+Each call sends one credential:
+
+| Connection | Credential |
+| --- | --- |
+| This computer, or another machine | A new ticket for each call, as for the task board. For a bot, the line written to `hermes gateway tickets --serve --json` is `{"id":1,"purpose":"native-http","profile":"<bot>"}`, which binds the ticket to that profile's home (`hermes_cli/gateway_runtime_tickets.py:77-120`). A launch-profile ticket with `?profile=<other>` is refused 403 `profile_scope_mismatch`, so each bot needs its own. The profile also goes in the query of a GET and the body of a PUT. The ticket goes with no `Origin`, so the request goes through `node:http` |
+| A web address | `Authorization: Bearer <access token>`, refreshed once on a 401, and `profile` in the query of a GET and the body of a PUT, or in the query of a PUT whose route reads it there, as the toolset routes do. Hermes's dashboard reads `profile=current` as its own profile, so for a bot named `current` Highwing sends nothing, and the page says it can't reach Hermes |
+
+On an older Hermes, or one that keeps the rules out of reach:
+
+- If the route answers 404, 405 or 403, or `--serve` answers
+  `unsupported_purpose` or `invalid_request` to a ticket for a profile, the page
+  says "This Hermes can't show its command rules to Highwing. Update Hermes,
+  then try again."
+- If no ticket can be had for any other reason (no gateway, `unknown_profile`,
+  `profile_not_served`), or the call gets no answer, it says "Highwing couldn't
+  reach Hermes to read its command rules." A change says "Highwing couldn't
+  reach Hermes, so it didn't change the rule." and the rule stays as it was.
+- If the reply isn't a config, it says "Hermes answered with command rules
+  Highwing can't read."
+- If a save is refused, or the config read afterwards lacks the change, it says
+  "Hermes didn't save that change. An administrator may manage this setting."
+- If a save gets no answer, or the config can't be read after Hermes answered
+  it, it says "Highwing couldn't tell whether Hermes saved that change." The
+  page reads again on the next look.
+- A Hermes that gives no `mtime` has the page read on open, after each change
+  and when the window comes back to the front, and not on a timer.
+
+After Always allow on an approval card, Hermes writes the flagged kind of
+command to `command_allowlist` itself, and gives no word of whether that save
+landed. The answered card says "See or remove it in Permissions.", and Open
+Permissions opens Settings on this page, which lists what Hermes holds.

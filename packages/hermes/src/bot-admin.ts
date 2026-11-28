@@ -8,9 +8,9 @@ import type { ModelId, ModelOption, SessionId } from './domain/session'
 import type { Skill } from './domain/skills'
 import type { Added, ServerSetup, Tested, ToolServer } from './domain/tool-servers'
 import { NOT_CONNECTED } from './open'
-import { METHOD_NOT_FOUND, Offline, RpcRefusal, type AskHermes, type Connection } from './wire/link'
+import { METHOD_NOT_FOUND, Offline, RpcRefusal, type CallHermes, type Connection } from './wire/link'
 import {
-  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseDenyRules, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetPicture, parsePets,
+  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetPicture, parsePets,
   parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
 } from './wire/parse'
 
@@ -152,9 +152,14 @@ export const setBotBackup = (conn: Wire, bot: BotId, model: ModelOption | null):
     return failed === null ? DONE : rejected(failed)
   })
 
-/** With no session `config.get full` reads the profile's own config.yaml (gateway/session_config.py:65-115). */
-export const denyRules = (conn: Wire, bot: BotId | null): Promise<Outcome<readonly string[]>> =>
-  guarded({}, async () => ({ ok: true, value: parseDenyRules(await (bot === null ? conn : conn.as(bot)).call('config.get', { key: 'full' })) }))
+const NO_STAMP: Outcome<never> = { ok: false, refusal: { kind: 'unsupported', message: "This Hermes doesn't say when its config changes." } }
+
+/** With no session `config.get mtime` reads the profile's own config.yaml (gateway/session_config.py:96-98). */
+export const configStamp = (conn: Wire, bot: BotId | null): Promise<Outcome<string>> =>
+  guarded({}, async () => {
+    const stamp = parseConfigStamp(await (bot === null ? conn : conn.as(bot)).call('config.get', { key: 'mtime' }))
+    return stamp === null ? NO_STAMP : { ok: true, value: stamp }
+  })
 
 const LIST_ROWS = { include_sessions: false } as const
 
@@ -456,9 +461,11 @@ const CANT_SWITCH = "This Hermes can't switch toolsets from Highwing."
 const TOOLSETS_UNREACHED = "Highwing couldn't reach Hermes's toolset settings, so it can't switch them now."
 
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
+/** A switch may run the toolset's setup before Hermes answers. */
+const TOOLSET_MS = 30_000
 
-export async function listToolsets(conn: Wire, ask: AskHermes, bot: BotId | null, sessionId: SessionId | null): Promise<Outcome<ToolsetsRead>> {
-  const answer = await ask({ method: 'GET', path: TOOLSETS_PATH, bot }).catch(() => null)
+export async function listToolsets(conn: Wire, call: CallHermes, bot: BotId | null, sessionId: SessionId | null): Promise<Outcome<ToolsetsRead>> {
+  const answer = await call({ method: 'GET', path: TOOLSETS_PATH, profile: bot, ms: TOOLSET_MS }).catch(() => null)
   const listed = answer?.status === 200 ? parseBotToolsets(answer.body) : null
   if (listed !== null) return { ok: true, value: { toolsets: listed, locked: null } }
   const locked = answer !== null && NO_TOOLSET_ROUTE.has(answer.status) ? CANT_SWITCH : TOOLSETS_UNREACHED
@@ -468,8 +475,8 @@ export async function listToolsets(conn: Wire, ask: AskHermes, bot: BotId | null
   }))
 }
 
-export async function setToolset(ask: AskHermes, bot: BotId | null, name: string, enabled: boolean): Promise<Outcome<ToolsetSwitched>> {
-  const answer = await ask({ method: 'PUT', path: toolsetPath(name), bot, json: { enabled } }).catch(() => null)
+export async function setToolset(call: CallHermes, bot: BotId | null, name: string, enabled: boolean): Promise<Outcome<ToolsetSwitched>> {
+  const answer = await call({ method: 'PUT', path: toolsetPath(name), profile: bot, profileIn: 'query', json: { enabled }, ms: TOOLSET_MS }).catch(() => null)
   if (answer !== null && NO_TOOLSET_ROUTE.has(answer.status)) return { ok: false, refusal: { kind: 'unsupported', message: CANT_SWITCH } }
   if (answer?.status === 400) {
     const { body } = answer

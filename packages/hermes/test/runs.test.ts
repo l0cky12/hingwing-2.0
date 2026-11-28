@@ -11,7 +11,7 @@ const output = (stem: string, title: string, at = 2000, extra: object = {}) => (
 const runs = (...rows: unknown[]) => ({ runs: rows, limit: 20 })
 
 describe('runsPath', () => {
-  it('asks for the newest 20 runs only, escaping what an id may hold', () => {
+  it('asks for the routine, newest 20 only, escaping what a name may hold', () => {
     expect(runsPath('a1' as RoutineId)).toBe('/api/cron/jobs/a1/runs?limit=20')
     expect(runsPath('a/b?c' as RoutineId)).toBe('/api/cron/jobs/a%2Fb%3Fc/runs?limit=20')
   })

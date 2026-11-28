@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import toolsets from '../../../fixtures/tools/three.json' with { type: 'json' }
 import type { BotId } from '../src/domain/bots'
-import { openHermes, type AskHermes, type HttpAnswer, type HttpAsk } from '../src/hub'
+import { openHermes, type CallHermes, type HermesAsk, type HttpAnswer } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
-import { fixtureAsk, scriptedDialer, type Fixture, type ToolsetSeed } from '../src/testing/fixture'
+import { fixtureCall, scriptedDialer, type Fixture, type ToolsetSeed } from '../src/testing/fixture'
 import { parseBotToolsets } from '../src/domain/toolsets'
 import { parseToolsets } from '../src/wire/parse'
 import { BOUND, callsIn, SESSION, WITH_BOTS } from './support/errand'
@@ -20,17 +20,17 @@ const ROWS = [
   { name: 'discord', label: 'Discord', description: 'Post to Discord.', platform: 'discord', platform_label: 'Discord', enabled: false, available: true, configured: true, tools: ['discord'] }
 ]
 
-async function launched(seeds: readonly ToolsetSeed[] | null, fixture: Fixture = WITH_BOTS, answer: HttpAnswer | Error | AskHermes = { status: 404, body: { detail: 'Not Found' } }) {
+async function launched(seeds: readonly ToolsetSeed[] | null, fixture: Fixture = WITH_BOTS, answer: HttpAnswer | Error | CallHermes = { status: 404, body: { detail: 'Not Found' } }) {
   const clock = manualClock()
   const script = scriptedDialer({ ...fixture, header: { ...fixture.header, ...(seeds === null ? {} : { tools: seeds }) } }, { clock })
-  const asked: HttpAsk[] = []
-  const ask: AskHermes = async request => {
+  const asked: HermesAsk[] = []
+  const call: CallHermes = async request => {
     asked.push(request)
     if (typeof answer === 'function') return answer(request)
     if (answer instanceof Error) throw answer
     return answer
   }
-  const hermes = openHermes({ ask, dial: script, clock, client: { name: 'highwing-test', version: '0.0.0' } })
+  const hermes = openHermes({ call, dial: script, clock, client: { name: 'highwing-test', version: '0.0.0' } })
   await clock.advance(0)
   const run: typeof hermes.run = async command => {
     const reply = hermes.run(command)
@@ -53,14 +53,14 @@ describe('the toolsets of a bot', () => {
         ]
       }
     })
-    expect(asked).toEqual([{ method: 'GET', path: '/api/tools/toolsets', bot: RAE }])
+    expect(asked).toEqual([{ method: 'GET', path: '/api/tools/toolsets', profile: RAE, ms: 30_000 }])
     expect(calls()).toEqual([])
   })
 
   it('asks for the launch profile when no bot is named', async () => {
     const { run, asked } = await launched(SEEDS, WITH_BOTS, { status: 200, body: [] })
     expect(await run({ do: 'tools', bot: null, sessionId: null })).toEqual({ ok: true, value: { toolsets: [], locked: null } })
-    expect(asked).toEqual([{ method: 'GET', path: '/api/tools/toolsets', bot: null }])
+    expect(asked).toEqual([{ method: 'GET', path: '/api/tools/toolsets', profile: null, ms: 30_000 }])
   })
 
   it.each<[string, HttpAnswer | Error, string]>([
@@ -100,7 +100,7 @@ describe('the toolsets of a bot', () => {
 
 describe('switching a toolset, against the fixture’s Hermes', () => {
   it('shows the switch on the next read of the same bot only', async () => {
-    const { run } = await launched(null, WITH_BOTS, fixtureAsk({ toolsets: ROWS }))
+    const { run } = await launched(null, WITH_BOTS, fixtureCall({ toolsets: ROWS }, null))
     const stateOf = async (bot: BotId | null) => {
       const read = await run({ do: 'tools', bot, sessionId: null })
       return read.ok ? read.value.toolsets.map(({ name, enabled }) => `${name}:${enabled ? 'on' : 'off'}`) : read.refusal.message
@@ -118,13 +118,13 @@ describe('switching a toolset', () => {
   it("sends the state to Hermes's route for the bot, and answers the state Hermes wrote", async () => {
     const { run, asked } = await launched(SEEDS, WITH_BOTS, { status: 200, body: SWITCHED })
     expect(await run({ do: 'setToolset', bot: RAE, name: 'web', enabled: false })).toEqual({ ok: true, value: { name: 'web', enabled: false } })
-    expect(asked).toEqual([{ method: 'PUT', path: '/api/tools/toolsets/web', bot: RAE, json: { enabled: false } }])
+    expect(asked).toEqual([{ method: 'PUT', path: '/api/tools/toolsets/web', profile: RAE, profileIn: 'query', json: { enabled: false }, ms: 30_000 }])
   })
 
   it('names the toolset in the path as one segment, and the launch profile as no bot', async () => {
     const { run, asked } = await launched(SEEDS, WITH_BOTS, { status: 200, body: { ...SWITCHED, name: 'a/b', enabled: true } })
     expect(await run({ do: 'setToolset', bot: null, name: 'a/b', enabled: true })).toEqual({ ok: true, value: { name: 'a/b', enabled: true } })
-    expect(asked).toEqual([{ method: 'PUT', path: '/api/tools/toolsets/a%2Fb', bot: null, json: { enabled: true } }])
+    expect(asked).toEqual([{ method: 'PUT', path: '/api/tools/toolsets/a%2Fb', profile: null, profileIn: 'query', json: { enabled: true }, ms: 30_000 }])
   })
 
   it.each<[string, HttpAnswer | Error, { readonly kind: string; readonly message: string }]>([

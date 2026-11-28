@@ -4,10 +4,11 @@
  * one on another machine. Nothing here outlives a dial: the `--serve` run is sent one line and ends.
  */
 import { CHECK_FAILURES } from '../domain/reach'
-import { ASK_MS, DialError, dialWith, EXIT_KINDS, GATEWAY_PROTOCOL, pathFor, TICKET_PREFIX, type AskHermes, type Clock, type Mint } from './link'
+import { DialError, dialWith, EXIT_KINDS, GATEWAY_PROTOCOL, profiled, TICKET_PREFIX, TicketRefused, type CallHermes, type Clock, type Mint } from './link'
+import { sendWithTicket } from './native-http'
 import type { Route } from './remote'
-import { ASK_INTERACTIVE, askNativeHttp, ATTACH, attachedOf, httpTicketOf, NOT_FOUND, originOf, PROBE, probeOf, runTool, SERVE, servedOf, type HermesArgs, type ProbeFailure, type SshRun } from './ssh'
-import { CANT_REACH, CANT_TRANSCRIBE, requestWithTicket, TRANSCRIBE_MS, TRANSCRIBE_PATH, transcribeBody, transcriptOf, type Transcribe } from './transcribe'
+import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, ATTACH, attachedOf, httpTicketOf, NOT_FOUND, originOf, PROBE, probeOf, runTool, SERVE, servedOf, type HermesArgs, type ProbeFailure, type SshRun } from './ssh'
+import { CANT_REACH, CANT_TRANSCRIBE, TRANSCRIBE_MS, TRANSCRIBE_PATH, transcribeBody, transcriptOf, type Transcribe } from './transcribe'
 
 /** How a hermes command runs on the gateway's machine: `runTool` here, `sshExec` on another. */
 export type RunHermes = (args: HermesArgs, options: { readonly deadlineMs: number; readonly input?: string }) => Promise<SshRun>
@@ -21,6 +22,7 @@ const PROBE_MS = 20_000
 /** attach's own `--timeout`, plus ssh's ConnectTimeout and room to exit. */
 const ATTACH_MS = { start: 90_000, retry: 35_000 } as const
 const SERVE_MS = 20_000
+const READ_MS = 10_000
 const ATTACH_ONLY = { windowsServiceSession: false, interactive: false } as const
 
 export interface MintOptions {
@@ -98,14 +100,14 @@ const EXIT_AS_LOCATOR: Readonly<Record<'missing' | 'cut', number>> = { missing: 
  */
 export function transcribeWith(run: RunHermes, reach: (origin: string) => Promise<string>): Transcribe {
   return async (recording, signal) => {
-    const result = await run(SERVE, { deadlineMs: SERVE_MS, input: askNativeHttp(null) }).catch(() => null)
+    const result = await run(SERVE, { deadlineMs: SERVE_MS, input: ASK_NATIVE_HTTP }).catch(() => null)
     if (result === null || !result.ok) return CANT_REACH
     const served = servedOf(result.code, result.stdout)
     if (served.is === 'unsupported') return CANT_TRANSCRIBE
     const origin = originOf(result.stdout)
     if (served.is === 'failed' || origin === null) return CANT_REACH
     try {
-      const { status, body } = await requestWithTicket(await reach(origin), served.ticket, { method: 'POST', path: TRANSCRIBE_PATH, json: transcribeBody(recording), ms: TRANSCRIBE_MS }, signal)
+      const { status, body } = await sendWithTicket(await reach(origin), served.ticket, { method: 'POST', path: TRANSCRIBE_PATH, json: transcribeBody(recording), ms: TRANSCRIBE_MS, signal })
       return transcriptOf(status, body)
     } catch {
       return CANT_REACH
@@ -113,17 +115,15 @@ export function transcribeWith(run: RunHermes, reach: (origin: string) => Promis
   }
 }
 
-/**
- * A fresh ticket per ask: Hermes's ticket is single use and lives 30 seconds (gateway-ssh-clients.md, "Using an HTTP ticket"; gateway/runtime_bootstrap.py:26). A named bot
- * gets a ticket bound to its profile, and its `profile` query, so a Hermes whose `--serve` ignores the line's profile mints a
- * launch-profile ticket that Hermes then refuses with 403 (dashboard_auth/native_http.py:45-59).
- */
-export function askWith(run: RunHermes, forward: (origin: string) => Promise<string>): AskHermes {
+/** A fresh ticket per request: Hermes's ticket is single use and lives 30 seconds (gateway-ssh-clients.md, client rule 3). One bound to `ask.profile`'s home when it names one. */
+export function callWith(run: RunHermes, forward: (origin: string, ms: number) => Promise<string>): CallHermes {
   return async ask => {
-    const serve = await run(SERVE, { deadlineMs: SERVE_MS, input: askNativeHttp(ask.bot) })
-    const minted = serve.ok ? httpTicketOf(serve.code, serve.stdout) : null
-    if (minted === null) throw new Error('Hermes minted no ticket for its HTTP API.')
-    return requestWithTicket(await forward(minted.origin), minted.ticket, { method: ask.method, path: pathFor(ask), ms: ASK_MS, ...(ask.method === 'PUT' ? { json: ask.json } : {}) })
+    const serve = await run(SERVE, { deadlineMs: SERVE_MS, input: askNativeHttp(ask.profile) })
+    const minted = serve.ok ? httpTicketOf(serve.code, serve.stdout) : { refused: null }
+    if ('refused' in minted) throw new TicketRefused(minted.refused)
+    const { path, json } = profiled(ask)
+    const ms = ask.ms ?? READ_MS
+    return sendWithTicket(await forward(minted.origin, ms), minted.ticket, { method: ask.method, path, json, ms })
   }
 }
 
@@ -136,5 +136,5 @@ export function liveRoute(options: { readonly hermesBin?: string; readonly clock
     return { ok: true, code: EXIT_AS_LOCATOR[tool.end], stdout: '' }
   }
   const here = async (url: string) => url
-  return { dial: dialWith(mintWith(run, { machine: null, forward: here, unprobed: 'attach' })), ask: askWith(run, here), transcribe: transcribeWith(run, here), dispose: () => {} }
+  return { dial: dialWith(mintWith(run, { machine: null, forward: here, unprobed: 'attach' })), call: callWith(run, here), transcribe: transcribeWith(run, here), dispose: () => {} }
 }

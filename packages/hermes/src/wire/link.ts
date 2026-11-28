@@ -80,18 +80,41 @@ export type Mint = (request: { readonly start: boolean }) => Promise<Endpoint>
 
 /** What a gateway's HTTP API answered: the status, and the body as JSON (null when it was not JSON). */
 export interface HttpAnswer { readonly status: number; readonly body: unknown }
-/**
- * One authenticated request to the gateway's HTTP API. `bot`: the profile it acts for, null for the launch profile.
- * The route scopes its credential to that bot and adds `profile=<bot>` to the query, so a Hermes that ignores the
- * credential's profile refuses instead of acting on another bot.
- */
-export type HttpAsk = { readonly path: string; readonly bot: BotId | null } & ({ readonly method: 'GET' } | { readonly method: 'PUT'; readonly json: unknown })
-/** Any answer resolves, 404 and 401 included, so the caller names what each status means. A request that gets no answer rejects. */
-export type AskHermes = (ask: HttpAsk) => Promise<HttpAnswer>
-export const ASK_MS = 30_000
 
-export const pathFor = ({ path, bot }: Pick<HttpAsk, 'path' | 'bot'>): string =>
-  bot === null ? path : `${path}${path.includes('?') ? '&' : '?'}profile=${encodeURIComponent(bot)}`
+/**
+ * One request of the gateway's HTTP API. `profile` names the bot whose config or data it is, and null the profile
+ * the route's own credential belongs to. `json` is a PUT's body. `profileIn: 'query'` is for a PUT route that reads
+ * the profile from its query, as the toolset routes do (hermes_cli/web_routers/tools.py:274-336). `ms`: how long
+ * Hermes may take to answer, for a request that does its work before it answers. Default 10 s.
+ */
+export interface HermesAsk {
+  readonly method: 'GET' | 'PUT'
+  readonly path: string
+  readonly profile: string | null
+  readonly json?: Readonly<Record<string, unknown>>
+  readonly profileIn?: 'query'
+  readonly ms?: number
+}
+
+/**
+ * One authenticated request of the gateway's HTTP API. A call that cannot get an answer rejects. Any answer
+ * resolves, 404 and 401 included, so the caller names what each status means.
+ */
+export type CallHermes = (ask: HermesAsk) => Promise<HttpAnswer>
+
+/** Where a request names its profile: a GET in its query, a PUT in its body unless it says otherwise, as Hermes's routes read them. */
+export function profiled({ method, path, profile, json, profileIn }: HermesAsk): { readonly path: string; readonly json: Readonly<Record<string, unknown>> | undefined } {
+  if (profile === null) return { path, json }
+  if (method === 'GET' || profileIn === 'query') return { path: `${path}${path.includes('?') ? '&' : '?'}profile=${encodeURIComponent(profile)}`, json }
+  return { path, json: { ...json, profile } }
+}
+
+/** `--serve` answered a request for an HTTP ticket with a refusal. `code`: the `error.code` of its reply, or null when it named none, as with no gateway to ask. */
+export class TicketRefused extends Error {
+  constructor(readonly code: string | null) {
+    super('Hermes minted no ticket for its HTTP API.')
+  }
+}
 
 export const GATEWAY_PROTOCOL = 'hermes-gateway-v1'
 /** Hermes's hermes_cli/gateway_client.py:16 */

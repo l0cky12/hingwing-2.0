@@ -60,7 +60,7 @@ const online = (hermes: Hermes) => new Promise<void>(resolve => {
   })
 })
 
-const first = openHermes({ dial, ask: route.ask, client })
+const first = openHermes({ dial, call: route.call, client })
 await online(first)
 const draftId = randomUUID()
 const opened = await first.run({ do: 'open', ref: { kind: 'new', bot: null, draftId } })
@@ -87,7 +87,7 @@ stopDenying()
 process.stderr.write(`${settled.history.length} turns, the last ${JSON.stringify(settled.history.at(-1)?.outcome)}\n`)
 await first.close()
 
-const second = openHermes({ dial, ask: route.ask, client })
+const second = openHermes({ dial, call: route.call, client })
 await online(second)
 await until(second, id, session => session.sync.state === 'live', 30_000)
 await second.close()

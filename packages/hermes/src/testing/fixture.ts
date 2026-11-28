@@ -2,13 +2,17 @@
  * `@highwing/hermes/testing`: a recorded or generated gateway, played back through the real client.
  */
 import { readFileSync } from 'node:fs'
+import { pythonStrip } from '../domain/memory'
 import { APPROVAL_MODES, type ApprovalMode, type SessionId } from '../domain/session'
 import { systemClock, type Reach } from '../wire/link'
 import { transcriptOf, type Transcribe } from '../wire/transcribe'
-import { isKanban, isToolsetRows, type Kanban, type ToolsetRow } from './http'
+import { isKanban, type Kanban } from './kanban'
+import type { RulesHeader } from './rules'
+import { isToolsetRows, type ToolsetRow } from './toolset-rows'
 
 export { play, playToEnd, type Moment } from './play'
-export { fixtureAsk, noAsk } from './http'
+export { fixtureCall, noCall } from './calls'
+export { RuleBook, type RulesHeader } from './rules'
 export { maskedFrame, recordingDialer } from './record'
 export { fixtureLatency, scriptedDialer, type ScriptedDialer, type ScriptOptions } from './script'
 
@@ -81,8 +85,12 @@ export interface Fixture {
      * `info.yolo` stays the chat's own flag, as on Hermes. Absent: Hermes refuses both, as for a key it does not know.
      */
     readonly approvals?: ApprovalMode
-    /** Every bot's `approvals.deny`, which `config.get` of `full` answers. Absent: that key is refused as `controls` says. */
-    readonly deny?: readonly string[]
+    /**
+     * What every bot's Hermes always allows (`command_allowlist`) and denies (`approvals.deny`) at the start, which `GET /api/config` answers and a PUT
+     * of it changes, and the token `config.get` of `mtime` answers, which changes with each PUT. `locked`: a managed install, which takes no save.
+     * Absent: `/api/config` is a 404, as on a Hermes with no such route, and `mtime` is refused as `controls` says.
+     */
+    readonly rules?: RulesHeader
     /**
      * The story session's controls as `config.get` answers them, by key: `{ "show_reasoning": "1" }`.
      * `config.set` changes them, except a set of key `yolo`, which `yolo` serves. Absent: the gateway refuses both as unknown methods, as a Hermes
@@ -249,7 +257,14 @@ export interface Oneshot { readonly text?: string; readonly error?: string; read
  * `entries` are the chunks of MEMORY.md and USER.md, in file order. `limits.memory` caps MEMORY.md and `limits.user`
  * caps USER.md, in characters, the way MemoryStore does.
  */
-export interface MemoryScript {
+export interface MemoryScript extends MemoryFiles {
+  /**
+   * The top level is the launch profile, `default`. `profiles[p]` is the memory of bot `p`, which the dashboard API's
+   * `?profile=p` reads answer. A profile not listed holds no entries. Each profile's caps are its own `limits` over Hermes's defaults, as Hermes merges each profile's config, never the top level's.
+   */
+  readonly profiles?: { readonly [profile: string]: MemoryFiles }
+}
+export interface MemoryFiles {
   readonly entries: readonly { readonly file: 'MEMORY.md' | 'USER.md'; readonly text: string }[]
   readonly limits?: { readonly memory?: number; readonly user?: number }
 }
@@ -574,10 +589,12 @@ const isCronScript = (value: unknown): value is CronScript =>
   && (value.history === undefined || (isObject(value.history) && Object.keys(value.history).every(id => cronJobIds(value).has(id))))
 
 const MEMORY_FILES = new Set(['MEMORY.md', 'USER.md'])
-const isCharLimit = (value: unknown) => value === undefined || (Number.isSafeInteger(value) && (value as number) > 0)
-const isMemory = (value: unknown): value is MemoryScript =>
-  isObject(value) && Array.isArray(value.entries) && value.entries.every(entry => isObject(entry) && typeof entry.file === 'string' && MEMORY_FILES.has(entry.file) && typeof entry.text === 'string' && entry.text.trim() !== '')
+const isCharLimit = (value: unknown) => value === undefined || (Number.isSafeInteger(value) && (value as number) >= 0)
+const isMemoryFiles = (value: unknown): value is MemoryFiles =>
+  isObject(value) && Array.isArray(value.entries) && value.entries.every(entry => isObject(entry) && typeof entry.file === 'string' && MEMORY_FILES.has(entry.file) && typeof entry.text === 'string' && pythonStrip(entry.text) !== '')
   && (value.limits === undefined || (isObject(value.limits) && Object.keys(value.limits).every(key => key === 'memory' || key === 'user') && isCharLimit(value.limits.memory) && isCharLimit(value.limits.user)))
+const isMemory = (value: unknown): value is MemoryScript =>
+  isMemoryFiles(value) && ((value as MemoryScript).profiles === undefined || (isObject((value as MemoryScript).profiles) && Object.values((value as MemoryScript).profiles!).every(isMemoryFiles)))
 
 const MCP_STATUSES: readonly unknown[] = ['connected', 'disabled', 'connecting', 'failed', 'lazy', 'configured']
 const SEED_KEYS = ['name', 'url', 'headers', 'command', 'args', 'status', 'tools', 'needs_auth', 'plugin']
@@ -703,8 +720,11 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (yolo !== undefined && typeof yolo !== 'boolean') return '"yolo" must be true or false'
   if (approvals !== undefined && !APPROVAL_MODES.some(mode => mode === approvals)) return '"approvals" must be manual, smart or off'
   if (yoloDenied !== undefined && typeof yoloDenied !== 'boolean') return '"yoloDenied" must be true or false'
-  const { deny } = value
-  if (deny !== undefined && !(Array.isArray(deny) && deny.every(rule => typeof rule === 'string'))) return '"deny" must be a list of strings'
+  const { rules } = value
+  const lists = isObject(rules) ? [rules.allow, rules.deny] : []
+  if (rules !== undefined && !(isObject(rules) && Object.keys(rules).every(key => ['allow', 'deny', 'locked'].includes(key)) && lists.every(list => list === undefined || (Array.isArray(list) && list.every(rule => typeof rule === 'string'))) && (rules.locked === undefined || typeof rules.locked === 'boolean'))) {
+    return '"rules" must be { allow?, deny?, locked? }: two lists of strings, and true for a Hermes that takes no save'
+  }
   const { info } = value
   if (info !== undefined && !isObject(info)) return '"info" must be an object of attach info fields'
   const { controls } = value
@@ -739,7 +759,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (pets !== undefined && !isPets(pets)) return '"pets" must be { pets, thumbs, delay_ms?, refused_once? } with "thumbs" mapping a slug to a data URL'
   const { connectors } = value
   if (connectors !== undefined && !isConnectors(connectors)) return '"connectors" must be { catalog, accounts, signInUrl } with a unique slug on every app and an http(s) sign-in page'
-  if (memory !== undefined && !isMemory(memory)) return '"memory" must be { entries, limits? } with each entry { file: "MEMORY.md" or "USER.md", text } and limits { memory?, user? }'
+  if (memory !== undefined && !isMemory(memory)) return '"memory" must be { entries, limits? } with each entry { file: "MEMORY.md" or "USER.md", text } and limits { memory?, user? }, and may add profiles mapping a profile to the same'
   const { vault } = value
   if (vault !== undefined && !isVaultScript(vault)) {
     return '"vault" must map a profile to { onepassword?, bitwarden? }, each { installed, enabled?, unlocked?, logins?, password?, refuses?, token?, listFails? }'
@@ -828,7 +848,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(usage === undefined ? {} : { usage }),
     ...(accountUsage === undefined ? {} : { accountUsage }), ...(usageBars === undefined ? {} : { usageBars }), ...(insights === undefined ? {} : { insights }),
     ...(yolo === undefined ? {} : { yolo }), ...(yoloDenied === undefined ? {} : { yoloDenied }), ...(approvals === undefined ? {} : { approvals: approvals as ApprovalMode }),
-    ...(deny === undefined ? {} : { deny: deny as string[] }),
+    ...(rules === undefined ? {} : { rules: rules as RulesHeader }),
     ...(branches === undefined ? {} : { branches }), ...(tree === undefined ? {} : { tree }),
     ...(info === undefined ? {} : { info }),
     ...(controls === undefined ? {} : { controls: controls as Record<string, string> }),

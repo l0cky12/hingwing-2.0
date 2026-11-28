@@ -2,8 +2,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
-import { delimiter, dirname, extname, join, resolve, sep } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
+import { delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -84,7 +84,8 @@ const STATES = {
   preview: page => page.getByRole('region', { name: 'Preview', exact: true }),
   'group-thinking': page => page.locator('#transcript .tip.thinking').filter({ hasText: / (?:is|are) thinking$/ }),
   'group-replied': page => page.locator('#transcript:has(.said-by):not(:has(.tip))'),
-  pet: page => page.locator('#transcript .tip.pet .face[data-mood="working"]')
+  pet: page => page.locator('#transcript .tip.pet .face[data-mood="working"]'),
+  'pet-picture': page => page.locator('#transcript .tip.pet img.pet-picture')
 }
 
 const rendered = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
@@ -126,6 +127,7 @@ function sampleCode({ lang, ms }) {
 }
 
 const ACTIVITIES = ['working', 'waiting', 'unread', 'none']
+const WORKING_MARK_SIZES = { picture: 44, face: 22 }
 
 const STEPS = {
   wait: { arity: 1, run: async (ctx, state) => waitFor(ctx, state) },
@@ -606,6 +608,33 @@ const STEPS = {
       if (held !== drawn) throw new Error(`the avatar of "${name}" draws ${held}, not a ${drawn}`)
     }
   },
+  'working-mark': {
+    arity: 2,
+    run: async (ctx, drawn, motion) => {
+      if (drawn !== 'picture' && drawn !== 'face') throw new Error(`working-mark takes "picture" or "face", not "${drawn}"`)
+      if (motion !== 'hopping' && motion !== 'still') throw new Error(`working-mark takes "hopping" or "still", not "${motion}"`)
+      const mark = ctx.page.locator('#transcript .tip.pet .face').last()
+      const read = () => mark.evaluate(element => {
+        const loaded = element instanceof HTMLImageElement && element.complete && element.naturalWidth > 0
+        const running = element.getAnimations().filter(animation => animation.animationName === 'hop' && animation.playState === 'running' && Number(animation.effect?.getTiming().duration) > 0)
+        const words = [...element.closest('.tip').children].filter(child => child !== element && !child.matches('.sr, .elapsed')).map(child => child.textContent).join(' ').trim()
+        const read = [...element.closest('.tip').querySelectorAll(':scope > .sr')].map(child => child.textContent).join(' ').trim()
+        return {
+          drawn: element instanceof HTMLImageElement ? (loaded ? 'picture' : 'unloaded picture') : 'face',
+          motion: running.length > 0 ? 'hopping' : 'still',
+          size: Math.round(element.getBoundingClientRect().width),
+          animations: running.map(animation => `${animation.animationName} ${animation.effect.getTiming().duration} ms`).join(', ') || 'none',
+          words,
+          read
+        }
+      }, undefined, { timeout: ctx.timeout })
+      const fits = found => found.drawn === drawn && found.motion === motion && found.size === WORKING_MARK_SIZES[drawn]
+        && (drawn === 'picture' ? found.words === '' && found.read !== '' : found.words !== '')
+      const held = await poll(ctx, read, fits)
+      log(ctx, `  the working mark is a ${held.size} px ${held.drawn}, ${held.motion} (${held.animations}), beside "${held.words}", read out as "${held.read}"`)
+      if (!fits(held)) throw new Error(`the working mark is a ${held.drawn}, ${held.motion}, beside "${held.words}", not a ${WORKING_MARK_SIZES[drawn]} px ${drawn}, ${motion}${drawn === 'picture' ? ' with its words for screen readers only' : ' beside its words'}`)
+    }
+  },
   tile: {
     arity: 2,
     run: async (ctx, name, drawn) => {
@@ -630,6 +659,14 @@ const STEPS = {
         clipboard.write([new ClipboardItem({ 'image/png': new Blob([Buffer.from(png, 'base64')], { type: 'image/png' }) })]), bytes)
       await ctx.page.getByLabel('Message Hermes', { exact: true }).focus({ timeout: ctx.timeout })
       await ctx.page.keyboard.press('Control+V')
+    }
+  },
+  put: {
+    arity: 2,
+    run: async (ctx, from, to) => {
+      if (!isAbsolute(to)) throw new Error(`put writes to an absolute path, not ${JSON.stringify(to)}`)
+      mkdirSync(dirname(to), { recursive: true })
+      copyFileSync(join(REPO, from), to)
     }
   },
   'drag-file': {
@@ -1453,7 +1490,7 @@ const requestMethods = steps => new Map(steps.flatMap(step => {
 
 const answerTo = step => step.answer ?? step.params?.request_id ?? step.params?.op_id
 
-function withEdits(fixturePath, { dropAfter, models, catalog, connectors, guarded, usage, profiles, paths, createWarnings, configureClash, assetFails, images, display, titles, transcribe, pets, cron: cronFile, memory, vault, backups, mcp, plugins, pluginCatalog, pluginRefusals, media, tools, toolsets, listOnly, kanban, bound, noBotChat, tree, yolo, yoloDenied, yoloElsewhereAfter, approvals, answeredElsewhere, answerHere, cancel, actedElsewhere, windowMakes, origin, attachLimit, account, stretch, deny }, out) {
+function withEdits(fixturePath, { dropAfter, models, catalog, connectors, guarded, usage, profiles, paths, createWarnings, configureClash, assetFails, images, display, titles, transcribe, pets, cron: cronFile, memory, vault, backups, mcp, plugins, pluginCatalog, pluginRefusals, media, tools, toolsets, listOnly, kanban, bound, noBotChat, tree, yolo, yoloDenied, yoloElsewhereAfter, approvals, answeredElsewhere, answerHere, cancel, actedElsewhere, windowMakes, origin, attachLimit, account, stretch, rules }, out) {
   const lines = readFileSync(fixturePath, 'utf8').split('\n').filter(line => line.trim() !== '')
   const header = JSON.parse(lines[0])
   const recorded = lines.slice(1).map(line => JSON.parse(line)).map(step => stretch ? { ...step, at: step.at * Number(stretch) } : step)
@@ -1501,11 +1538,14 @@ function withEdits(fixturePath, { dropAfter, models, catalog, connectors, guarde
   if (display) header.display = JSON.parse(readFileSync(resolve(process.cwd(), display), 'utf8'))
   if (pets) header.pets = JSON.parse(readFileSync(resolve(process.cwd(), pets), 'utf8'))
   if (memory) header.memory = JSON.parse(readFileSync(resolve(process.cwd(), memory), 'utf8'))
-  if (deny) {
-    let rules = null
-    try { rules = JSON.parse(deny) } catch {}
-    if (!Array.isArray(rules) || rules.some(rule => typeof rule !== 'string')) fail('--deny takes a JSON array of strings, such as \'["rm -rf /"]\'')
-    header.deny = rules
+  if (rules) {
+    let held = null
+    try { held = JSON.parse(rules) } catch {}
+    const lists = held !== null && typeof held === 'object' && !Array.isArray(held) ? [held.allow, held.deny] : null
+    if (lists === null || !Object.keys(held).every(key => ['allow', 'deny', 'locked'].includes(key)) || lists.some(list => list !== undefined && !(Array.isArray(list) && list.every(rule => typeof rule === 'string'))) || !(held.locked === undefined || typeof held.locked === 'boolean')) {
+      fail('--rules takes a JSON object of two lists of strings and an optional "locked", such as \'{"allow":["podman *"],"deny":["rm -rf /"]}\'')
+    }
+    header.rules = held
   }
   if (kanban) header.kanban = JSON.parse(readFileSync(resolve(process.cwd(), kanban), 'utf8'))
   if (cronFile) header.cron = JSON.parse(readFileSync(resolve(process.cwd(), cronFile), 'utf8'))
@@ -1773,7 +1813,7 @@ async function quitApp(ctx) {
 
 async function run(argv) {
   ownDisplay()
-  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', deny: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'list-only': 'flag', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
+  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'list-only': 'flag', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
   const steps = parseSteps(rest)
   const scenario = options['fake-host']
   const webScenario = options['fake-webapp']
@@ -1792,7 +1832,7 @@ async function run(argv) {
   const signsInOnPage = Boolean(options['login-form'] || realUrl)
   if (signsInOnPage) for (const name of USER_FILES) if (!process.env[name]) fail(`set ${name} to a file that holds it, for the sign-in page`)
   const site = options.serve ? await serve(options.serve) : null
-  const edits = { dropAfter: options['drop-after'], models: options.models, catalog: options.catalog, connectors: options.connectors, guarded: options.guarded, usage: options.usage, profiles: options.profiles, paths: options.paths, createWarnings: options['create-warnings'], configureClash: options['configure-clash'], assetFails: options['asset-fails'], images: options.images, display: options.display, titles: options.titles, transcribe: options.transcribe, pets: options.pets, cron: options.cron, memory: options.memory, vault: options.vault, backups: options.backups, mcp: options.mcp, plugins: options.plugins, pluginCatalog: options['plugin-catalog'], pluginRefusals: options['plugin-refusals'], media: options.media, tools: options.tools, toolsets: options.toolsets, listOnly: options['list-only'], kanban: options.kanban, bound: options.bound, noBotChat: options['no-bot-chat'], tree: options.tree, yolo: options.yolo, yoloDenied: options['yolo-denied'], yoloElsewhereAfter: options['yolo-elsewhere-after'], approvals: options.approvals, answeredElsewhere: options['answered-elsewhere'], answerHere: options['answer-here'], cancel: options.cancel, actedElsewhere: options['acted-elsewhere'], windowMakes: options['window-makes'], origin: site?.origin, attachLimit: options['attach-limit'], account: options.account, stretch: options.stretch, deny: options.deny }
+  const edits = { dropAfter: options['drop-after'], models: options.models, catalog: options.catalog, connectors: options.connectors, guarded: options.guarded, usage: options.usage, profiles: options.profiles, paths: options.paths, createWarnings: options['create-warnings'], configureClash: options['configure-clash'], assetFails: options['asset-fails'], images: options.images, display: options.display, titles: options.titles, transcribe: options.transcribe, pets: options.pets, cron: options.cron, memory: options.memory, vault: options.vault, backups: options.backups, mcp: options.mcp, plugins: options.plugins, pluginCatalog: options['plugin-catalog'], pluginRefusals: options['plugin-refusals'], media: options.media, tools: options.tools, toolsets: options.toolsets, listOnly: options['list-only'], kanban: options.kanban, bound: options.bound, noBotChat: options['no-bot-chat'], tree: options.tree, yolo: options.yolo, yoloDenied: options['yolo-denied'], yoloElsewhereAfter: options['yolo-elsewhere-after'], approvals: options.approvals, answeredElsewhere: options['answered-elsewhere'], answerHere: options['answer-here'], cancel: options.cancel, actedElsewhere: options['acted-elsewhere'], windowMakes: options['window-makes'], origin: site?.origin, attachLimit: options['attach-limit'], account: options.account, stretch: options.stretch, rules: options.rules }
   const edited = Object.values(edits).some(Boolean)
   if (options.yolo && options.yolo !== 'on' && options.yolo !== 'off') fail(`--yolo takes on or off, not "${options.yolo}"`)
   if (options.approvals && !['manual', 'smart', 'off'].includes(options.approvals)) fail(`--approvals takes manual, smart or off, not "${options.approvals}"`)
@@ -1802,7 +1842,7 @@ async function run(argv) {
   if (options.cancel && !/^[^=]+=[^=]+$/.test(options.cancel)) fail(`--cancel takes <method>=<reason>, not "${options.cancel}"`)
   if (!options.yolo && (options['yolo-denied'] || options['yolo-elsewhere-after'])) fail('--yolo-denied and --yolo-elsewhere-after need --yolo, because a Hermes with no YOLO answers neither')
   if (options.tree && !options.profiles) fail('--tree needs --profiles, because the tree lists the chats that file seeds')
-  if ((scenario || byAddress) && edited) fail('--drop-after, --models, --catalog, --connectors, --guarded, --usage, --profiles, --paths, --create-warnings, --configure-clash, --asset-fails, --images, --display, --titles, --transcribe, --pets, --cron, --memory, --deny, --vault, --backups, --mcp, --plugins, --plugin-catalog, --plugin-refusals, --media, --tools, --toolsets, --list-only, --kanban, --bound, --no-bot-chat, --tree, --yolo, --yolo-denied, --yolo-elsewhere-after, --approvals, --answered-elsewhere, --answer-here, --cancel, --acted-elsewhere, --serve, --attach-limit, --account and --stretch edit the fixture a --fixture run replays. They do nothing with --fake-host, --fake-webapp or --webapp-url')
+  if ((scenario || byAddress) && edited) fail('--drop-after, --models, --catalog, --connectors, --guarded, --usage, --profiles, --paths, --create-warnings, --configure-clash, --asset-fails, --images, --display, --titles, --transcribe, --pets, --cron, --memory, --rules, --vault, --backups, --mcp, --plugins, --plugin-catalog, --plugin-refusals, --media, --tools, --toolsets, --list-only, --kanban, --bound, --no-bot-chat, --tree, --yolo, --yolo-denied, --yolo-elsewhere-after, --approvals, --answered-elsewhere, --answer-here, --cancel, --acted-elsewhere, --serve, --attach-limit, --account and --stretch edit the fixture a --fixture run replays. They do nothing with --fake-host, --fake-webapp or --webapp-url')
   if (options['configure-clash'] && !options.profiles) fail('--configure-clash needs --profiles: without it Hermes has no bots to rename')
   if (options['asset-fails'] && !options.profiles) fail('--asset-fails needs --profiles: without it Hermes stores no pictures')
   if (options['attach-limit'] && !/^[1-9]\d*$/.test(options['attach-limit'])) fail(`--attach-limit takes a number of bytes, not "${options['attach-limit']}"`)
