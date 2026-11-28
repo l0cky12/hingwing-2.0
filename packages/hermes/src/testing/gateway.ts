@@ -13,6 +13,7 @@ import { parseEvent } from '../wire/parse'
 import { BACKUP_KEYS, MASKED, type ChatSeed, type Fixture, type FixtureStep, type PluginSeed, type Reads } from './fixture'
 import { launchBookOf, type MemoryBook } from './memory-book'
 import { checkParams } from './params'
+import type { ProfileRegistry } from './profile-rest'
 import { RuleBook } from './rules'
 import { TaskModelBook } from './task-models'
 import { ScriptedRooms } from './rooms'
@@ -1063,6 +1064,12 @@ export class ScriptedGateway {
   /** The side-task models of every profile, from the header's `taskModels`. null: the Hermes has neither route. */
   readonly taskModels: TaskModelBook | null
   private readonly profiles: Obj[]
+  /** The same rows for the profile REST routes, whose delete takes a bot out of `profiles.list`. */
+  readonly registry: ProfileRegistry = {
+    rows: () => this.profiles,
+    home: () => this.home,
+    remove: name => void this.profiles.splice(0, this.profiles.length, ...this.profiles.filter(row => row.name !== name))
+  }
   private readonly souls: Map<string, string>
   /** profile -> its installed skills, each turned on or off as `profiles.configure` last left it. */
   private readonly skills: Map<string, { readonly name: string; readonly description: string; readonly body: string; enabled: boolean }[]>
@@ -2560,7 +2567,7 @@ export class ScriptedGateway {
   /**
    * `pet.generate` (tui_gateway/methods_session.py:1613-1663), served with the pets and drawn from `images`. With no image model
    * it fails as Hermes does when no backend can draw (agent/pet/generate/imagegen.py:126-130), and `error` fails in those words
-   * after `delay_ms`. A draw writes the token-only `pet.generate.progress`, the one with the draft after `delay_ms`, then the reply.
+   * after `delay_ms`. A draw of `count` drafts, each the same picture, writes the token-only `pet.generate.progress`, one per draft after `delay_ms`, then the reply.
    */
   petGenerate(socket: Socket, params: Obj): unknown {
     const { pets, images } = this.fixture.header
@@ -2576,14 +2583,17 @@ export class ScriptedGateway {
     if (images.picture === undefined) return failed('generation produced no usable drafts')
     const token = `pet${String(++this.petTokens).padStart(9, '0')}`
     const count = isInt(params.count) ? Math.max(1, Math.min(4, params.count)) : 4
-    const draft = { index: 0, dataUri: images.picture }
+    const drafts = Array.from({ length: count }, (_, index) => ({ index, dataUri: images.picture }))
     const progress = (payload: Obj) => {
       if (this.sockets.has(socket)) socket.peer.write({ jsonrpc: '2.0', method: 'event', params: { type: 'pet.generate.progress', session_id: '', payload } })
     }
+    const drawn = () => {
+      for (const draft of drafts) progress({ token, count, ...draft })
+    }
     progress({ token, count })
-    if (ms === 0) progress({ token, count, ...draft })
-    else this.options.clock.setTimeout(() => progress({ token, count, ...draft }), ms)
-    return after(ms, { ok: true, token, drafts: [draft] })
+    if (ms === 0) drawn()
+    else this.options.clock.setTimeout(drawn, ms)
+    return after(ms, { ok: true, token, drafts })
   }
 
   getAsset(socket: Socket, params: Obj): unknown {

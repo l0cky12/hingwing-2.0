@@ -20,11 +20,11 @@ export function placeAfter(held: Place, distance: number, progress: string): Pla
   return { kind: 'reading', since: held.kind === 'reading' ? held.since : progress, far }
 }
 
-/** Changes when something new shows at the end: a step of the last turn, its end, a pending message, or an answered side question. */
+/** Changes when something new shows at the end: a step of the last turn, its end, a message Hermes has not listed yet, or an answered side question. Hermes's queue sits over the message box, not at the end. */
 export function progressOf(view: ThreadView, sides: readonly SideRow[]): string {
   const last = view.turns.at(-1)
   const turn = last === undefined ? 'none' : `${last.key}:${last.nodes.reduce((size, node) => size + (node.kind === 'group' ? node.count : 1), 0)}:${last.end.kind}`
-  return `${turn}:${view.pending.length}:${sides.length}`
+  return `${turn}:${view.pending.filter(row => !('admissionId' in row)).length}:${sides.length}`
 }
 
 export function jumpWords(place: Place, activity: Activity['kind'] | null, progress: string): string {

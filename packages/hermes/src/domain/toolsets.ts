@@ -53,6 +53,22 @@ export function parseBotToolsets(body: unknown): readonly Toolset[] | null {
   })
 }
 
+/**
+ * Toolsets whose tools reach the web without `web` (Hermes's toolsets.py), so turning `web` off leaves them reaching it. With `web` off, a bot
+ * asked to search ran `terminal` to read news feeds. Tool servers reach it too, and the switch leaves them alone (tools.py:296).
+ */
+const ALSO_REACH_THE_WEB: ReadonlySet<string> = new Set(['browser', 'terminal', 'code_execution', 'computer_use', 'x_search'])
+
+const inWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+
+/** What the `web` row says under its description: what still reaches the web with it off. null: the list has no `web`. */
+export function webNote(toolsets: readonly Toolset[]): string | null {
+  if (!toolsets.some(toolset => toolset.name === 'web' && toolset.place === null)) return null
+  const still = toolsets.filter(toolset => toolset.enabled && toolset.place === null && ALSO_REACH_THE_WEB.has(toolset.name)).map(toolset => toolset.label)
+  const lead = 'Off stops web search and page reading.'
+  return still.length === 0 ? `${lead} Tool servers may still reach the web.` : `${lead} ${inWords(still)} can still reach the web, and so may tool servers.`
+}
+
 /** What the `PUT` answered: `{ ok: true, name, platform, enabled, post_setup_started }` (tools.py:274-336). null: no such reply. */
 export function parseToolsetSwitched(body: unknown, asked: ToolsetSwitched): ToolsetSwitched | null {
   if (!isObject(body) || body.ok !== true) return null

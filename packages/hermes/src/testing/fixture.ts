@@ -9,6 +9,7 @@ import { transcriptOf, type Transcribe } from '../wire/transcribe'
 import { isRestScript, type CronRest } from './cron-rest'
 import { isFarFiles, type FarFiles } from './files'
 import { isKanban, type Kanban } from './kanban'
+import type { DeleteBots } from './profile-rest'
 import type { RulesHeader } from './rules'
 import { taskModelsProblem, type TaskModelsHeader } from './task-models'
 import { isToolsetRows, type ToolsetRow } from './toolset-rows'
@@ -107,6 +108,14 @@ export interface Fixture {
      * `profiles.list` as an unknown method, as a Hermes older than the call does.
      */
     readonly profiles?: unknown
+    /**
+     * How `DELETE /api/profiles/<name>` answers for a bot of `profiles`, which then leaves `profiles.list`: `settled` with `ok`, `pending` with
+     * `settlement_pending` and Hermes's retry command. The default bot is a 400 and an unknown one a 404. Absent: the Hermes has neither that route
+     * nor `GET /api/profiles`, so Delete… says how to delete the bot on the Hermes machine.
+     */
+    readonly deleteBots?: DeleteBots['answer']
+    /** How long a delete runs before Hermes answers it, in ms, as while it stops the bot's gateway. Default 0. */
+    readonly deleteBotsMs?: number
     /** The `warnings` every successful `profiles.create` answers with, as Hermes words a step that failed after it made the profile. Default none. */
     readonly createWarnings?: readonly string[]
     /** profile -> its SOUL.md, the persona `profiles.describe` answers. A profile not here has none. */
@@ -825,7 +834,9 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (homeBotChat !== undefined && typeof homeBotChat !== 'boolean') return '"homeBotChat" must be true or false'
   const { kanban, files } = value
   if (kanban !== undefined && !isKanban(kanban)) return '"kanban" must be { board, tasks }: a kanban board reply, and each card\'s detail reply by task id'
-  const { toolsets } = value
+  const { toolsets, deleteBots, deleteBotsMs } = value
+  if (deleteBots !== undefined && deleteBots !== 'settled' && deleteBots !== 'pending') return '"deleteBots" must be "settled" or "pending"'
+  if (deleteBotsMs !== undefined && !(typeof deleteBotsMs === 'number' && Number.isFinite(deleteBotsMs) && deleteBotsMs >= 0)) return '"deleteBotsMs" must be a number of ms, 0 or more'
   if (toolsets !== undefined && !isToolsetRows(toolsets)) return '"toolsets" must be a list of the rows GET /api/tools/toolsets sends, each with a "name" and a true or false "enabled"'
   const { taskModels } = value
   const taskModelsWrong = taskModels === undefined ? null : taskModelsProblem(taskModels)
@@ -911,7 +922,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(tools === undefined ? {} : { tools: tools as readonly ToolsetSeed[] }),
     ...(listOnly === undefined ? {} : { listOnly }),
     ...(reach === undefined ? {} : { reach }), ...(homeBotChat === undefined ? {} : { homeBotChat }),
-    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(taskModels === undefined ? {} : { taskModels: taskModels as TaskModelsHeader }), ...(files === undefined ? {} : { files }),
+    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(deleteBots === undefined ? {} : { deleteBots }), ...(deleteBotsMs === undefined ? {} : { deleteBotsMs }), ...(taskModels === undefined ? {} : { taskModels: taskModels as TaskModelsHeader }), ...(files === undefined ? {} : { files }),
     ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(transcribe === undefined ? {} : { transcribe }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),

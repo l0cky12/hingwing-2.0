@@ -1,11 +1,11 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dialogSaver, folderSaver } from '../src/main/saves'
+import { tempDir } from '../../../scripts/temp-dir'
 
-const scratch = () => mkdtempSync(join(tmpdir(), 'highwing-saves-'))
+const scratch = () => tempDir('highwing-saves-')
 
 describe('dialogSaver', () => {
   it('offers the suggested name in the folder, and writes where the user chose', async () => {

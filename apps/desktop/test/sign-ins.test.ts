@@ -1,14 +1,14 @@
 import type { GatewayUrl } from '@highwing/hermes/domain'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { keyringSeal, SIGN_INS_FILE, signInStore, type Seal } from '../src/main/sign-ins'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const HERE = 'https://hermes.example.com' as GatewayUrl
 const THERE = 'http://other.example.com:9120/hermes' as GatewayUrl
 const SECRET = '{"refresh":"a-refresh-token","provider":"basic"}'
-const emptyDir = () => mkdtempSync(join(tmpdir(), 'highwing-sign-ins-'))
+const emptyDir = () => tempDir('highwing-sign-ins-')
 const fileIn = (dir: string) => join(dir, SIGN_INS_FILE)
 
 const sealWith = (key: string): Seal => ({

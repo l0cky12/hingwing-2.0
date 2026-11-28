@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import toolsets from '../../../fixtures/tools/three.json' with { type: 'json' }
+import webRows from '../../../fixtures/tools/web.json' with { type: 'json' }
 import type { BotId } from '../src/domain/bots'
 import { openHermes, type CallHermes, type HermesAsk, type HttpAnswer } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
 import { fixtureCall, scriptedDialer, type Fixture, type ToolsetSeed } from '../src/testing/fixture'
-import { parseBotToolsets } from '../src/domain/toolsets'
+import type { ToolsetRow } from '../src/testing/toolset-rows'
+import { parseBotToolsets, webNote } from '../src/domain/toolsets'
 import { parseToolsets } from '../src/wire/parse'
 import { BOUND, callsIn, SESSION, WITH_BOTS } from './support/errand'
 
@@ -109,6 +111,50 @@ describe('switching a toolset, against the fixture’s Hermes', () => {
     expect(await stateOf(RAE)).toEqual(['web:off', 'discord:off'])
     expect(await stateOf(null)).toEqual(['web:on', 'discord:off'])
     expect(await run({ do: 'setToolset', bot: RAE, name: 'nope', enabled: true })).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Unknown toolset: nope.' } })
+  })
+})
+
+describe('turning Web off, against the fixture’s Hermes', () => {
+  const ROWS_LIVE = webRows as readonly ToolsetRow[]
+
+  it('reads Web off after the switch, and the Web row names what is still on and reaches the web', async () => {
+    const { run } = await launched(null, WITH_BOTS, fixtureCall({ toolsets: ROWS_LIVE }, null))
+    const read = async () => {
+      const listed = await run({ do: 'tools', bot: RAE, sessionId: null })
+      if (!listed.ok) throw new Error(listed.refusal.message)
+      return { web: listed.value.toolsets.find(toolset => toolset.name === 'web')?.enabled, note: webNote(listed.value.toolsets) }
+    }
+    expect(await read()).toEqual({
+      web: true,
+      note: 'Off stops web search and page reading. Terminal & Processes and X (Twitter) Search can still reach the web, and so may tool servers.'
+    })
+    expect(await run({ do: 'setToolset', bot: RAE, name: 'web', enabled: false })).toEqual({ ok: true, value: { name: 'web', enabled: false } })
+    expect((await read()).web).toBe(false)
+    await run({ do: 'setToolset', bot: RAE, name: 'terminal', enabled: false })
+    await run({ do: 'setToolset', bot: RAE, name: 'browser', enabled: true })
+    expect(await read()).toEqual({
+      web: false,
+      note: 'Off stops web search and page reading. Browser Automation and X (Twitter) Search can still reach the web, and so may tool servers.'
+    })
+  })
+})
+
+describe('webNote', () => {
+  const row = (name: string, enabled: boolean, place: string | null = null) => ({ name, label: name, place, description: '', tools: [], toolCount: 0, enabled })
+
+  it('says nothing for a list with no Web row of the chat', () => {
+    expect(webNote([row('terminal', true)])).toBeNull()
+    expect(webNote([row('web', true, 'Discord'), row('terminal', true)])).toBeNull()
+  })
+
+  it('names each toolset that is on and reaches the web, in the list’s order', () => {
+    expect(webNote([row('computer_use', true), row('web', false), row('code_execution', true), row('file', true), row('terminal', true), row('browser', false)]))
+      .toBe('Off stops web search and page reading. computer_use, code_execution and terminal can still reach the web, and so may tool servers.')
+    expect(webNote([row('web', true), row('x_search', true)])).toBe('Off stops web search and page reading. x_search can still reach the web, and so may tool servers.')
+  })
+
+  it('names only tool servers when nothing else on the list reaches the web', () => {
+    expect(webNote([row('web', false), row('terminal', false), row('file', true)])).toBe('Off stops web search and page reading. Tool servers may still reach the web.')
   })
 })
 

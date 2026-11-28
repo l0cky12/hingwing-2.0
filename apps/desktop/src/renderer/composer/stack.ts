@@ -29,15 +29,42 @@ const running = (process: BackgroundProcess) => process.state.s === 'running'
 
 export function processesWords(processes: readonly BackgroundProcess[]): string {
   const live = processes.filter(running).length
-  return live > 0 ? `${live} running in the background` : `${processes.length} ended in the background`
+  const ended = processes.length - live
+  return `${[live > 0 && `${live} running`, ended > 0 && `${ended} finished`].filter(Boolean).join(', ')} in the background`
+}
+
+export function processesParts(processes: readonly BackgroundProcess[]): readonly string[] {
+  const failed = processes.filter(process => processChip(process).is === 'failed').length
+  return failed > 0 ? [`${failed} failed`] : []
+}
+
+export interface ProcessChip {
+  readonly is: 'running' | 'done' | 'failed' | 'stopped' | 'lost' | 'ended'
+  readonly words: string
 }
 
 /** Hermes's ends other than a plain exit (tools/process_registry.py:560). */
-const ENDED: Readonly<Record<string, string>> = { killed: 'Stopped', lost: 'Lost' }
+const ENDED: Readonly<Record<string, ProcessChip>> = { killed: { is: 'stopped', words: 'Stopped' }, lost: { is: 'lost', words: 'Lost' } }
 
-export function processState({ state }: BackgroundProcess): string {
-  if (state.s === 'running') return 'Running'
-  return (state.why === null ? undefined : ENDED[state.why]) ?? (state.code === null ? 'Exited' : `Exited ${state.code}`)
+export function processChip({ state }: BackgroundProcess): ProcessChip {
+  if (state.s === 'running') return { is: 'running', words: 'Running' }
+  const end = state.why === null ? undefined : ENDED[state.why]
+  if (end !== undefined) return end
+  if (state.code === null) return { is: 'ended', words: 'Ended' }
+  return state.code === 0 ? { is: 'done', words: 'Done' } : { is: 'failed', words: `Failed (exit ${state.code})` }
+}
+
+/** How long an ended process ran, both ends on Hermes's clock: seconds under a minute, whole minutes above. */
+export function tookWords({ state, startedAt }: BackgroundProcess): string | null {
+  if (state.s === 'running' || state.at === null || startedAt === null) return null
+  const seconds = Math.max(0, Math.round((state.at - startedAt) / 1000))
+  return every(seconds < 60 ? seconds : Math.round(seconds / 60) * 60)
+}
+
+export function lastLines(tail: string, count = 8): { readonly shown: string; readonly cut: number } {
+  const lines = tail.replace(/\n$/, '').split('\n')
+  const cut = Math.max(0, lines.length - count)
+  return { shown: lines.slice(cut).join('\n'), cut }
 }
 
 const GOAL_STATUS = { active: 'Working', paused: 'Paused', done: 'Done' } as const satisfies Record<Goal['status'], string>

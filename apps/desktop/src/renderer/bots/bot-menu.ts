@@ -1,4 +1,4 @@
-import { DELETES_BOTS, type Bot, type BotId, type BotMark, type GroupId, type Link } from '@highwing/hermes/domain'
+import type { Bot, BotDeleted, BotId, BotMark, CommandOutcome, GroupId, Link } from '@highwing/hermes/domain'
 import { anchorAt, type Anchor, type Box, type Opener } from '../chrome/popup-menu'
 import { NEW_GROUP_BLOCKS } from './plus-menu'
 import type { BotPlace } from './sidebar-view'
@@ -40,9 +40,9 @@ export interface MenuItem<A extends MenuAction = MenuAction> {
 
 /**
  * Memory… sits beside Edit… only for the default bot. The call edits the home the socket was launched with, which is that bot.
- * Delete… is blocked on the default bot, and on every bot while Hermes can't delete one (`deletes`).
+ * Delete… is blocked on the default bot, and on every bot while Hermes can't delete one for Highwing (`deletes`).
  */
-export const botMenuOf = (bot: Bot, place: BotPlace, featured = false, deletes = DELETES_BOTS): readonly (readonly MenuItem[])[] => {
+export const botMenuOf = (bot: Bot, place: BotPlace, featured: boolean, deletes: boolean): readonly (readonly MenuItem[])[] => {
   const deleteBlock = featured || !deletes ? deleteRefusal(bot, featured) : null
   return MENUS[place].map(group => group.flatMap(action => (featured && action === 'edit' ? [action, 'memory' as const] : [action]))
     .map(action => ({ action, label: LABELS[action], block: action === 'delete' ? deleteBlock : null })))
@@ -54,16 +54,29 @@ export const groupMenuOf = (link: Link | undefined): readonly (readonly MenuItem
 }
 
 /**
- * Hermes deletes a profile only from its own machine (`hermes profile delete`, hermes_cli/profiles.py), and never its
- * default one. The gateway has no call for it, so Delete… says how instead of deleting.
+ * Hermes never deletes its default profile (hermes_cli/profiles.py:1699-1704). A Hermes without `DELETE /api/profiles/{name}`,
+ * or one that won't take it from this connection, deletes a profile only from its own machine, so Delete… says how.
  */
 export const deleteRefusal = (bot: Bot, featured: boolean): string =>
   featured
     ? "The default bot can't be deleted."
     : `This Hermes can't delete bots from Highwing. To delete ${bot.name}, run hermes profile delete ${bot.id} on the Hermes machine.`
 
-export const DELETE_WORDS: { readonly group: string } = {
-  group: "Hermes ends this group chat and deletes its messages. It can't bring them back."
+export const DELETE_WORDS: { readonly group: string; readonly bot: (name: string) => string } = {
+  group: "Hermes ends this group chat and deletes its messages. It can't bring them back.",
+  bot: name => `Hermes stops ${name} and deletes it, with its chats, memory, skills, routines and settings. It can't bring them back.`
+}
+
+/** Where a bot's delete dialog stands. `refused`: Hermes said no, and Delete can be tried again. `pending`: the bot is deleted, and `retry` is left to run on the Hermes machine. */
+export type BotDelete =
+  | { readonly bot: Bot; readonly phase: 'asking' | 'deleting' }
+  | { readonly bot: Bot; readonly phase: 'refused'; readonly why: string }
+  | { readonly bot: Bot; readonly phase: 'pending'; readonly retry: string }
+
+/** The dialog after Hermes answered. null: the bot is deleted with nothing left to do, so the dialog closes. */
+export function afterDelete(bot: Bot, outcome: CommandOutcome<BotDeleted>): BotDelete | null {
+  if (outcome.ok) return outcome.value.retry === null ? null : { bot, phase: 'pending', retry: outcome.value.retry }
+  return { bot, phase: 'refused', why: outcome.refusal.kind === 'unsupported' ? deleteRefusal(bot, false) : outcome.refusal.message }
 }
 
 export type MenuOwner = { readonly kind: 'bot'; readonly bot: BotId } | { readonly kind: 'group'; readonly group: GroupId }

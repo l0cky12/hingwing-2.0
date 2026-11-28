@@ -1,7 +1,7 @@
 import type { BackgroundProcess, Goal, Heartbeat, Loop, ProcessId } from '@highwing/hermes/domain'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { countsDown, every, goalParts, heartbeatParts, loopParts, pressesOf, processesWords, processState } from '../src/renderer/composer/stack'
+import { countsDown, every, goalParts, heartbeatParts, lastLines, loopParts, pressesOf, processChip, processesParts, processesWords, tookWords } from '../src/renderer/composer/stack'
 import { StatusStack } from '../src/renderer/composer/StatusStack'
 
 const process = (state: BackgroundProcess['state']): BackgroundProcess => ({ id: 'proc_1' as ProcessId, command: 'npm run dev', state, startedAt: null, tail: '' })
@@ -32,18 +32,39 @@ describe('the status stack', () => {
     expect(rows).toEqual(['1 running in the background', 'Goal Turn 3 of 20 Working', 'Loop Every 5 min', 'Heartbeat Every 30 min'])
   })
 
-  it('counts the processes still running, or the ones that ended when none runs', () => {
+  it('counts the processes running and the ones that finished, and names how many failed', () => {
     expect(processesWords([RUNNING, RUNNING])).toBe('2 running in the background')
-    expect(processesWords([RUNNING, ended(0, 'exited')])).toBe('1 running in the background')
-    expect(processesWords([ended(0, 'exited')])).toBe('1 ended in the background')
+    expect(processesWords([RUNNING, ended(0, 'exited')])).toBe('1 running, 1 finished in the background')
+    expect(processesWords([ended(0, 'exited'), ended(-15, 'killed')])).toBe('2 finished in the background')
+    expect(processesParts([RUNNING, ended(0, 'exited')])).toEqual([])
+    expect(processesParts([ended(1, 'exited'), ended(2, 'exited'), ended(-15, 'killed')])).toEqual(['2 failed'])
   })
 
-  it('says how a process ended in Hermes\'s words', () => {
-    expect(processState(RUNNING)).toBe('Running')
-    expect(processState(ended(1, 'exited'))).toBe('Exited 1')
-    expect(processState(ended(-15, 'killed'))).toBe('Stopped')
-    expect(processState(ended(null, 'lost'))).toBe('Lost')
-    expect(processState(ended(null, null))).toBe('Exited')
+  it('says whether a process succeeded, failed with its code, or ended another way', () => {
+    const words = (process: BackgroundProcess) => processChip(process).words
+    expect(words(RUNNING)).toBe('Running')
+    expect(words(ended(0, 'exited'))).toBe('Done')
+    expect(words(ended(1, 'exited'))).toBe('Failed (exit 1)')
+    expect(words(ended(-15, 'killed'))).toBe('Stopped')
+    expect(words(ended(null, 'lost'))).toBe('Lost')
+    expect(words(ended(null, null))).toBe('Ended')
+  })
+
+  it('says how long an ended process ran, in seconds under a minute and whole minutes above', () => {
+    const ran = (ms: number) => tookWords({ ...process({ s: 'exited', code: 0, why: 'exited', at: NOW + ms }), startedAt: NOW })
+    expect([12_400, 137_000, 5_400_000].map(ran)).toEqual(['12 s', '2 min', '1 h 30 min'])
+    expect(tookWords({ ...RUNNING, startedAt: NOW })).toBeNull()
+    expect(tookWords(ended(0, 'exited'))).toBeNull()
+  })
+
+  it('keeps the last lines of a long output and counts the ones it cut', () => {
+    expect(lastLines('one\ntwo\n', 8)).toEqual({ shown: 'one\ntwo', cut: 0 })
+    expect(lastLines('a\nb\nc\nd\n', 2)).toEqual({ shown: 'c\nd', cut: 2 })
+  })
+
+  it('marks the processes row live only while one runs', () => {
+    expect(draw({ processes: [RUNNING, ended(1, 'exited')] })).toContain('<span class="live" aria-hidden="true"></span><span class="title">1 running, 1 finished in the background</span><span class="count"> 1 failed</span>')
+    expect(draw({ processes: [ended(0, 'exited')] })).not.toContain('class="live"')
   })
 
   it('names the goal\'s turn and its state, a blocked check over the status', () => {

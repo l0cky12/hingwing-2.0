@@ -4,7 +4,7 @@ import type { Command, ModelConfirm, Outcome, Refusal, Restored, ResultOf } from
 import { cleanTitle, TITLE_INSTRUCTIONS, titleInput, type TitleTurn } from './domain/title'
 import { offeredBy, sendPlan } from './domain/queue'
 import {
-  reissues, type AttachmentId, type BranchId, type Generation, type HermesRequest, type PromptId, type PromptReply, type QueuedMessage, type RecordedReply,
+  reissues, type AttachmentId, type BranchId, type BusyMode, type Generation, type HermesRequest, type PromptId, type PromptReply, type QueuedMessage, type RecordedReply,
   type RequestId, type RequestReply, type SessionContent, type SessionId, type SideId, type Told, type Tuning, type TurnId
 } from './domain/session'
 import { ownCommand, slashLineOf, type SlashCatalog, type SlashLine } from './domain/slash'
@@ -156,7 +156,7 @@ async function compactedAway(port: SessionPort, rowId: number): Promise<boolean>
 }
 
 const sessionCommands: { readonly [K in SessionCommand['do']]: Row<Extract<SessionCommand, { do: K }>> } = {
-  send: async (port, { text, attachments = [] }, hub) => {
+  send: async (port, { text, attachments = [], busy }, hub) => {
     const line = text.trimStart().startsWith('/') ? slashLineOf(text, await hub.settledCatalog()) : null
     if (line !== null) return runSlash(port, line, hub)
     if (text.includes('@')) await hub.settledRelay()
@@ -164,7 +164,7 @@ const sessionCommands: { readonly [K in SessionCommand['do']]: Row<Extract<Sessi
     if (to.length === 0) {
       const read = await Promise.all(attachments.map(id => hub.uploads.read(id)))
       if (read.includes(null)) return refused('stale', UPLOAD_GONE)
-      return showing(await say(port, text, read as Upload[]))
+      return showing(await say(port, text, read as Upload[], busy))
     }
     if (attachments.length > 0) return refused('rejected', MENTION_WITH_ATTACHMENTS)
     const { run, history } = port.content
@@ -489,12 +489,12 @@ async function correct(port: SessionPort, by: 'steer' | 'redirect', text: string
   const reply = await port.call(by === 'steer' ? 'session.steer' : 'session.redirect', { session_id: port.id, text, execution_generation: during })
   if (!reply.ok) return reply.refusal.kind === 'stale' ? { ok: true, value: 'unread' } : reply
   const correction = parseCorrection(reply.value)
-  if (correction === 'taken') port.act({ did: 'steered', text, during })
+  if (correction === 'taken') port.act({ did: 'steered', text, during, by })
   return { ok: true, value: correction }
 }
 
-async function say(port: SessionPort, text: string, uploads: readonly Upload[]): Promise<Outcome> {
-  const plan = sendPlan(port.content, uploads)
+async function say(port: SessionPort, text: string, uploads: readonly Upload[], busy: BusyMode | undefined): Promise<Outcome> {
+  const plan = sendPlan(port.content, uploads, busy)
   if (plan.by === 'submit') return port.submit(text, undefined, uploads)
   return port.whenLive(async () => {
     const handed = await correct(port, plan.by, text, plan.during)

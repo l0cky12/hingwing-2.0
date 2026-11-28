@@ -6,7 +6,7 @@ import { DEFAULT_LOOK, pictureOf, type Look } from './look'
 import { LookPicker, type LookCalls } from './LookPicker'
 import { useDrawPetQuietly } from './pictures'
 
-interface NewBotFormProps {
+export interface NewBotFormProps {
   readonly problemOf: (name: string) => string | null
   readonly models: ModelMenu | 'loading'
   readonly looks: LookCalls

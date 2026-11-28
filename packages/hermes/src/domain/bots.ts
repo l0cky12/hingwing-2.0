@@ -128,6 +128,23 @@ export interface BotCreated {
  */
 export type PetDrawn = 'kept' | 'dropped'
 
+/** What a drawn pet is drawn from. `bot`: the bot's name and description, as a new bot's pet is. `words`: what the user typed. */
+export type PetIdea = { readonly from: 'bot' } | { readonly from: 'words'; readonly words: string }
+
+/** How many pets one draw asks Hermes for, the most one `pet.generate` draws (tui_gateway/methods_session.py:1620). */
+export const PETS_PER_DRAW = 4
+
+export type PetSketchId = string & { readonly __brand: 'PetSketchId' }
+
+/** One pet Hermes drew for a bot to take. The hub keeps its bytes under `id`, so a window keeps one by naming it and never sends a picture. */
+export interface PetSketch {
+  readonly id: PetSketchId
+  readonly picture: string
+}
+
+/** The pet a bot takes as its picture: one Hermes's gallery lists, or one Hermes drew for it. */
+export type PetPick = { readonly from: 'gallery'; readonly slug: string; readonly url: string | null } | { readonly from: 'drawn'; readonly sketch: PetSketchId }
+
 export interface BotDetails {
   readonly bot: BotId
   /** The name shown, as the sidebar draws it. */
@@ -198,12 +215,28 @@ export interface BotEdit {
   readonly persona?: string
 }
 
+/** Hermes's profile routes (hermes_cli/web_routers/profiles.py:760-762, :906-924). The socket has no call that deletes a profile. */
+export const PROFILES_PATH = '/api/profiles'
+export const profilePath = (bot: BotId): string => `${PROFILES_PATH}/${encodeURIComponent(bot)}`
+/** The route answers only once Hermes has disabled the bot's service, waited up to 10 s for its gateway to stop, and removed its folder (hermes_cli/profiles.py:1699). */
+export const DELETE_BOT_MS = 60_000
+
 /**
- * Whether Hermes can delete a bot for Highwing. False for every Hermes so far: the gateway serves no `profiles.delete`
- * (tui_gateway/methods_profiles.py:271-451 has list, create, describe, configure, set_asset and get_asset), and nothing it
- * advertises says whether it could. Set it true together with that call, never by trying a delete.
+ * Hermes deleted the bot's folder. `retry`: the command Hermes names when it could not finish clearing the bot's session and
+ * routing identity, to run on its machine. null: nothing is left to do.
  */
-export const DELETES_BOTS: boolean = false
+export interface BotDeleted {
+  readonly bot: BotId
+  readonly retry: string | null
+}
+
+/** The 200 body of `DELETE /api/profiles/{name}` (hermes_cli/web_routers/profiles.py:920-924), or null for any other. */
+export function parseBotDeleted(raw: unknown, bot: BotId): BotDeleted | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const { ok, settlement_pending: pending, retry_command: command } = raw as { readonly ok?: unknown; readonly settlement_pending?: unknown; readonly retry_command?: unknown }
+  if (ok !== true) return null
+  return { bot, retry: pending === true && typeof command === 'string' && command.trim() !== '' ? command.trim() : null }
+}
 
 /** The id Hermes gives a typed name: trimmed and lowercased, `default` in any case (hermes_cli/profiles.py:370-396). */
 export const canonicalBotId = (name: string): BotId => name.trim().toLowerCase() as BotId

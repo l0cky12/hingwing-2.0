@@ -4,11 +4,11 @@
  * one on another machine. Nothing here outlives a dial: the `--serve` run is sent one line and ends.
  */
 import { CHECK_FAILURES } from '../domain/reach'
-import { DialError, dialWith, EXIT_KINDS, GATEWAY_PROTOCOL, profiled, TICKET_PREFIX, TicketRefused, type CallHermes, type Clock, type Mint } from './link'
+import { DialError, dialWith, EXIT_KINDS, GATEWAY_PROTOCOL, profiled, TICKET_PREFIX, TicketRefused, type CallHermes, type Clock, type HermesAsk, type Mint } from './link'
 import { cantReach, DOWNLOAD_FIRST_BYTE_MS, downloadAsk, downloadedOf, unminted, WHOLE_DOWNLOAD_MS, type Download } from './download'
 import { askWithTicket, sendWithTicket } from './native-http'
 import type { Route } from './remote'
-import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, ATTACH, attachedOf, httpTicketOf, NOT_FOUND, originOf, PROBE, probeOf, runTool, SERVE, servedOf, type HermesArgs, type ProbeFailure, type SshRun } from './ssh'
+import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, askProfileRegistry, ATTACH, attachedOf, httpTicketOf, NOT_FOUND, originOf, PROBE, probeOf, runTool, SERVE, servedOf, type HermesArgs, type ProbeFailure, type SshRun } from './ssh'
 import { CANT_REACH, CANT_TRANSCRIBE, TRANSCRIBE_MS, TRANSCRIBE_PATH, transcribeBody, transcriptOf, type Transcribe } from './transcribe'
 
 /** How a hermes command runs on the gateway's machine: `runTool` here, `sshExec` on another. */
@@ -117,8 +117,8 @@ export function transcribeWith(run: RunHermes, reach: (origin: string) => Promis
 }
 
 /** A fresh ticket for one request, bound to `profile`'s home when it names one: Hermes's ticket is single use and lives 30 seconds (gateway-ssh-clients.md, client rule 3). */
-async function httpTicket(run: RunHermes, profile: string | null): Promise<{ readonly origin: string; readonly ticket: string }> {
-  const serve = await run(SERVE, { deadlineMs: SERVE_MS, input: askNativeHttp(profile) })
+async function httpTicket(run: RunHermes, input: string): Promise<{ readonly origin: string; readonly ticket: string }> {
+  const serve = await run(SERVE, { deadlineMs: SERVE_MS, input })
   const minted = serve.ok ? httpTicketOf(serve.code, serve.stdout) : { refused: null }
   if ('refused' in minted) throw new TicketRefused(minted.refused)
   return minted
@@ -130,10 +130,17 @@ async function httpTicket(run: RunHermes, profile: string | null): Promise<{ rea
  */
 type Forward = (origin: string, ms: number) => Promise<string>
 
+/**
+ * The line that asks for a request's ticket. Hermes refuses a `native-http` ticket for a DELETE of a profile and takes only a
+ * `native-profile-registry` ticket minted for that profile (hermes_cli/dashboard_auth/native_http.py:107-110, :142-181).
+ */
+const ticketAsk = ({ method, profile }: Pick<HermesAsk, 'method' | 'profile'>): string =>
+  method === 'DELETE' && profile !== null ? askProfileRegistry(profile) : askNativeHttp(profile)
+
 /** A fresh ticket per request, bound to the profile the request names. */
 export function callWith(run: RunHermes, forward: Forward): CallHermes {
   return async ask => {
-    const minted = await httpTicket(run, ask.profile)
+    const minted = await httpTicket(run, ticketAsk(ask))
     const { path, json } = profiled(ask)
     const ms = ask.ms ?? READ_MS
     return sendWithTicket(await forward(minted.origin, ms), minted.ticket, { method: ask.method, path, json, ms })
@@ -145,7 +152,7 @@ export function downloadWith(run: RunHermes, forward: Forward): Download {
   return async (file, signal) => {
     const ask = downloadAsk(file)
     try {
-      const minted = await httpTicket(run, ask.profile)
+      const minted = await httpTicket(run, askNativeHttp(ask.profile))
       const answer = await askWithTicket(await forward(minted.origin, DOWNLOAD_FIRST_BYTE_MS), minted.ticket, { method: ask.method, path: profiled(ask).path, ms: WHOLE_DOWNLOAD_MS, signal }, '*/*')
       const header = (name: string) => {
         const value = answer.headers[name]

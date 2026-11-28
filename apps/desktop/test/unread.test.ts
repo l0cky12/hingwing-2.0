@@ -1,9 +1,9 @@
 import type { BotId, SessionId, UnreadChat } from '@highwing/hermes/domain'
-import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { readUnread, unreadStore } from '../src/main/unread'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const unread = (chat: string, bot: string): UnreadChat => ({ chat: chat as SessionId, bot: bot as BotId })
 const EGGBOT = unread('local-0000', 'dr-eggbot')
@@ -11,7 +11,7 @@ const RESEARCH = unread('local-0102', 'research')
 const LOCAL = JSON.stringify({ kind: 'local' })
 const REMOTE = JSON.stringify({ kind: 'remote', host: 'studio' })
 const text = (value: unknown) => JSON.stringify(value)
-const emptyDir = () => join(mkdtempSync(join(tmpdir(), 'highwing-unread-')), 'unread')
+const emptyDir = () => join(tempDir('highwing-unread-'), 'unread')
 
 describe('readUnread', () => {
   it('reads the chats this build wrote', () => {
@@ -61,10 +61,11 @@ describe('unreadStore', () => {
     expect(reread.load(REMOTE)).toEqual([RESEARCH])
   })
 
-  it('loads what it was last given before the write reaches the disk', () => {
+  it('loads what it was last given before the write reaches the disk', async () => {
     const store = unreadStore(emptyDir())
     store.keep(LOCAL, [EGGBOT])
     expect(store.load(LOCAL)).toEqual([EGGBOT])
+    await store.settled()
   })
 
   it('ignores a file it cannot read', async () => {

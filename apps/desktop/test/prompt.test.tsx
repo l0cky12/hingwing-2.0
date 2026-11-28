@@ -1,9 +1,13 @@
 import type { PromptId } from '@highwing/hermes/domain'
 import type { ThreadNode } from '@highwing/thread'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
-import { Node, type AskAgain } from '../src/renderer/chat/Thread'
-import { NONE_OPEN } from '../src/renderer/chat/open'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../src/renderer/store', async original => ({ ...(await original<typeof import('../src/renderer/store')>()), useTopic: () => undefined }))
+
+const { Node } = await import('../src/renderer/chat/Thread')
+const { NONE_OPEN } = await import('../src/renderer/chat/open')
+type AskAgain = import('../src/renderer/chat/Thread').AskAgain
 
 const question = (busy: boolean): ThreadNode => ({
   kind: 'prompt', key: 't1/3',
@@ -17,12 +21,13 @@ const markup = (node: ThreadNode) =>
   renderToStaticMarkup(<Node node={node} endTone="asking" elapsed={null} open={NONE_OPEN} onToggle={() => {}} onAnswer={async () => undefined} onAskAgain={async () => false} helpers={null} />)
 
 describe('a question that takes several answers', () => {
-  it('is a group named by its heading, with a checkbox per choice and one for Other', () => {
+  it('is a group named by its heading, with a checkbox per choice and a box named Other under them, with no Other option', () => {
     const html = markup(question(false))
     expect(html).toContain('role="group" aria-label="Hermes has a question"')
     expect(html).toContain('<legend>Pick all that apply</legend>')
-    expect(html.match(/type="checkbox"/g)).toHaveLength(3)
-    expect(html).toMatch(/<input type="checkbox"\/>Other<\/label>/)
+    expect(html.match(/type="checkbox"/g)).toHaveLength(2)
+    expect(html).not.toContain('Other</label>')
+    expect(html).toMatch(/production<\/label><textarea class="typed" rows="1" aria-label="Other: your answer" placeholder="Other: write your own answer…"><\/textarea>/)
   })
 
   it('has nothing to send until a box is checked, and can always be skipped', () => {

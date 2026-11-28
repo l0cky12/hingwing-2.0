@@ -1,16 +1,16 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Draft } from '../src/ipc-contract'
 import { draftStore, readDraft } from '../src/main/drafts'
+import { tempDir } from '../../../scripts/temp-dir'
 
 const draftOf = (key: string, bot: string, text: string) => ({ key, bot, text, attachments: [], quote: null }) as unknown as Draft
 const SHOT = { id: 'a-1', name: 'error.png', kind: 'image', size: 2048 } as const
 const CHAT = draftOf('chat:local-0102', 'research', 'half a thought')
 const UNSTARTED = draftOf('bot:research', 'research', 'Rename every photo')
 const text = (value: unknown) => JSON.stringify(value)
-const emptyDir = () => join(mkdtempSync(join(tmpdir(), 'highwing-drafts-')), 'drafts')
+const emptyDir = () => join(tempDir('highwing-drafts-'), 'drafts')
 const filesIn = (dir: string) => readdirSync(dir).sort()
 const fileFor = (dir: string, draft: Draft) => join(dir, filesIn(dir).find(name => readFileSync(join(dir, name), 'utf8').includes(`"key":"${draft.key}"`))!)
 
