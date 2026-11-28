@@ -5,7 +5,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEve
 import { nameProblem } from '../bots/bot-form'
 import { pictureOf } from '../bots/look'
 import { FaceArt } from '../bots/LookPicker'
-import { petForNewBot, usePetPicture } from '../bots/pet-picture'
+import { useDrawPetQuietly } from '../bots/pictures'
 import { useImage } from '../chat/Image'
 import { connectorsKeys } from '../keys'
 import { line } from '../setup/ConnectionCard'
@@ -578,16 +578,16 @@ const turnsOn = (template: BotTemplate) => (
   <>Turns on: {template.toolsets.map((toolset, at) => <Fragment key={toolset}>{at > 0 && ', '}<span className="hub-whole">{TOOLSET_WORDS[toolset]}</span></Fragment>)}</>
 )
 
-function TemplatesPanel() {
+export function TemplatesPanel() {
   const [chosen, setChosen] = useState<BotTemplate | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const bots = useTopic('bots')
-  const drawPet = usePetPicture()
+  const drawPet = useDrawPetQuietly(bot => run({ do: 'drawBotPicture', bot }))
   const create = async (template: BotTemplate, answers: TemplateAnswers) => {
     const picture = await pictureOf({ from: 'face', ...template.face }, answers.name).catch(() => null)
     if (picture === null) return UNDRAWN
     const made = await run({ do: 'createFromTemplate', template: template.id, answers, picture })
-    petForNewBot(made, true, drawPet, { name: answers.name, description: template.summary })
+    if (made.ok) drawPet(made.value.bot)
     return made
   }
   const close = () => {

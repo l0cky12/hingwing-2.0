@@ -642,7 +642,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .bot-picture button, .routine-controls button, .routine-edit button, .library-controls button, .library-older, .bot-new { padding: 5px 12px; font-size: var(--text-sm); border-radius: var(--radius-sm); border: 1px solid var(--rule); background: transparent; color: var(--ink); }
 .bot-picture button:hover:not(:disabled), .routine-controls button:hover:not(:disabled), .routine-edit button:hover:not(:disabled), .library-controls button:hover:not(:disabled), .library-older:hover:not(:disabled), .bot-new:hover:not(:disabled) { border-color: var(--ink); }
 .bot-picture button:disabled, .bot-new:disabled { opacity: .45; }
-.bot-picture .form-refused { flex-basis: 100%; }
+.bot-picture .form-refused, .bot-picture .look-hint { flex-basis: 100%; }
 .group-form { width: min(480px, calc(100% - 32px)); }
 .group-form h2 { margin-bottom: 4px; }
 .group-editor h2 { margin-bottom: 16px; }

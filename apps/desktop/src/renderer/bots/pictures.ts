@@ -1,4 +1,4 @@
-import type { BotId } from '@highwing/hermes/domain'
+import type { BotId, CommandOutcome, PetDrawn } from '@highwing/hermes/domain'
 import { useContext, useEffect, useSyncExternalStore } from 'react'
 import { Epoch, run } from '../store'
 
@@ -94,40 +94,21 @@ export function usePicture(bot: BotId | null): string | null {
   return bot !== null && entry?.state === 'loaded' ? entry.url : null
 }
 
-const claims = new Map<string, number>()
-const writes = new Map<string, Promise<unknown>>()
-
-export interface PictureWrites {
-  /** Starts a change to the bot's picture. The check it returns turns false once a later change starts, so a slow pet never overwrites a newer picture. */
-  readonly claim: (bot: BotId) => () => boolean
-  /** Sends a write once the bot's last one is answered: Hermes runs `profiles.set_asset` on a worker pool, so the order writes arrive in is not the order they land in. */
-  readonly write: <T>(bot: BotId, send: () => Promise<T>) => Promise<T>
-}
-
-export function usePictureWrites(): PictureWrites {
-  const epoch = useContext(Epoch)
-  return {
-    claim: bot => {
-      const key = `${epoch} ${bot}`
-      const mine = (claims.get(key) ?? 0) + 1
-      claims.set(key, mine)
-      return () => claims.get(key) === mine
-    },
-    write: (bot, send) => {
-      const key = `${epoch} ${bot}`
-      const done = (writes.get(key) ?? Promise.resolve()).then(send)
-      const settled = done.catch(() => {})
-      writes.set(key, settled)
-      void settled.then(() => { if (writes.get(key) === settled) writes.delete(key) })
-      return done
-    }
-  }
-}
-
 export function useForgetPicture(): (bot: BotId) => void {
   const epoch = useContext(Epoch)
   return bot => {
     drop(`${epoch} ${bot}`)
     changed()
   }
+}
+
+/**
+ * Starts a pet draw nobody waits on. Once Hermes keeps the pet, this window drops its copy of the bot's old picture, so each avatar
+ * and the working tip read the new one. A refusal says nothing: Generate pet picture in the bot's profile gives the reason when asked by hand.
+ */
+export function useDrawPetQuietly(draw: (bot: BotId) => Promise<CommandOutcome<PetDrawn>>): (bot: BotId) => void {
+  const forget = useForgetPicture()
+  return bot => void draw(bot).then(outcome => {
+    if (outcome.ok && outcome.value === 'kept') forget(bot)
+  }, () => {})
 }
