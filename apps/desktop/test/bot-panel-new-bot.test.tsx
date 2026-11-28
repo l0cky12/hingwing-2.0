@@ -12,7 +12,7 @@ const slot = <T,>(start: () => T): [T, (next: T | ((held: T) => T)) => void] => 
   if (!hooks.slots.has(key)) hooks.slots.set(key, start())
   return [hooks.slots.get(key) as T, next => hooks.slots.set(key, typeof next === 'function' ? (next as (held: T) => T)(hooks.slots.get(key) as T) : next)]
 }
-const seen = vi.hoisted(() => ({ topics: {} as Record<string, unknown>, commands: [] as WindowCommand[], epochs: [] as unknown[][], edited: null as Promise<unknown> | null, created: null as unknown, saves: [] as unknown[] }))
+const seen = vi.hoisted(() => ({ topics: {} as Record<string, unknown>, commands: [] as WindowCommand[], edited: null as Promise<unknown> | null, created: null as unknown, saves: [] as unknown[], drew: null as Promise<unknown> | null, epochs: [] as number[] }))
 
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
@@ -33,27 +33,30 @@ vi.mock('react', async original => ({
 vi.mock('../src/renderer/store', () => {
   const run = async (command: WindowCommand) => {
     seen.commands.push(command)
-    if (command.do === 'describeBot') return { ok: true, value: { bot: command.bot, name: 'Rae', description: '', persona: '', revision: 1 } }
+    if (command.do === 'describeBot') return { ok: true, value: { bot: command.bot, name: command.bot === 'default' ? 'Emu' : 'Rae', description: '', persona: '', revision: 1 } }
     if (command.do === 'botModels') return { ok: true, value: { options: [{ id: 'careful-large', provider: 'acme', providerName: 'Acme' }], fallback: null } }
     if (command.do === 'editBot' && seen.edited !== null) return seen.edited
     if (command.do === 'createBot' && seen.created !== null) return seen.created
     if (command.do === 'saveLibraryItem') return seen.saves.shift() ?? { ok: true, value: '/home/u/Downloads/notes.md' }
+    if (command.do === 'drawBotPicture' && seen.drew !== null) return seen.drew
     return { ok: true, value: undefined }
   }
   return {
     Epoch: {},
-    pickBotPicture: async (bot: string, at: number) => {
-      seen.epochs.push(['pick', bot, at])
-      return { ok: true, value: 'cancelled' }
-    },
+    pickBotPicture: async () => ({ ok: true, value: 'cancelled' }),
     run,
     runAt: (at: number, command: WindowCommand) => {
-      seen.epochs.push([command.do, at])
+      seen.epochs.push(at)
       return run(command)
     },
     useTopic: (topic: string | null) => (topic === null ? undefined : seen.topics[topic])
   }
 })
+
+vi.mock('../src/renderer/bots/look', async original => ({
+  ...(await original<typeof import('../src/renderer/bots/look')>()),
+  pictureOf: async () => 'data:image/png;base64,iVBORw0KGgo='
+}))
 
 const { TopBar } = await import('../src/renderer/chrome/Chrome')
 
@@ -65,6 +68,7 @@ interface Props {
   readonly onSubmit?: (event: { readonly preventDefault: () => void }) => void
   readonly onClose?: () => void
   readonly onCreate?: (draft: BotDraft, picture: string) => Promise<unknown>
+  readonly onLook?: (look: unknown) => void
 }
 interface Drawn { readonly type: string; readonly props: Props }
 
@@ -103,10 +107,10 @@ const OPEN: OpenChat = { shown: { kind: 'bot', bot: RAE, sessionId: 's1' as neve
 beforeEach(() => {
   hooks.slots.clear()
   seen.commands = []
-  seen.epochs = []
   seen.edited = null
   seen.created = null
   seen.saves = []
+  seen.drew = null
   seen.topics = { open: OPEN, bots: listed(fact('rae', 'Rae')), 'session:s1': { title: 'Bot Chat' } }
   vi.stubGlobal('document', { querySelector: () => null })
 })
@@ -133,26 +137,6 @@ describe("the open bot's profile panel", () => {
     const draft: BotDraft = { name: 'Sam', description: '', model: null, persona: '' }
     await drawn.find(({ type }) => type === 'NewBotForm')!.props.onCreate!(draft, 'data:image/png;base64,')
     expect(seen.commands.at(-1)).toEqual({ do: 'createBot', draft, picture: 'data:image/png;base64,' })
-  })
-
-  it("asks Hermes to draw the open bot's pet from its Generate pet picture button, and says so while it waits", async () => {
-    button('Details for Rae')!.props.onClick!()
-    await settle()
-    expect(button('Generate pet picture')!.props['disabled']).toBe(false)
-    button('Generate pet picture')!.props.onClick!()
-    expect(button('Drawing…')!.props['disabled']).toBe(true)
-    expect(button('Upload picture')!.props['disabled']).toBe(true)
-    await settle()
-    expect(seen.commands.at(-1)).toMatchObject({ do: 'generatePicture', prompt: expect.stringContaining('named Rae,') })
-    expect(button('Generate pet picture')!.props['disabled']).toBe(false)
-  })
-
-  it("sends Upload picture with the epoch of the connection the panel was opened on", async () => {
-    button('Details for Rae')!.props.onClick!()
-    await settle()
-    button('Upload picture')!.props.onClick!()
-    await settle()
-    expect(seen.epochs.at(-1)).toEqual(['pick', 'rae', 0])
   })
 
   it('keeps New bot… off while Save is out, since the save landing closes the panel', async () => {
@@ -241,5 +225,89 @@ describe("the open bot's Library tab", () => {
     list().onSave(ROW)
     await settle()
     expect(said(), 'a save the user called off says nothing, and the refusal before it is gone').toEqual([])
+  })
+})
+
+describe("Generate pet picture in a bot's profile", () => {
+  const refused = () => screen().find(({ type, props }) => type === 'p' && props['role'] === 'alert')
+  const droppedLine = () => screen().find(({ type, props }) => type === 'p' && props['role'] === 'status' && textOf(props.children).includes("wasn't kept"))
+  const answer = () => {
+    let settled: (outcome: unknown) => void = () => {}
+    seen.drew = new Promise(resolve => { settled = resolve })
+    return (outcome: unknown) => settled(outcome)
+  }
+
+  it('asks Hermes to draw one for the bot, says it is drawing while the picture buttons wait, then says why Hermes could not', async () => {
+    button('Details for Rae')!.props.onClick!()
+    await settle()
+    const settled = answer()
+    button('Generate pet picture')!.props.onClick!()
+    expect(seen.commands.at(-1)).toEqual({ do: 'drawBotPicture', bot: 'rae' })
+    expect(['Upload picture', 'Drawing…'].map(name => button(name)!.props['disabled'])).toEqual([true, true])
+
+    settled({ ok: false, refusal: { kind: 'rejected', message: "Hermes couldn't draw a pet: The image provider is out of credit." } })
+    await settle()
+    expect(button('Drawing…')).toBeUndefined()
+    expect(textOf(refused()?.props.children)).toBe("Hermes couldn't draw a pet: The image provider is out of credit.")
+    expect(button('Generate pet picture')!.props['disabled']).toBe(false)
+  })
+
+  it('shows nothing more once the pet is kept, and says why when it was thrown away for a picture changed meanwhile', async () => {
+    button('Details for Rae')!.props.onClick!()
+    await settle()
+    for (const [value, said] of [['dropped', "The picture changed while Hermes drew, so the pet wasn't kept."], ['kept', undefined]] as const) {
+      const settled = answer()
+      button('Generate pet picture')!.props.onClick!()
+      settled({ ok: true, value })
+      await settle()
+      expect(button('Drawing…'), value).toBeUndefined()
+      expect(refused(), value).toBeUndefined()
+      expect(said === undefined ? droppedLine() : textOf(droppedLine()?.props.children), value).toBe(said)
+    }
+  })
+
+  it('is there for the default bot too', async () => {
+    seen.topics = { ...seen.topics, open: { ...OPEN, shown: { kind: 'bot', bot: 'default' as BotId, sessionId: 's1' as never } }, bots: listed(fact('default', 'Emu', { isDefault: true }), fact('rae', 'Rae')) }
+    button('Details for Emu')!.props.onClick!()
+    await settle()
+    button('Generate pet picture')!.props.onClick!()
+    expect(seen.commands.at(-1)).toEqual({ do: 'drawBotPicture', bot: 'default' })
+  })
+})
+
+describe('a bot made from the New bot form', () => {
+  const SAM: BotDraft = { name: 'Sam', description: '', model: null, persona: '' }
+  const newBotForm = async () => {
+    button('Details for Rae')!.props.onClick!()
+    await settle()
+    button('New bot…')!.props.onClick!()
+    await settle()
+  }
+  const lookPicker = () => screen().find(({ type }) => type === 'LookPicker')!
+  const submit = () => (screen().find(({ type, props }) => type === 'BotForm' && props['title'] === 'New bot')!.props.onSubmit as unknown as (draft: BotDraft) => Promise<unknown>)(SAM)
+  const asked = () => seen.commands.filter(command => command.do === 'drawBotPicture')
+
+  it('gets a pet from Hermes once it is made with the default look', async () => {
+    await newBotForm()
+    seen.created = { ok: true, value: { bot: 'sam', warnings: [] } }
+    await submit()
+    expect(seen.commands.map(command => command.do).slice(-2)).toEqual(['createBot', 'drawBotPicture'])
+    expect(asked()).toEqual([{ do: 'drawBotPicture', bot: 'sam' }])
+  })
+
+  it('keeps the look the user picked, and asks for no pet', async () => {
+    await newBotForm()
+    lookPicker().props.onLook!({ from: 'face', shape: 'pill', color: 'coral' })
+    seen.created = { ok: true, value: { bot: 'sam', warnings: [] } }
+    await submit()
+    expect(seen.commands.at(-1)?.do).toBe('createBot')
+    expect(asked()).toEqual([])
+  })
+
+  it('asks for no pet when Hermes did not make the bot', async () => {
+    await newBotForm()
+    seen.created = { ok: false, refusal: { kind: 'rejected', message: 'A bot with that name already exists.' } }
+    await submit()
+    expect(asked()).toEqual([])
   })
 })

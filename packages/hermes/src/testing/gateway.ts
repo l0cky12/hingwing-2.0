@@ -693,6 +693,9 @@ function activeRows(rows: readonly Obj[]): readonly Obj[] {
 /** An editor call's refusal, which carries no `data` (tui_gateway/server.py:751-753). */
 const refusedProfile = (code: number, message: string) => new Refused(message, { code, message })
 
+/** agent/pet/generate/imagegen.py:126-130 */
+const NO_PET_BACKEND = 'Pet generation needs an image backend that supports reference images. Open `hermes tools` → Image Generation and configure Nous Portal, OpenRouter, or OpenAI (gpt-image-2) with an API key.'
+
 /** `_is_petdex_host` (agent/pet/store.py:215-221) */
 function petdexHost(url: string): boolean {
   try {
@@ -898,6 +901,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   'pet.gallery': (gateway, socket) => gateway.petGallery(socket),
   /** tui_gateway/methods_session.py:1557-1563 */
   'pet.thumb': (gateway, socket, params) => gateway.petThumb(socket, params),
+  'pet.generate': (gateway, socket, params) => gateway.petGenerate(socket, params),
   /** tui_gateway/methods_tools.py binds these to agent/learning_mutations.py. A profile key is not one of their params. */
   'learning.frames': (gateway, socket) => gateway.learning('learning.frames', socket).frames(),
   // A `memory:` id names a memory entry. Any other names a skill of the profile the gateway runs as (agent/learning_mutations.py:139-159).
@@ -1070,6 +1074,7 @@ export class ScriptedGateway {
    * and answers it again there with no `url` (agent/pet/store.py:63-70, :233-235).
    */
   private readonly thumbsKept = new Set<string>()
+  private petTokens = 0
   private clash: { readonly title: string; left: number } | undefined
   private readonly botChats = new Map<string, EchoChat>()
   private readonly newChats = new Map<string, EchoChat>()
@@ -1213,7 +1218,7 @@ export class ScriptedGateway {
     if ('result' in reply && reply.result instanceof Later) {
       const { ms, result } = reply.result
       this.options.clock.setTimeout(() => {
-        if (this.sockets.has(socket)) socket.peer.write({ jsonrpc: '2.0', id, result })
+        if (this.sockets.has(socket)) socket.peer.write({ jsonrpc: '2.0', id, ...(result instanceof Refused ? { error: result.wire } : { result }) })
       }, ms)
     } else {
       socket.peer.write({ jsonrpc: '2.0', id, ...reply })
@@ -2546,6 +2551,35 @@ export class ScriptedGateway {
     const thumb = (installed || fetched || this.thumbsKept.has(kept)) && Object.hasOwn(pets.thumbs, slug) ? pets.thumbs[slug] : undefined
     if (thumb !== undefined) this.thumbsKept.add(kept)
     return after(pets.delay_ms, thumb === undefined ? { ok: false, slug } : { ok: true, slug, dataUri: thumb })
+  }
+
+  /**
+   * `pet.generate` (tui_gateway/methods_session.py:1613-1663), served with the pets and drawn from `images`. With no image model
+   * it fails as Hermes does when no backend can draw (agent/pet/generate/imagegen.py:126-130), and `error` fails in those words
+   * after `delay_ms`. A draw writes the token-only `pet.generate.progress`, the one with the draft after `delay_ms`, then the reply.
+   */
+  petGenerate(socket: Socket, params: Obj): unknown {
+    const { pets, images } = this.fixture.header
+    if (pets === undefined || socket.reach === 'profile') throw unknownMethod('pet.generate')
+    if (!(typeof params.prompt === 'string' && params.prompt.trim() !== '') && !isText(params.referenceImage)) throw refusedProfile(4004, 'missing prompt')
+    if (images === undefined || !images.available) throw refusedProfile(5031, NO_PET_BACKEND)
+    const ms = images.delay_ms ?? 0
+    const failed = (words: string) => {
+      if (ms === 0) throw refusedProfile(5031, words)
+      return new Later(ms, refusedProfile(5031, words))
+    }
+    if (images.error !== undefined) return failed(images.error)
+    if (images.picture === undefined) return failed('generation produced no usable drafts')
+    const token = `pet${String(++this.petTokens).padStart(9, '0')}`
+    const count = isInt(params.count) ? Math.max(1, Math.min(4, params.count)) : 4
+    const draft = { index: 0, dataUri: images.picture }
+    const progress = (payload: Obj) => {
+      if (this.sockets.has(socket)) socket.peer.write({ jsonrpc: '2.0', method: 'event', params: { type: 'pet.generate.progress', session_id: '', payload } })
+    }
+    progress({ token, count })
+    if (ms === 0) progress({ token, count, ...draft })
+    else this.options.clock.setTimeout(() => progress({ token, count, ...draft }), ms)
+    return after(ms, { ok: true, token, drafts: [draft] })
   }
 
   getAsset(socket: Socket, params: Obj): unknown {

@@ -75,7 +75,7 @@ export function useTopic<T extends Topic>(topic: T | null): TopicValue<T> | unde
 
 export const runAt = <C extends WindowCommand>(at: number, command: C) => window.highwing.run(command, at)
 export const run = <C extends WindowCommand>(command: C) => runAt(epoch, command)
-export const pickBotPicture = (bot: BotId, at: number) => window.highwing.pickBotPicture(bot, at)
+export const pickBotPicture = (bot: BotId) => window.highwing.pickBotPicture(bot, epoch)
 export const transcribe = (recording: Recording) => window.highwing.transcribe(recording, epoch)
 export const editRoutine = (bot: BotId, routine: RoutineId, edit: RoutineEdit) => window.highwing.editRoutine(bot, routine, edit, epoch)
 export const commandRules = (bot: BotId | null) => window.highwing.commandRules(bot, epoch)

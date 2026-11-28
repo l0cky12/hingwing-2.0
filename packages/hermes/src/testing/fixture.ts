@@ -121,7 +121,8 @@ export interface Fixture {
     /** Every `profiles.set_asset` that stores a picture fails with 5065 and these words, as Hermes does when it cannot write the file. */
     readonly assetFails?: string
     /**
-     * What `image.generate` answers. Absent: the gateway refuses it as an unknown method, as a Hermes without it does.
+     * What `image.generate` answers, and what `pet.generate` draws from when `pets` is set. Absent: the gateway refuses
+     * `image.generate` as an unknown method, as a Hermes without it does, and `pet.generate` finds no image backend.
      * A socket bound to one profile is refused it too, since it reaches no legacy handler.
      */
     readonly images?: Images
@@ -133,7 +134,10 @@ export interface Fixture {
     readonly display?: Display
     /** What `llm.oneshot` answers. Absent: the gateway refuses it as an unknown method, as a Hermes without it does, and so does a socket bound to one profile. */
     readonly oneshot?: Oneshot
-    /** What `pet.gallery` and `pet.thumb` answer. Absent: the gateway refuses both as unknown methods, as a Hermes without pets does. */
+    /**
+     * What `pet.gallery` and `pet.thumb` answer. With it the gateway also serves `pet.generate`, drawn from `images`. Absent: the
+     * gateway refuses all three as unknown methods, as a Hermes without pets does.
+     */
     readonly pets?: Pets
     /**
      * The Connect apps window's catalog and accounts. Absent: `connectors.catalog`, `connectors.accounts`,
@@ -245,9 +249,9 @@ export interface Fixture {
 }
 
 /**
- * `available`: Hermes has an image model. `picture`: the data URL a generation answers as `image_data`. Absent, the
- * download failed, so the reply names only the backend's `image`. `error`: every generation fails with these words.
- * `delay_ms`: how long a generation takes (default 0).
+ * `available`: Hermes has an image model. `picture`: the data URL a generation answers as `image_data`, and the draft a pet
+ * draw answers. Absent, the download failed, so the reply names only the backend's `image`, and a pet draw has no usable draft.
+ * `error`: every generation and pet draw fails with these words. `delay_ms`: how long a generation or a pet draw takes (default 0).
  */
 export interface Display { readonly [profile: string]: { readonly running: boolean; readonly thumbnail?: string } }
 export interface Images { readonly available: boolean; readonly picture?: string; readonly error?: string; readonly delay_ms?: number }
