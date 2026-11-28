@@ -1,7 +1,7 @@
 import type { AdmissionId } from '@highwing/hermes/domain'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { QueuedRow } from '../src/renderer/chat/Thread'
+import type { QueuedRow } from '../src/renderer/composer/QueuedStrip'
 import { editingOf, removalWords, type EditTarget } from '../src/renderer/composer/edit'
 import { RemoveDialog } from '../src/renderer/composer/RemoveDialog'
 

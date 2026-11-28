@@ -213,8 +213,6 @@ main { overflow-y: auto; scrollbar-gutter: stable both-edges; scrollbar-width: t
 .turn > .thread { content-visibility: auto; contain-intrinsic-size: auto 400px; overflow-clip-margin: 240px; }
 .turn + .turn { margin-top: 44px; }
 .turn.pending .request { color: var(--graphite); }
-.queued { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-left: var(--col); }
-.queued .notice { margin: 0; }
 .earlier { display: block; margin: 0 0 28px var(--col); padding: 0; border: 0; background: none; color: var(--graphite); }
 .notice { color: var(--graphite); margin: 4px 0; }
 .notice.caution { color: var(--caution); }
@@ -244,6 +242,7 @@ main { overflow-y: auto; scrollbar-gutter: stable both-edges; scrollbar-width: t
 .thread > :first-child::after { top: 8px; }
 .thread > :last-child::after { bottom: auto; height: 18px; }
 .thread > :is(.notice, .err) { margin: 0; }
+.thread > .steered { margin: -4px 0 0 12px; font-size: var(--text-sm); }
 .thread > .steer { margin: 0; padding-left: 10px; border-left: 2px solid var(--rule); color: var(--graphite); font-family: var(--prompt-font); font-size: calc(14px * var(--prompt-scale)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .turn.interlude .thread > *::after { display: none; }
 .thread > .step::before, .thread > .group::before, .thread > .approval::before {
@@ -551,9 +550,9 @@ button.file-open:hover { color: var(--signal); text-decoration: underline; text-
 .react-pick button:hover { background: var(--paper); }
 .react-pick button[aria-pressed="true"], .reaction { border-color: var(--rule); background: var(--signal-soft); }
 button.reaction:hover:not(:disabled) { border-color: var(--signal); }
-.new-chat, .queued button { padding: 2px 10px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--sheet); color: var(--ink); font: 500 var(--text-sm)/1.5 var(--sans); }
-:is(.new-chat, .queued button):hover:not(:disabled) { background: var(--paper); }
-:is(.new-chat, .queued button):disabled { color: var(--graphite); }
+.new-chat, .queued-actions button { padding: 2px 10px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--sheet); color: var(--ink); font: 500 var(--text-sm)/1.5 var(--sans); }
+:is(.new-chat, .queued-actions button):hover:not(:disabled) { background: var(--paper); }
+:is(.new-chat, .queued-actions button):disabled { color: var(--graphite); }
 .relay-reply { position: relative; max-width: calc(100% - var(--col)); margin-left: var(--col); }
 .said-by > .relay-from { margin-bottom: 4px; }
 .group-turn .thread > :only-child::after { display: none; }
@@ -813,6 +812,19 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .presses { display: flex; gap: 8px; }
 :is(.process-head, .presses) button:hover:not(:disabled) { background: var(--paper); }
 :is(.process-head, .presses) button:disabled { color: var(--graphite); }
+/* Hermes's queue for this chat sits over the message box, out of the thread's scroll, on a tinted sheet so a waiting message never reads as a sent one. */
+.queued-strip { max-width: var(--chat-width); max-height: 30vh; overflow-y: auto; box-sizing: border-box; margin: 0 auto 10px; padding: 0 28px 0 calc(28px + var(--col)); font: var(--text-md)/1.45 var(--sans); }
+.queued-strip > * { margin: 0; }
+.queued-head { padding: 0 0 4px 2px; font: 600 var(--text-sm)/1.4 var(--sans); color: var(--graphite); }
+.queued-strip ul { display: grid; gap: 6px; padding: 0; list-style: none; }
+.queued-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 8px 10px 8px 12px; border: 1px dashed var(--signal); border-radius: var(--radius-sm); background: var(--signal-soft); }
+.queued-row.lost { border-color: var(--caution); background: var(--caution-soft); }
+.queued-row p { margin: 0; }
+.queued-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--prompt-font); color: var(--ink); }
+.queued-state { grid-column: 1; display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: var(--text-sm); color: var(--graphite); }
+.queued-state .tag { font-weight: 600; color: var(--signal); }
+.queued-row.lost .queued-state .tag { font-weight: 400; color: var(--caution); }
+.queued-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .stack-said { max-width: var(--chat-width); box-sizing: border-box; margin: 0 auto 10px; padding: 0 28px 0 calc(28px + var(--col)); font: var(--text-sm)/1.4 var(--sans); color: var(--graphite); }
 .stack-said:empty { margin: 0; }
 .stack-said.err { color: var(--brick); }
@@ -862,6 +874,16 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 :is(.model, .status-stack) .confirm button { padding: 4px 12px; border: 0; border-radius: var(--radius-sm); background: transparent; font: inherit; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); cursor: pointer; }
 :is(.model, .status-stack) .confirm button.primary { background: var(--ink); color: var(--sheet); box-shadow: none; }
 .model .err, .approvals-mode .err { margin: 0; }
+.send-menu { position: relative; display: flex; }
+.pill .send-more { flex: none; display: grid; place-items: center; width: 20px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--graphite); }
+.pill .send-more:hover:not(:disabled), .pill .send-more[aria-expanded="true"] { color: var(--ink); background: var(--paper); }
+.pill .send-more:disabled { opacity: .45; }
+.send-menu .pop { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 5; display: grid; min-width: 240px; padding: 6px 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-md); box-shadow: var(--shadow-2); color: var(--ink); }
+.send-menu .choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 14px; border: 0; background: transparent; font: var(--text-md)/1.4 var(--sans); color: inherit; text-align: left; }
+.send-menu .choice:hover:not(:disabled), .send-menu .choice:focus-visible { background: var(--paper); }
+.send-menu .choice:disabled { color: var(--graphite); }
+.send-menu .mark { color: var(--signal); }
+.send-menu p { margin: 6px 14px 2px; font-size: var(--text-sm); color: var(--graphite); }
 .knob .pop { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 5; min-width: 200px; max-height: var(--pop-room); overflow-y: auto; padding: 8px 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-md); box-shadow: var(--shadow-2); color: var(--ink); }
 .knob [role="radiogroup"] + .switches { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule); }
 .knob .pop p { margin: 8px 14px 2px; color: var(--graphite); }
@@ -1247,7 +1269,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
   .bar { gap: 8px; padding: 10px 16px; }
   .banner { padding: 9px 16px; }
   #transcript { padding-left: 16px; padding-right: 16px; }
-  .composer :is(.refusal, .busy), .slash-anchor, .slash-output, .editing, .chips, .attach-refused, .drop-line, .sides, .examples, .computer-card, .status-stack, .stack-said { padding: 0 16px 0 calc(16px + var(--col)); }
+  .composer :is(.refusal, .busy), .slash-anchor, .slash-output, .editing, .chips, .attach-refused, .drop-line, .sides, .examples, .computer-card, .status-stack, .queued-strip, .stack-said { padding: 0 16px 0 calc(16px + var(--col)); }
   .composer > .box { margin: 0 16px 0 calc(16px + var(--col)); }
   .setup { padding: 36px 16px 40px; }
   textarea { min-width: 0; }
