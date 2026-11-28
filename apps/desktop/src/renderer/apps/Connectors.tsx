@@ -1,5 +1,5 @@
 import {
-  APPROVAL_WORDS, BOT_TEMPLATES, botsIn, CONNECTOR_FILTERS, connectorsView, pluginsView, scheduleWords, shownBot, shownChat, STANDING_WORDS, TOOLSET_WORDS, type BotCreated, type BotTemplate, type TemplateAnswers, type CatalogPlugin, type CommandOutcome, type AppEntry, type AppsBoard, type BotId, type Bots, type ConnectorFilter, type ConnectorShelf, type ConnectorsQuery, type ConnectorsView, type ServerSetup, type SessionId, type Toolset, type ToolServer
+  APPROVAL_WORDS, BOT_TEMPLATES, botsIn, CONNECTOR_FILTERS, connectorsView, pluginsView, scheduleWords, shownBot, shownChat, STANDING_WORDS, TOOLSET_WORDS, type BotCreated, type BotTemplate, type TemplateAnswers, type CatalogPlugin, type CommandOutcome, type AppEntry, type AppsBoard, type BotId, type Bots, type ConnectorFilter, type ConnectorShelf, type ConnectorsQuery, type ConnectorsView, type ServerSetup, type SessionId, type Toolset, type ToolServer, webNote
 } from '@highwing/hermes/domain'
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameProblem } from '../bots/bot-form'
@@ -539,6 +539,7 @@ interface ToolsetListProps {
 }
 
 export function ToolsetList({ name, toolsets, locked, of }: ToolsetListProps) {
+  const web = webNote(toolsets)
   return (
     <>
       {locked === null ? <p className="hub-lead">{`Changes reach each of ${name}'s chats from its next message. Group chats keep the tools they started with.`}</p> : <p className="hub-note">{locked}</p>}
@@ -546,7 +547,10 @@ export function ToolsetList({ name, toolsets, locked, of }: ToolsetListProps) {
       {toolsets.length > 0 && (
         <ul className="hub-grid">
           {toolsets.map(toolset => locked === null ? (
-            <Card key={toolset.name} name={toolset.label} {...(toolset.place === null ? {} : { kind: toolset.place })} detail={toolset.description}>
+            <Card
+              key={toolset.name} name={toolset.label} {...(toolset.place === null ? {} : { kind: toolset.place })} detail={toolset.description}
+              lines={toolset.name === 'web' && web !== null ? [web] : []}
+            >
               <input type="checkbox" role="switch" className="hub-switch" aria-label={`Use ${toolset.label}`} {...of(toolset)} />
             </Card>
           ) : (
