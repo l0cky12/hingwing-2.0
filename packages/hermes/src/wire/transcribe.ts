@@ -24,7 +24,7 @@ export const CANT_TRANSCRIBE: Outcome<never> = {
   ok: false, refusal: { kind: 'unsupported', message: "This Hermes can't turn speech into text for Highwing. Update Hermes, then try again." }
 }
 
-const sentence = (words: string) => (/[.!?]$/.test(words) ? words : `${words}.`)
+export const sentence = (words: string) => (/[.!?]$/.test(words) ? words : `${words}.`)
 
 /** What Hermes's answer means. An empty transcript is a success: Hermes heard no words. */
 export function transcriptOf(status: number, body: unknown): Outcome<string> {

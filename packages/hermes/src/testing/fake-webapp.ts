@@ -6,7 +6,7 @@
  * - `/auth/native/authorize` takes S256 only, and a redirect that is http to a loopback IP literal;
  * - a code works once, for 120 s, and only with the verifier of its challenge;
  * - a refresh token works once: each refresh returns a new pair and ends the old one;
- * - `/api/auth/ws-ticket`, the kanban board, the toolset routes and `/api/config` answer 401 without the bearer of a live sign-in;
+ * - `/api/auth/ws-ticket`, the kanban board, the toolset routes, `/api/config` and the download route answer 401 without the bearer of a live sign-in;
  * - the socket is behind the loopback gate: one single-use ticket, no `Origin`.
  * It has no sign-in page. Its user is `browse`, which follows the authorize address as the browser
  * of a user who signs in at once.
@@ -18,7 +18,9 @@ import type { AddressInfo } from 'node:net'
 import { RULES_PATH } from '../domain/rules'
 import { BOARD_PATH } from '../domain/tasks'
 import { parseGatewayUrl, type GatewayUrl, type UrlFailure } from '../domain/reach'
+import { DOWNLOAD_PATH } from '../wire/download'
 import { TICKET_PREFIX, type Clock } from '../wire/link'
+import { downloadAnswer, sendDownload } from './files'
 import type { Front, Loopback } from './loopback'
 import { configCall } from './rules'
 
@@ -105,6 +107,7 @@ type Reply =
   | { readonly status: number; readonly json: unknown }
   | { readonly status: 200; readonly html: string }
   | { readonly status: 302; readonly location: string }
+  | { readonly download: Parameters<typeof sendDownload>[1] }
 
 const refused = (status: number, detail: string): Reply => ({ status, json: { detail } })
 const s256 = (verifier: string) => createHash('sha256').update(verifier).digest('base64url')
@@ -160,6 +163,7 @@ export async function fakeWebapp(
 ): Promise<FakeWebapp> {
   const scenario = WEBAPP_SCENARIOS[name]
   const prefix = options.prefix ?? ''
+  const { drive } = gateway
   const secrets: string[] = []
   const requests: string[] = []
   const urls: string[] = []
@@ -261,7 +265,11 @@ export async function fakeWebapp(
     [`GET ${RULES_PATH}`]: asked => configReply(asked, 'GET'),
     [`PUT ${RULES_PATH}`]: asked => configReply(asked, 'PUT'),
     [`GET ${BOARD_PATH}`]: ({ bearer }) =>
-      live(bearer) ? { status: 200, json: { columns: [{ name: 'todo', tasks: [] }] } } : UNAUTHORIZED
+      live(bearer) ? { status: 200, json: { columns: [{ name: 'todo', tasks: [] }] } } : UNAUTHORIZED,
+    /** A bearer reaches every profile, so an omitted `profile` is the launch profile's. */
+    ...(drive === null ? {} : {
+      [`GET ${DOWNLOAD_PATH}`]: ({ bearer, query }: Asked): Reply => (live(bearer) ? { download: downloadAnswer(drive, query, query.get('profile') ?? 'default') } : UNAUTHORIZED)
+    })
   }
 
   const serve = async (request: IncomingMessage, response: ServerResponse) => {
@@ -271,6 +279,7 @@ export async function fakeWebapp(
     const route = pathname.startsWith(`${prefix}/`) ? routes[`${request.method} ${pathname.slice(prefix.length)}`] : undefined
     const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1] ?? null
     const reply = route === undefined ? refused(404, 'Not Found') : route({ query: searchParams, bearer, body: await bodyOf(request) })
+    if ('download' in reply) return sendDownload(response, reply.download)
     if ('location' in reply) return void response.writeHead(reply.status, { location: reply.location }).end()
     if ('html' in reply) return void response.writeHead(reply.status, { 'content-type': 'text/html; charset=utf-8' }).end(reply.html)
     response.writeHead(reply.status, { 'content-type': 'application/json' }).end(JSON.stringify(reply.json))

@@ -3,12 +3,15 @@
  * `/api/ws` (gateway/run_api.py:466-496). The client reaches it through the real `dialWith`.
  * A request that carries a `native-http` ticket meets the gate of hermes_cli/dashboard_auth/native_http.py:
  * one ticket, no `Origin`, used once and within 30 s, and any profile it names the one the ticket was minted for.
- * It then reaches `/api/config`, served from the scripted gateway's command rules.
+ * It then reaches `/api/config`, served from the scripted gateway's command rules, and `/api/fs/download`, served from the
+ * fixture header's `files` when it has them.
  */
 import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { DOWNLOAD_PATH } from '../wire/download'
 import { GATEWAY_PROTOCOL, TICKET_PREFIX, type Clock, type Endpoint, type Reach } from '../wire/link'
+import { downloadAnswer, sendDownload, type Drive } from './files'
 import { ABNORMAL_CLOSE, type ScriptedGateway } from './gateway'
 import { configCall } from './rules'
 
@@ -46,6 +49,8 @@ export interface Loopback {
   mint(reach: Reach): Endpoint
   /** The scripted gateway's command rules, which `/api/config` serves. null: none. */
   readonly rules: ScriptedGateway['rules']
+  /** The fixture header's `files` and the chats that own them, which `/api/fs/download` serves. null: a Hermes with no such route. */
+  readonly drive: Drive | null
   /** The gateway's HTTP listener, as a hello names it, and a single-use `native-http` ticket for it. `profile` null: the profile the gateway launched in. */
   readonly http: { readonly origin: string; mint(profile: string | null): string }
   readonly upgrades: readonly Upgrade[]
@@ -68,6 +73,8 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock): Promise<
   const upgrades: Upgrade[] = []
   let front = NO_FRONT
 
+  const { files, chats = {} } = gateway.fixture.header
+  const drive = files === undefined ? null : { files, chats }
   const httpLive = new Map<string, { readonly expires: number; readonly profile: string | null }>()
   const redeemHttp = (ticket: string | undefined) => {
     const held = ticket === undefined ? undefined : httpLive.get(ticket)
@@ -124,6 +131,7 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock): Promise<
     }
     const named = [...searchParams.getAll('profile'), ...(json !== null && typeof json === 'object' && 'profile' in json ? [(json as { profile: unknown }).profile] : [])]
     if (!named.every(value => ownProfile(value, grant.profile))) return answer(response, 403, { detail: 'profile_scope_mismatch' })
+    if (request.method === 'GET' && pathname === DOWNLOAD_PATH && drive !== null) return sendDownload(response, downloadAnswer(drive, searchParams, grant.profile ?? gateway.home))
     const reply = configCall(gateway.rules, { method: request.method ?? 'GET', path: pathname, profile: grant.profile, json })
     if (reply === null) return answer(response, 404, { detail: 'Not Found' })
     answer(response, reply.status, reply.body)
@@ -152,6 +160,7 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock): Promise<
     instanceId: randomBytes(16).toString('hex'),
     upgrades,
     rules: gateway.rules,
+    drive,
     port,
     front: webapp => { front = webapp },
     http: {

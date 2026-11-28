@@ -2,7 +2,7 @@
  * Runs the fake Hermes machine for a verify run: `tsx scripts/fake-host.ts <scenario> <fixture> [hold]`.
  * It prints one JSON line naming the bin directory of the fake tools, then serves until it is killed.
  * The gateway behind it plays `fixture` at its recorded pace, and appends each frame it is sent, masked, to the file
- * `HIGHWING_FIXTURE_CALLS` names.
+ * `HIGHWING_FIXTURE_CALLS` names. A fixture with `files` also serves Hermes's download route on the gateway's HTTP listener.
  */
 import { appendFileSync } from 'node:fs'
 import { fakeHost, FAKE_HOST, SCENARIOS, type Hold, type ScenarioName } from '../packages/hermes/src/testing/fake-host'

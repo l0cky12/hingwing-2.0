@@ -7,12 +7,14 @@ import { APPROVAL_MODES, type ApprovalMode, type SessionId } from '../domain/ses
 import { systemClock, type Reach } from '../wire/link'
 import { transcriptOf, type Transcribe } from '../wire/transcribe'
 import { isRestScript, type CronRest } from './cron-rest'
+import { isFarFiles, type FarFiles } from './files'
 import { isKanban, type Kanban } from './kanban'
 import type { RulesHeader } from './rules'
 import { isToolsetRows, type ToolsetRow } from './toolset-rows'
 
 export { play, playToEnd, type Moment } from './play'
 export { fixtureCall, noCall } from './calls'
+export { fixtureDownload } from './files'
 export { RuleBook, type RulesHeader } from './rules'
 export { maskedFrame, recordingDialer } from './record'
 export { fixtureLatency, scriptedDialer, type ScriptedDialer, type ScriptOptions } from './script'
@@ -186,6 +188,11 @@ export interface Fixture {
      * lists the chat's toolsets with no switches.
      */
     readonly toolsets?: readonly ToolsetRow[]
+    /**
+     * The files on the Hermes machine, which its download route sends to a chat of the profile that made them. Absent: a Hermes
+     * with no such route, which answers FastAPI's 404 `Not Found`.
+     */
+    readonly files?: FarFiles
     /** Bytes the app's image loader answers with in place of the network and the disk, as base64 under the web URL or absolute path asked for. A key not here is missing. */
     readonly media?: Readonly<Record<string, string>>
     /** What Hermes's speech upload answers: `text` heard (default empty) after `delay_ms` (default 0), or a failure with `error` in its words. Absent: a Hermes with no speech-to-text. */
@@ -445,14 +452,23 @@ export type TurnScript =
 export type Reads = Readonly<Partial<Record<typeof READS[number], unknown>>>
 export const READS = ['process.list', 'session.control.read'] as const
 
+/**
+ * One stored row of a seeded chat. `timestamp`: seconds, by default the chat's `last_active`. A `tool` row with only `text` is a
+ * step stored with no name or arguments. One with a `name` is stored as Hermes stores it (tui_gateway/session_history.py:334-344):
+ * `args`, `content` (Hermes keeps it for write_file and patch) and `timestamp` only when given, and no row id.
+ */
+export type SeedRow =
+  | { readonly role: 'user' | 'assistant'; readonly text: string; readonly timestamp?: number }
+  | { readonly role: 'tool'; readonly text: string }
+  | { readonly role: 'tool'; readonly name: string; readonly args?: Json; readonly content?: string; readonly timestamp?: number }
+
 /** A chat a bot has before the story starts. */
 export interface ChatSeed {
   readonly id: string
   readonly title: string
-  /** Seconds since the epoch, as Hermes stamps a row. Every row of the chat has it. */
+  /** Seconds since the epoch, as Hermes stamps a row: the time of every user and assistant row that names none of its own. */
   readonly last_active: number
-  /** A `tool` row is one step of the turn, stored with no name or arguments. */
-  readonly rows: readonly { readonly role: 'user' | 'assistant' | 'tool'; readonly text: string }[]
+  readonly rows: readonly SeedRow[]
   /** Out of `session.list` unless it asks for hidden chats, as a Bot Chat is. */
   readonly hidden?: boolean
   /** Pinned by the user. A Bot Chat the roster names is pinned unless it is seeded. */
@@ -549,9 +565,15 @@ function parseStep(value: unknown, previousAt: number): FixtureStep | string {
   }
 }
 
+const isSeedRow = (row: unknown): row is SeedRow =>
+  isObject(row) && (row.timestamp === undefined || typeof row.timestamp === 'number')
+  && (row.role === 'tool' && typeof row.name === 'string'
+    ? row.name !== '' && (row.args === undefined || isObject(row.args)) && (row.content === undefined || typeof row.content === 'string')
+    : (row.role === 'user' || row.role === 'assistant' || (row.role === 'tool' && row.timestamp === undefined)) && typeof row.text === 'string')
+
 const isSeed = (value: unknown): value is ChatSeed =>
   isObject(value) && typeof value.id === 'string' && value.id !== '' && typeof value.title === 'string' && typeof value.last_active === 'number'
-  && Array.isArray(value.rows) && value.rows.every(row => isObject(row) && (row.role === 'user' || row.role === 'assistant' || row.role === 'tool') && typeof row.text === 'string')
+  && Array.isArray(value.rows) && value.rows.every(isSeedRow)
   && (value.hidden === undefined || typeof value.hidden === 'boolean')
   && (value.pinned === undefined || typeof value.pinned === 'boolean')
   && (value.asking === undefined || (isObject(value.asking) && typeof value.asking.command === 'string' && typeof value.asking.description === 'string'))
@@ -790,10 +812,11 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   const { reach, homeBotChat } = value
   if (reach !== undefined && reach !== 'host' && reach !== 'profile') return '"reach" must be "host" or "profile"'
   if (homeBotChat !== undefined && typeof homeBotChat !== 'boolean') return '"homeBotChat" must be true or false'
-  const { kanban } = value
+  const { kanban, files } = value
   if (kanban !== undefined && !isKanban(kanban)) return '"kanban" must be { board, tasks }: a kanban board reply, and each card\'s detail reply by task id'
   const { toolsets } = value
   if (toolsets !== undefined && !isToolsetRows(toolsets)) return '"toolsets" must be a list of the rows GET /api/tools/toolsets sends, each with a "name" and a true or false "enabled"'
+  if (files !== undefined && !isFarFiles(files)) return '"files" must map an absolute path to the text of the file'
   const { media, transcribe } = value
   if (transcribe !== undefined && !isOneshot(transcribe)) return '"transcribe" must be { text?, error?, delay_ms? }'
   if (media !== undefined && !(isObject(media) && Object.values(media).every(bytes => typeof bytes === 'string'))) return '"media" must map a url or path to base64 bytes'
@@ -874,7 +897,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(tools === undefined ? {} : { tools: tools as readonly ToolsetSeed[] }),
     ...(listOnly === undefined ? {} : { listOnly }),
     ...(reach === undefined ? {} : { reach }), ...(homeBotChat === undefined ? {} : { homeBotChat }),
-    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }),
+    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(files === undefined ? {} : { files }),
     ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(transcribe === undefined ? {} : { transcribe }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),

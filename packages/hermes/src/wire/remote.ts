@@ -1,7 +1,8 @@
 import { machineOf, type SshHost } from '../domain/reach'
+import type { Download } from './download'
 import { DialError, dialWith, type CallHermes, type Clock, type Dialer, type Mint } from './link'
 import { relay, sshExec, UPGRADE_MS } from './ssh'
-import { callWith, mintWith, transcribeWith, type RunHermes } from './tickets'
+import { callWith, downloadWith, mintWith, transcribeWith, type RunHermes } from './tickets'
 import { TRANSCRIBE_MS, type Transcribe } from './transcribe'
 
 /** A way to reach one gateway, and the processes that way holds. */
@@ -11,6 +12,8 @@ export interface Route {
   readonly transcribe: Transcribe
   /** Calls the gateway's HTTP API as this route's user. */
   readonly call: CallHermes
+  /** One file of a bot's chat from the machine the gateway runs on, through its download route. */
+  readonly download: Download
   /** Ends every process and relay of this route, and refuses later dials. Call it after closing the `Hermes` that dials through it. */
   dispose(): void
 }
@@ -48,12 +51,15 @@ export function remoteRoute(host: SshHost, options: { readonly sshBin?: string; 
       return local
     }
   })
-  const call = callWith(run, async (origin, ms) => {
+  /**
+   * The gateway's loopback HTTP origin, relayed to this computer. The far side stays silent until Hermes answers, so the relay
+   * waits as long as the request may, and never less than an upgrade may.
+   */
+  const forward = async (origin: string, ms: number) => {
     const tunnel = tunnelOf(origin, 'http:')
     if (tunnel === null) throw new Error('Hermes named an HTTP address Highwing cannot forward.')
-    // The far side stays silent until Hermes answers, so the relay waits as long as the request may.
     return `http://127.0.0.1:${await relay(host, tunnel.port, { ...options, signal, firstByteMs: Math.max(ms, UPGRADE_MS) })}`
-  })
+  }
 
   /** A dial that a dispose cut short fails as `dropped`, whatever its killed ssh looked like. */
   const mint: Mint = async request => {
@@ -67,11 +73,11 @@ export function remoteRoute(host: SshHost, options: { readonly sshBin?: string; 
     }
   }
 
-  const transcribe = transcribeWith(run, async origin => {
-    const port = Number(URL.parse(origin)?.port)
-    if (!(port > 0)) throw new DialError('incompatible')
-    return `http://127.0.0.1:${await relay(host, port, { ...options, signal, firstByteMs: TRANSCRIBE_MS })}`
-  })
-
-  return { dial: dialWith(mint), call, transcribe, dispose: () => life.abort() }
+  return {
+    dial: dialWith(mint),
+    call: callWith(run, forward),
+    transcribe: transcribeWith(run, origin => forward(origin, TRANSCRIBE_MS)),
+    download: downloadWith(run, forward),
+    dispose: () => life.abort()
+  }
 }

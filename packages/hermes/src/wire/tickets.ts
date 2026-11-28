@@ -5,7 +5,8 @@
  */
 import { CHECK_FAILURES } from '../domain/reach'
 import { DialError, dialWith, EXIT_KINDS, GATEWAY_PROTOCOL, profiled, TICKET_PREFIX, TicketRefused, type CallHermes, type Clock, type Mint } from './link'
-import { sendWithTicket } from './native-http'
+import { cantReach, DOWNLOAD_FIRST_BYTE_MS, downloadAsk, downloadedOf, unminted, WHOLE_DOWNLOAD_MS, type Download } from './download'
+import { askWithTicket, sendWithTicket } from './native-http'
 import type { Route } from './remote'
 import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, ATTACH, attachedOf, httpTicketOf, NOT_FOUND, originOf, PROBE, probeOf, runTool, SERVE, servedOf, type HermesArgs, type ProbeFailure, type SshRun } from './ssh'
 import { CANT_REACH, CANT_TRANSCRIBE, TRANSCRIBE_MS, TRANSCRIBE_PATH, transcribeBody, transcriptOf, type Transcribe } from './transcribe'
@@ -115,15 +116,45 @@ export function transcribeWith(run: RunHermes, reach: (origin: string) => Promis
   }
 }
 
-/** A fresh ticket per request: Hermes's ticket is single use and lives 30 seconds (gateway-ssh-clients.md, client rule 3). One bound to `ask.profile`'s home when it names one. */
-export function callWith(run: RunHermes, forward: (origin: string, ms: number) => Promise<string>): CallHermes {
+/** A fresh ticket for one request, bound to `profile`'s home when it names one: Hermes's ticket is single use and lives 30 seconds (gateway-ssh-clients.md, client rule 3). */
+async function httpTicket(run: RunHermes, profile: string | null): Promise<{ readonly origin: string; readonly ticket: string }> {
+  const serve = await run(SERVE, { deadlineMs: SERVE_MS, input: askNativeHttp(profile) })
+  const minted = serve.ok ? httpTicketOf(serve.code, serve.stdout) : { refused: null }
+  if ('refused' in minted) throw new TicketRefused(minted.refused)
+  return minted
+}
+
+/**
+ * Where a ticket's request goes: the gateway's `origin`, as this computer reaches it. `ms`: how long Hermes may stay silent
+ * before it starts to answer, which a relay waits.
+ */
+type Forward = (origin: string, ms: number) => Promise<string>
+
+/** A fresh ticket per request, bound to the profile the request names. */
+export function callWith(run: RunHermes, forward: Forward): CallHermes {
   return async ask => {
-    const serve = await run(SERVE, { deadlineMs: SERVE_MS, input: askNativeHttp(ask.profile) })
-    const minted = serve.ok ? httpTicketOf(serve.code, serve.stdout) : { refused: null }
-    if ('refused' in minted) throw new TicketRefused(minted.refused)
+    const minted = await httpTicket(run, ask.profile)
     const { path, json } = profiled(ask)
     const ms = ask.ms ?? READ_MS
     return sendWithTicket(await forward(minted.origin, ms), minted.ticket, { method: ask.method, path, json, ms })
+  }
+}
+
+/** The ticket is bound to the file's bot: the route checks `?profile=` against the profile the ticket was minted for. */
+export function downloadWith(run: RunHermes, forward: Forward): Download {
+  return async (file, signal) => {
+    const ask = downloadAsk(file)
+    try {
+      const minted = await httpTicket(run, ask.profile)
+      const answer = await askWithTicket(await forward(minted.origin, DOWNLOAD_FIRST_BYTE_MS), minted.ticket, { method: ask.method, path: profiled(ask).path, ms: WHOLE_DOWNLOAD_MS, signal }, '*/*')
+      const header = (name: string) => {
+        const value = answer.headers[name]
+        return typeof value === 'string' ? value : null
+      }
+      return await downloadedOf({ status: answer.statusCode ?? 0, header, body: answer }, file)
+    } catch (error) {
+      return error instanceof TicketRefused ? unminted(error.code, file) : cantReach(file)
+    }
   }
 }
 
@@ -136,5 +167,8 @@ export function liveRoute(options: { readonly hermesBin?: string; readonly clock
     return { ok: true, code: EXIT_AS_LOCATOR[tool.end], stdout: '' }
   }
   const here = async (url: string) => url
-  return { dial: dialWith(mintWith(run, { machine: null, forward: here, unprobed: 'attach' })), call: callWith(run, here), transcribe: transcribeWith(run, here), dispose: () => {} }
+  return {
+    dial: dialWith(mintWith(run, { machine: null, forward: here, unprobed: 'attach' })), call: callWith(run, here), transcribe: transcribeWith(run, here), download: downloadWith(run, here),
+    dispose: () => {}
+  }
 }
