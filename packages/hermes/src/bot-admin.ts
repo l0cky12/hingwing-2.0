@@ -1,5 +1,5 @@
 import { refusalOf } from './actor'
-import { GENERATED_MAX_BYTES, MARK_SETS, PICTURE_RULE, type BotCreated, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type PetChoice } from './domain/bots'
+import { GENERATED_MAX_BYTES, MARK_SETS, PICTURE_RULE, type BotCreated, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type PetChoice, type PetDrawn } from './domain/bots'
 import type { Backup, BotModelSettings, Command, ModelMenu, ModelSaved, Outcome, Refusal } from './domain/command'
 import type { BotManagers } from './domain/passwords'
 import type { Plugin, PluginInstalled, PluginSwitched } from './domain/plugins'
@@ -8,9 +8,9 @@ import type { ModelId, ModelOption, SessionId } from './domain/session'
 import type { Skill } from './domain/skills'
 import type { Added, ServerSetup, Tested, ToolServer } from './domain/tool-servers'
 import { NOT_CONNECTED } from './open'
-import { METHOD_NOT_FOUND, Offline, RpcRefusal, type CallHermes, type Connection } from './wire/link'
+import { METHOD_NOT_FOUND, Offline, RpcRefusal, TimedOut, type CallHermes, type Connection } from './wire/link'
 import {
-  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetPicture, parsePets,
+  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDraft, parsePetPicture, parsePets,
   parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
 } from './wire/parse'
 
@@ -273,6 +273,66 @@ export const generatePicture = (conn: Wire, prompt: string): Promise<Outcome<str
 
 export const listPets = (conn: Wire): Promise<Outcome<readonly PetChoice[]>> =>
   guarded(PET_REASONS, async () => ({ ok: true, value: parsePets(await conn.call('pet.gallery', {})) }))
+
+const PET_DRAW_REASONS: Reasons = {
+  [METHOD_NOT_FOUND]: () => ({ kind: 'unsupported', message: "This Hermes can't draw pets." }),
+  // No image backend, a provider that failed, or no usable draft. Hermes's words say which, and name the fix (`hermes tools`).
+  5031: message => ({ kind: 'rejected', message: `Hermes couldn't draw a pet: ${message}` })
+}
+const DRAW_TIMEOUT_MS = 180_000
+const CONCEPT_MAX = 300
+
+const petConcept = ({ name, description }: Pick<BotDetails, 'name' | 'description'>): string =>
+  [...`a helper named ${name.trim()}${description.trim() === '' ? '' : `. What it does: ${description.trim()}`}`].slice(0, CONCEPT_MAX).join('')
+
+const drawPet = (conn: Wire, prompt: string): Promise<Outcome<string>> =>
+  conn.call('pet.generate', { prompt, count: 1 }, DRAW_TIMEOUT_MS).then(parsePetDraft, (error: unknown) => {
+    if (error instanceof TimedOut) return rejected('Hermes took too long to draw a pet.')
+    throw error
+  })
+
+export interface PetDraws {
+  draw(bot: BotId): Promise<Outcome<PetDrawn>>
+  overrule<T>(bot: BotId, write: () => Promise<T>): Promise<T>
+}
+
+interface Wish { wanted: boolean; storing: Promise<unknown> | null }
+
+export function petDraws(conn: Wire): PetDraws {
+  const drawing = new Map<BotId, { readonly done: Promise<Outcome<PetDrawn>>; readonly wish: Wish }>()
+  const start = (bot: BotId) => {
+    const wish: Wish = { wanted: true, storing: null }
+    const done = guarded(PET_DRAW_REASONS, async (): Promise<Outcome<PetDrawn>> => {
+      const details = await describeBot(conn, bot)
+      if (!details.ok) return details
+      const drawn = await drawPet(conn, petConcept(details.value))
+      if (!drawn.ok) return drawn
+      if (!wish.wanted) return { ok: true, value: 'dropped' }
+      const storing = setBotPicture(conn, bot, drawn.value)
+      wish.storing = storing
+      const stored = await storing
+      return stored.ok ? { ok: true, value: 'kept' } : stored
+    }).finally(() => {
+      if (drawing.get(bot)?.wish === wish) drawing.delete(bot)
+    })
+    drawing.set(bot, { done, wish })
+    return done
+  }
+  return {
+    draw: bot => {
+      const held = drawing.get(bot)
+      return held !== undefined && held.wish.wanted ? held.done : start(bot)
+    },
+    overrule: async (bot, write) => {
+      const wish = drawing.get(bot)?.wish
+      if (wish !== undefined) {
+        wish.wanted = false
+        await wish.storing
+      }
+      return write()
+    }
+  }
+}
 
 const SKILL_REASONS: Reasons = { [METHOD_NOT_FOUND]: () => ({ kind: 'unsupported', message: "This Hermes can't list skills from Highwing." }), [NO_PROFILE]: () => GONE.refusal }
 

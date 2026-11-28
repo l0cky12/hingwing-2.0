@@ -3,7 +3,7 @@ import { DONE, refused, SessionActor, type Upload } from './actor'
 import { activityDesk, busyOf, type Attached } from './activity'
 import { appSignIn, connectApp, listApps, removeApp } from './apps'
 import {
-  addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
+  addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
   installPlugin, listPlugins, listToolsets, setBotPicture, setPlugin, setSkill, setToolset, skillText, toolServers
 } from './bot-admin'
 import type { BotActivities, UnreadChat } from './domain/activity'
@@ -358,6 +358,7 @@ export function openHermes(options: HermesOptions): Hermes {
   const screens = screenDesk(conn, clock, () => screen.set(screens.view))
   const screen = feed<ScreenView | null>(null, sameScreen)
   const routines = feed(0)
+  const pets = petDraws(conn)
   const slash = feed<SlashCatalog>([], sameCatalog)
   let catalogReads = 0
   let catalogRead: Promise<void> = Promise.resolve()
@@ -704,9 +705,14 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'memory') return listMemory(conn)
     if (command.do === 'saveMemory') return saveMemory(conn, command.id, command.text)
     if (command.do === 'removeMemory') return removeMemory(conn, command.id)
+    if (command.do === 'drawBotPicture') {
+      const drawn = await pets.draw(command.bot)
+      roster.ask()
+      return drawn
+    }
     if (command.do === 'editBot' || command.do === 'setBotPicture' || command.do === 'removeBotPicture') {
       const done = command.do === 'editBot' ? await editBot(conn, command.bot, command.edit, command.revision)
-        : await setBotPicture(conn, command.bot, command.do === 'setBotPicture' ? command.data : null)
+        : await pets.overrule(command.bot, () => setBotPicture(conn, command.bot, command.do === 'setBotPicture' ? command.data : null))
       // A refused edit may still have saved some sections, so the roster is read after any attempt.
       roster.ask()
       return done

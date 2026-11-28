@@ -743,6 +743,11 @@ export const validators: Validators = {
     const bot = botIdOf(raw.bot)
     return bot && { do: 'removeBotPicture', bot }
   },
+  // Carries no picture, so a window gains no way to store bytes on a bot (#115): Hermes draws the pet and stores it itself.
+  drawBotPicture: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && { do: 'drawBotPicture', bot }
+  },
   setBotPicture: raw => {
     const bot = botIdOf(raw.bot)
     const data = pictureDataUrlOf(raw.data, PICTURE_MAX_BYTES)

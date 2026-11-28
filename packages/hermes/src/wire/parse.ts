@@ -33,7 +33,7 @@ import type {
   CliExecResult, CommandDispatchResult, CommandsCatalogResult, CronJobRow, CronManageResult, LearningDetailResult, GroupsCapabilitiesResult, GroupsChangedPayload, GroupsCreateResult, GroupsListResult, GroupsLogResult, GroupsStateResult, Room, RoomEvent, RoomMember, RoomMemberActivity, CompletionItem, CompletionItemsResult, ConnectionDisplay, ConnectionOperationTarget, ConnectionRequestPayload,
   ConnectionTargetEnvField, ConnectionUpdatePayload, ContextCategory, DisplayLease, DisplayLeasePayload, DisplayLeaseResult, DisplayObserveResult, DisplayStatus, DisplayThumbnailResult, ErrorPayload, ErrorSurface, GoalSnapshot, HeartbeatSnapshot, ImageGenerateResult, LoopSnapshot,
   McpRuntimeStatus, McpServersListResult, McpServersStatusResult, McpServersTestResult, MessageCompletePayload, MessageDeltaPayload, MessageInterimPayload, MessageReaction, MessageStartPayload, MoaAggregatingPayload, MoaPhasePayload,
-  MoaProgressPayload, MoaReferencePayload, ModelOptionProvider, ModelOptionsResult, NotificationClearPayload, NotificationShowPayload, PersistedTurn, PetGalleryResult, PetThumbResult,
+  MoaProgressPayload, MoaReferencePayload, ModelOptionProvider, ModelOptionsResult, NotificationClearPayload, NotificationShowPayload, PersistedTurn, PetGalleryResult, PetGenerateResult, PetThumbResult,
   PreviewClosePayload, PreviewOpenPayload, ProcessEntry, ProcessListResult, ProfilesConfigureResult, ProfilesCreateResult, ProfilesDescribeResult,
   PluginsManageResult, ProfilesGetAssetResult, ProjectsTreeResult, ProjectTreeLane, ProjectTreeNode, ProjectTreeRepo, ProjectTreeSession, RequestCancelPayload, RollbackCheckpoint,
   RollbackDiffResult, RollbackListResult, RollbackRestoreResult, SecretRequestParams, SessionContextBreakdownResult, SessionControlDispatch,
@@ -1478,6 +1478,18 @@ export function parseGenerated(reply: ImageGenerateResult): CommandOutcome<strin
   if (!isString(reply.image_data)) return notDrawn("Hermes drew the picture but couldn't send it to Highwing.")
   const picture = pictureDataUrlOf(reply.image_data, GENERATED_MAX_BYTES)
   return picture === null ? notDrawn('Hermes drew a picture that is not a PNG, JPEG or WebP.') : { ok: true, value: picture }
+}
+
+/**
+ * The first draft of `pet.generate` (tui_gateway/methods_session.py:1613-1663): a PNG of at most 160 px a side with its
+ * backdrop keyed out (tui_gateway/server.py:1737). Typed by its bytes and held to the size of a stored picture, so what this
+ * answers `profiles.set_asset` keeps. No draft, or one that is no such picture, is refused in words.
+ */
+export function parsePetDraft(reply: PetGenerateResult): CommandOutcome<string> {
+  const [first] = isObject(reply) && Array.isArray(reply.drafts) ? reply.drafts.filter(isObject) : []
+  if (first === undefined) return notDrawn('Hermes drew no pet.')
+  const picture = pictureDataUrlOf(first.dataUri, PICTURE_MAX_BYTES)
+  return picture === null ? notDrawn('Hermes drew a pet that is not a PNG, JPEG or WebP of 2 MB or less.') : { ok: true, value: picture }
 }
 
 /**

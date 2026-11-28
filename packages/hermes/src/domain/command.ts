@@ -1,6 +1,6 @@
 import type { AppSignIn, AppsBoard } from './apps'
 import type { BotTemplateId, TemplateAnswers } from './bot-templates'
-import type { BotCreated, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice } from './bots'
+import type { BotCreated, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn } from './bots'
 import type { GroupDraft, GroupId } from './groups'
 import type { MadeRead } from './library'
 import type { MessagesRead } from './messages'
@@ -190,6 +190,11 @@ export type Command =
   | { readonly do: 'setBotPicture'; readonly bot: BotId; readonly data: string }
   /** The roster is asked for again after. */
   | { readonly do: 'removeBotPicture'; readonly bot: BotId }
+  /**
+   * Hermes draws the bot a pet-style picture from its name and description and keeps it as the bot's picture. It carries no
+   * picture: the bytes go from Hermes to Hermes. A picture set or removed while Hermes draws wins. The roster is asked for again after.
+   */
+  | { readonly do: 'drawBotPicture'; readonly bot: BotId }
   /** The bot's picture as a data URL, or null for none. */
   | { readonly do: 'botPicture'; readonly bot: BotId }
   /** The password managers `bot` can use. Each change below answers them read again after it. */
@@ -323,6 +328,7 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'canGeneratePicture' } ? boolean
   : C extends { do: 'generatePicture' | 'retitle' } ? string
   : C extends { do: 'pets' } ? readonly PetChoice[]
+  : C extends { do: 'drawBotPicture' } ? PetDrawn
   : C extends { do: 'apps' } ? AppsBoard
   : C extends { do: 'connectApp' | 'appSignIn' } ? AppSignIn
   : C extends { do: 'memory' } ? readonly MemoryEntry[]

@@ -219,6 +219,7 @@ export class RpcRefusal extends Error {
   }
 }
 export class Offline extends Error {}
+export class TimedOut extends Offline {}
 
 /**
  * The canonical route also serves methods the generated contract does not list as canonical:
@@ -263,6 +264,8 @@ export class Offline extends Error {}
  * `display.status` means this Hermes cannot show its screen to Highwing.
  * `cli.exec` reaches its legacy handler the same way and runs a `hermes` command in the gateway's own home (tui_gateway/methods_tools.py:447),
  * whatever profile the call names, so its argv names the profile with `-p`. A -32601 from it means this Hermes cannot change backup models from Highwing.
+ * `pet.generate` reaches its legacy handler the same way (tui_gateway/methods_session.py:1613-1663, tui_gateway/ws_legacy_fallback.py:53-62),
+ * and a -32601 from it means this Hermes cannot draw a bot a pet.
  */
 export type Served = CanonicalRpcMethods & Pick<RpcMethods,
   'commands.catalog' | 'command.dispatch' | 'model.options' | 'session.context_breakdown' | 'connection.respond' | 'connectors.connect' | 'complete.path' | 'file.attach' |
@@ -270,7 +273,7 @@ export type Served = CanonicalRpcMethods & Pick<RpcMethods,
   'prompt.btw' | 'prompt.background' | 'process.list' | 'process.kill' | 'subagent.interrupt' | 'session.control.read' | 'session.control' | 'rollback.list' |
   'rollback.diff' | 'rollback.restore' | 'message.react' | 'groups.capabilities' | 'groups.list' | 'groups.state' | 'groups.log' | 'groups.send' | 'groups.stop' |
   'groups.rename' | 'groups.disband' |
-  'image.generate' | 'pet.gallery' | 'pet.thumb' | 'llm.oneshot' | 'cron.manage' | 'session.active_list' | 'usage.bars' | 'insights.get' |
+  'image.generate' | 'pet.gallery' | 'pet.thumb' | 'pet.generate' | 'llm.oneshot' | 'cron.manage' | 'session.active_list' | 'usage.bars' | 'insights.get' |
   'learning.frames' | 'learning.detail' | 'learning.edit' | 'learning.delete' |
   'vault.sources' | 'vault.list' | 'vault.source.set' | 'vault.unlock' | 'vault.lock' |
   'connectors.catalog' | 'connectors.accounts' | 'connectors.accounts.remove' | 'connectors.operation.status' |
@@ -430,7 +433,7 @@ export function connect(
       const id = ++nextId
       const cancel = timeoutMs === undefined ? () => {} : clock.setTimeout(() => {
         pending.delete(id)
-        reject(new Offline(`${method} got no reply in ${timeoutMs} ms`))
+        reject(new TimedOut(`${method} got no reply in ${timeoutMs} ms`))
       }, timeoutMs)
       pending.set(id, { resolve, reject, cancel })
       socket.send(JSON.stringify({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) }))

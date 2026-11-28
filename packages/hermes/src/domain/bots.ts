@@ -122,6 +122,12 @@ export interface BotCreated {
   readonly warnings: readonly string[]
 }
 
+/**
+ * What became of a pet Hermes drew. `kept`: it is the bot's picture now. `dropped`: the bot's picture was set or removed
+ * through Highwing while Hermes drew, so the pet was thrown away.
+ */
+export type PetDrawn = 'kept' | 'dropped'
+
 export interface BotDetails {
   readonly bot: BotId
   /** The name shown, as the sidebar draws it. */
