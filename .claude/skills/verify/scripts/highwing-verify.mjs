@@ -18,6 +18,7 @@ const SIZE = { width: 1180, height: 860 }
 const QUIT_MS = 5_000
 /** The main process aborts within milliseconds once its GPU process can't be started again. */
 const LAUNCHER_SETTLE_MS = 2_000
+const LOGOUT_MS = 20_000
 const VIDEO_HOLD_MS = 700
 const requireDesktop = createRequire(join(DESKTOP, 'package.json'))
 
@@ -349,12 +350,31 @@ const STEPS = {
       const unit = ctx.launch.launcher?.unit
       if (!unit) throw new Error('"end-launcher" needs --launcher, which launches the app from a scope of its own')
       const held = scopeProcesses(unit)
-      const own = readFileSync(`/proc/${ctx.pid}/cgroup`, 'utf8').trim().split('/').pop()
+      const own = unitOf(ctx.pid)
       spawnSync('systemctl', ['--user', 'stop', unit], { stdio: 'ignore' })
       log(ctx, `  stopped ${unit}, which held ${held} process(es). The app's main process is in ${own}`)
       await new Promise(done => setTimeout(done, LAUNCHER_SETTLE_MS))
       const answered = alive(ctx.pid) && await Promise.race([ctx.app.evaluate(() => true).catch(() => false), new Promise(done => setTimeout(() => done(false), ctx.timeout))])
       if (!answered) throw new Error(`the app (pid ${ctx.pid}) exited when ${unit}, the scope it was launched from, stopped`)
+    }
+  },
+  'log-out': {
+    arity: 0,
+    run: async ctx => {
+      if (!ctx.launch.launcher) throw new Error('"log-out" needs --launcher, which launches the app from a scope of its own')
+      const main = ctx.app.process()
+      const exited = new Promise(done => main.exitCode !== null || main.signalCode !== null ? done() : main.once('exit', () => done()))
+      const units = [...new Set(processTree(ctx.pid).flatMap(pid => {
+        try { return [unitOf(pid)] } catch { return [] }
+      }))]
+      // The main process comes first in the tree, so its scope's stop is queued first. A logout stops them all in one transaction.
+      spawnSync('systemctl', ['--user', 'stop', '--no-block', ...units], { stdio: 'ignore' })
+      const started = Date.now()
+      await Promise.race([exited, new Promise(done => setTimeout(done, LOGOUT_MS))])
+      log(ctx, `  stopped ${units.join(' and ')}, as a logout stops them`)
+      if (main.exitCode === null && main.signalCode === null) throw new Error(`the app (pid ${ctx.pid}) did not quit within ${LOGOUT_MS} ms of its scopes stopping`)
+      if (main.signalCode !== null || main.exitCode !== 0) throw new Error(`the app (pid ${ctx.pid}) ended by ${main.signalCode ?? `exit code ${main.exitCode}`} when its scopes stopped${main.signalCode === 'SIGTRAP' ? '. main.log says why' : ''}`)
+      log(ctx, `  the app quit with exit code 0 after ${Date.now() - started} ms`)
     }
   },
   relaunch: {
@@ -991,6 +1011,23 @@ const pngSize = path => {
 const alive = pid => {
   try { process.kill(pid, 0); return true } catch { return false }
 }
+
+/** A process and every process under it, the main process first. */
+function processTree(root) {
+  const parents = new Map()
+  for (const entry of readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry)) continue
+    try {
+      const stat = readFileSync(`/proc/${entry}/stat`, 'utf8')
+      parents.set(Number(entry), Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]))
+    } catch {}
+  }
+  const tree = [root]
+  for (let i = 0; i < tree.length; i++) for (const [pid, parent] of parents) if (parent === tree[i]) tree.push(pid)
+  return tree
+}
+
+const unitOf = pid => readFileSync(`/proc/${pid}/cgroup`, 'utf8').trim().split('/').pop()
 
 function scopeProcesses(unit) {
   const group = spawnSync('systemctl', ['--user', 'show', '--property=ControlGroup', '--value', unit], { encoding: 'utf8' }).stdout.trim()
