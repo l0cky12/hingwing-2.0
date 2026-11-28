@@ -8,24 +8,24 @@ const ROUTINE = '4f1c2a9e0b7d' as RoutineId
 const BOT = 'rae' as BotId
 
 describe('the routes of an edit', () => {
-  it("name the routine in the bot's profile, escaping what a name may hold", () => {
-    expect(jobPath(ROUTINE, BOT)).toBe('/api/cron/jobs/4f1c2a9e0b7d?profile=rae')
-    expect(triggerPath(ROUTINE, BOT)).toBe('/api/cron/jobs/4f1c2a9e0b7d/trigger?profile=rae')
-    expect(triggerPath('a/b?c' as RoutineId, 'r&e' as BotId)).toBe('/api/cron/jobs/a%2Fb%3Fc/trigger?profile=r%26e')
+  it('name the routine, escaping what a name may hold', () => {
+    expect(jobPath(ROUTINE)).toBe('/api/cron/jobs/4f1c2a9e0b7d')
+    expect(triggerPath(ROUTINE)).toBe('/api/cron/jobs/4f1c2a9e0b7d/trigger')
+    expect(triggerPath('a/b?c' as RoutineId)).toBe('/api/cron/jobs/a%2Fb%3Fc/trigger')
   })
 
   it('carry a schedule as the one field of a PUT, and nothing else, so Hermes keeps every other field of the job', () => {
     expect(JSON.stringify(rescheduleBody('0 8 * * 1-5'))).toBe('{"updates":{"schedule":"0 8 * * 1-5"}}')
   })
 
-  it('send a run as a POST with no body, waiting as long as a job may run', () => {
-    expect(requestOf({ do: 'run' }, ROUTINE, BOT)).toEqual({ method: 'POST', path: '/api/cron/jobs/4f1c2a9e0b7d/trigger?profile=rae', ms: RUN_NOW_MS })
+  it("send a run as a POST with no body, naming the bot in the query, and waiting as long as a job may run", () => {
+    expect(requestOf({ do: 'run' }, ROUTINE, BOT)).toEqual({ method: 'POST', path: '/api/cron/jobs/4f1c2a9e0b7d/trigger', profile: 'rae', profileIn: 'query', ms: RUN_NOW_MS })
     expect(RUN_NOW_MS).toBe(86_400_000)
   })
 
   it('send a new schedule as a PUT of the text as typed, with a short deadline', () => {
     expect(requestOf({ do: 'reschedule', schedule: 'every banana' }, ROUTINE, BOT)).toEqual({
-      method: 'PUT', path: '/api/cron/jobs/4f1c2a9e0b7d?profile=rae', json: { updates: { schedule: 'every banana' } }, ms: EDIT_MS
+      method: 'PUT', path: '/api/cron/jobs/4f1c2a9e0b7d', profile: 'rae', profileIn: 'query', json: { updates: { schedule: 'every banana' } }, ms: EDIT_MS
     })
   })
 })

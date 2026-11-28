@@ -1,4 +1,4 @@
-import type { CheckOptions, CheckResult, Dialer, Feed, Hermes, Picked, PickedRoute, ReadHermes, Transcribe, WriteHermes } from '@highwing/hermes'
+import type { CallHermes, CheckOptions, CheckResult, Feed, Hermes, Picked, PickedRoute, Transcribe } from '@highwing/hermes'
 import {
   currentServer, firstStep, nextServers, sameTarget, type CheckStep, type Command, type CommandOutcome, type Recording, type Server, type ServerEdit, type ServerId, type Servers, type SetupFailure, type Target,
   type Timed
@@ -17,10 +17,13 @@ export interface ConnectionOwner {
   readonly servers: Feed<ServerBook>
   /** The Hermes of the live connection. null until a target is saved. */
   readonly hermes: Hermes | null
-  /** One GET of the live Hermes's HTTP API. Rejects when no connection is open. */
-  readonly read: ReadHermes
-  /** One POST or PUT to the live Hermes's HTTP API. Rejects when no connection is open. */
-  readonly write: WriteHermes
+  /** One request of the live Hermes's HTTP API. Rejects when no connection is open. */
+  readonly call: CallHermes
+  /**
+   * The same, on the route of connection `epoch`, which stays that route if the window moves to another server meanwhile.
+   * null when `epoch` is not the live connection. A call that reads and then writes goes through this, so its write never lands on a server it did not read.
+   */
+  callAt(epoch: number): CallHermes | null
   run<C extends ConnectionCommand>(command: C): Promise<CommandOutcome<HubResult<C>>>
   /** Speech to text by the Hermes of the live connection. */
   transcribe(recording: Recording): Promise<CommandOutcome<string>>
@@ -36,7 +39,7 @@ export interface ConnectionDeps {
   /** The id of a server about to be made. Never one a saved server has. */
   newId(): ServerId
   /** `place`: which connection this is, the same for the same server in every run. */
-  open(dial: Dialer, place: string): Hermes
+  open(route: Pick<PickedRoute, 'dial' | 'call'>, place: string): Hermes
   armIntro(): Promise<void>
 }
 
@@ -163,7 +166,7 @@ export function ownConnection(deps: ConnectionDeps): ConnectionOwner {
 
   const connect = (server: Server, epoch: number): Open => {
     const route = deps.routeFor(server, picked => onPick(epoch, picked))
-    return { live: { server: server.id, target: server.ways[0], epoch }, hermes: deps.open(route.dial, server.id), route }
+    return { live: { server: server.id, target: server.ways[0], epoch }, hermes: deps.open(route, server.id), route }
   }
   /** Both end before this returns, so a quit that does not wait for the promise still leaves no process behind. */
   const disconnect = ({ hermes, route }: Open): Promise<void> => {
@@ -312,8 +315,11 @@ export function ownConnection(deps: ConnectionDeps): ConnectionOwner {
     setup,
     servers: book,
     get hermes() { return open?.hermes ?? null },
-    read: path => (open === null ? Promise.reject(new Error('No Hermes is connected.')) : open.route.read(path)),
-    write: request => (open === null ? Promise.reject(new Error('No Hermes is connected.')) : open.route.write(request)),
+    call: ask => (open === null ? Promise.reject(new Error('No Hermes is connected.')) : open.route.call(ask)),
+    callAt: epoch => {
+      const held = open
+      return held !== null && held.live.epoch === epoch ? ask => held.route.call(ask) : null
+    },
     run: async <C extends ConnectionCommand>(command: C) => {
       const outcome = !isSetupCommand(command) ? await runChat(command) : isServerCommand(command) ? await runServers(command) : runSetup(command)
       return outcome as CommandOutcome<HubResult<C>>
@@ -329,14 +335,14 @@ export function ownConnection(deps: ConnectionDeps): ConnectionOwner {
 }
 
 /** A window served from one fixed `Hermes`, as a fixture run is. It has no setup, so it refuses every setup command. */
-export function pinnedConnection(hermes: Hermes, read: ReadHermes, write: WriteHermes, transcribe: Transcribe): ConnectionOwner {
+export function pinnedConnection(hermes: Hermes, call: CallHermes, transcribe: Transcribe): ConnectionOwner {
   return {
     setup: feed<Setup>({ at: 'pinned' }),
     servers: feed(NO_SERVERS),
     hermes,
     transcribe: recording => transcribe(recording),
-    read,
-    write,
+    call,
+    callAt: epoch => (epoch === 0 ? call : null),
     run: async <C extends ConnectionCommand>(command: C) =>
       (isSetupCommand(command) ? NOT_NOW : await hermes.run(command)) as CommandOutcome<HubResult<C>>,
     close: () => hermes.close()

@@ -41,11 +41,9 @@ export const EDIT_MS = 30_000
 /** What the schedule field takes. Hermes's own forms are far shorter, and the cap only keeps a paste from crossing IPC. */
 export const SCHEDULE_MAX = 200
 
-const jobAt = (routine: RoutineId) => `/api/cron/jobs/${encodeURIComponent(routine)}`
-const scope = (bot: BotId) => `?profile=${encodeURIComponent(bot)}`
-
-export const jobPath = (routine: RoutineId, bot: BotId): string => `${jobAt(routine)}${scope(bot)}`
-export const triggerPath = (routine: RoutineId, bot: BotId): string => `${jobAt(routine)}/trigger${scope(bot)}`
+/** Each is asked for the routine's bot, whose name the call adds as `?profile=`, where the cron routes read it. */
+export const jobPath = (routine: RoutineId): string => `/api/cron/jobs/${encodeURIComponent(routine)}`
+export const triggerPath = (routine: RoutineId): string => `${jobPath(routine)}/trigger`
 
 /**
  * The body of the one PUT Highwing sends. Hermes merges `updates` over the stored job, so a body with the schedule alone
@@ -53,9 +51,11 @@ export const triggerPath = (routine: RoutineId, bot: BotId): string => `${jobAt(
  */
 export const rescheduleBody = (schedule: string): { readonly updates: { readonly schedule: string } } => ({ updates: { schedule } })
 
-/** The request that carries `edit`. Shaped as the transport's `HermesRequest`, which the domain doesn't import. */
-export function requestOf(edit: RoutineEdit, routine: RoutineId, bot: BotId): { readonly method: 'POST' | 'PUT'; readonly path: string; readonly json?: unknown; readonly ms: number } {
+/** The request that carries `edit` for `bot`. Shaped as the transport's `HermesAsk`, which the domain doesn't import. */
+export function requestOf(edit: RoutineEdit, routine: RoutineId, bot: BotId): {
+  readonly method: 'POST' | 'PUT'; readonly path: string; readonly profile: BotId; readonly profileIn: 'query'; readonly json?: Readonly<Record<string, unknown>>; readonly ms: number
+} {
   return edit.do === 'run'
-    ? { method: 'POST', path: triggerPath(routine, bot), ms: RUN_NOW_MS }
-    : { method: 'PUT', path: jobPath(routine, bot), json: rescheduleBody(edit.schedule), ms: EDIT_MS }
+    ? { method: 'POST', path: triggerPath(routine), profile: bot, profileIn: 'query', ms: RUN_NOW_MS }
+    : { method: 'PUT', path: jobPath(routine), profile: bot, profileIn: 'query', json: rescheduleBody(edit.schedule), ms: EDIT_MS }
 }

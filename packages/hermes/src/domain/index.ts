@@ -22,7 +22,7 @@ export type { Added, Header, ServerSetup, ServerState, Tested, ToolServer } from
 export type { PathMatch } from './path'
 export { isManagerName, MANAGER_NAMES, MANAGERS, type BotManagers, type FirstTime, type Manager, type ManagerFacts, type ManagerName, type ManagerState } from './passwords'
 export { CATALOG_TIERS, parsePluginCatalog, pluginsView, type CatalogPlugin, type CatalogTier, type Plugin, type PluginInstalled, type PluginsView, type PluginSwitched } from './plugins'
-export type { Toolset } from './toolsets'
+export { parseBotToolsets, toolsetPath, TOOLSETS_PATH, type Toolset, type ToolsetsRead, type ToolsetSwitched } from './toolsets'
 export type { Skill, SkillLibrary } from './skills'
 export { ROUTINE_ACTIONS, type Routine, type RoutineAction, type RoutineId } from './routines'
 export { mentionedBots, mentionOf, typedMention } from './mention'
@@ -34,7 +34,11 @@ export { shownBot, shownChat, shownGroup, type ChatRef, type OpenChat, type Show
 export {
   GROUP_NAME_MAX, GROUP_SIZE, groupIdFor, isGroupId, seatsFor, type Answering, type GroupChat, type GroupDraft, type GroupEvent, type GroupId, type GroupMember, type GroupRow, type Groups, type MemberId
 } from './groups'
+export { holdsEdit, parseCommandRules, RAW_RULES_PATH, RULE_KINDS, RULE_ORDER, RULES_PATH, ruleOf, withEdit, type CommandRules, type RuleEdit, type RuleKind } from './rules'
 export { BOARD_PATH, isTaskId, parseTaskBoard, parseTaskChat, taskPath, type TaskBoard, type TaskCard, type TaskChat, type TaskColumn } from './tasks'
+export {
+  botMemoryOf, MEMORY_CAPS_PATH, MEMORY_GRAPH_PATH, memoryEntryPath, NO_MEMORY_CAPS, parseMemoryCaps, parseMemoryEntry, parseMemoryGraph, pythonStrip, type BotMemory, type MemoryCaps, type MemoryCard, type MemoryFile, type MemoryFileName
+} from './memory'
 export type { PaneAsk } from './pane'
 export { activityIn, botActivitiesOf, sameActivities, unreadAfter, type BotActivities, type BotActivity, type Busy, type BusyChats, type ChatBusy, type UnreadChat } from './activity'
 export type { FoundMessage, MessagesRead } from './messages'

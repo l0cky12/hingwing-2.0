@@ -4,7 +4,7 @@
  * no `rest` entry has neither route, as it does not on a Hermes without them. The routes are found as the app finds them, by the
  * job's run list, which `history` serves.
  */
-import { systemClock, type HermesRequest, type HttpAnswer, type WriteHermes } from '../wire/link'
+import { systemClock, type HermesAsk, type HttpAnswer } from '../wire/link'
 import type { CronScript } from './fixture'
 
 /** What Hermes answers: the status, and the JSON body as Hermes sends it. */
@@ -60,10 +60,13 @@ const unreadable = (text: string): HttpAnswer => ({
 const scheduleOf = (json: unknown): string | null =>
   isObject(json) && isObject(json.updates) && typeof json.updates.schedule === 'string' ? json.updates.schedule : null
 
-async function answer({ method, path, json }: HermesRequest, cron: CronScript | undefined): Promise<HttpAnswer> {
+/** The fixture's writes to a routine: what its script holds answers for, and a 404 for any other job. null: no write to a job route, for the other routes to answer. */
+export async function cronRestCall({ method, path, json }: HermesAsk, cron: CronScript | undefined): Promise<HttpAnswer | null> {
+  if (method === 'GET') return null
   const named = jobOf(path)
-  const entry = named === null ? null : entryOf(cron, named.job)
-  if (named === null || entry === null) return NOT_FOUND
+  if (named === null) return null
+  const entry = entryOf(cron, named.job)
+  if (entry === null) return NOT_FOUND
   if (named.trigger) {
     if (method !== 'POST' || entry.trigger === undefined) return NOT_FOUND
     await new Promise<void>(resolve => systemClock.setTimeout(resolve, entry.trigger_ms ?? 0))
@@ -74,6 +77,3 @@ async function answer({ method, path, json }: HermesRequest, cron: CronScript | 
   if (text === null) return { status: 422, body: { detail: [{ type: 'missing', loc: ['body', 'updates'], msg: 'Field required' }] } }
   return Object.hasOwn(entry.reschedule, text) ? entry.reschedule[text] ?? NOT_FOUND : unreadable(text)
 }
-
-/** The fixture's writes: the cron routes its script holds answers for, and a 404 for every other path. */
-export const fixtureWrite = (script: { readonly cron?: CronScript | undefined }): WriteHermes => request => answer(request, script.cron)

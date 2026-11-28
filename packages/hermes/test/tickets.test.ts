@@ -1,11 +1,12 @@
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
-import { DialError, liveRoute } from '../src/hub'
+import { DialError, liveRoute, TicketRefused } from '../src/hub'
+import { profiled } from '../src/wire/link'
 import type { ScenarioName } from '../src/testing/fake-host'
 import { ASK_NATIVE_HTTP, ATTACH, PROBE, SERVE, type HermesArgs, type SshRun } from '../src/wire/ssh'
-import { mintWith, readWith, transcribeWith, writeWith, type MintOptions, type RunHermes } from '../src/wire/tickets'
-import { closing, errandGateway, host, listen, until } from './support/host'
+import { callWith, mintWith, transcribeWith, type MintOptions, type RunHermes } from '../src/wire/tickets'
+import { closing, errandGateway, host, listen } from './support/host'
 
 const failureOf = (dial: Promise<unknown>) => dial.then(
   () => { throw new Error('the dial went through') },
@@ -150,76 +151,133 @@ describe('liveRoute, against the fake hermes of this computer', () => {
   })
 })
 
-/** A gateway's HTTP listener that answers every request with `status` and `body`, and keeps what each one carried. `hold`: it does not answer until this promise settles. */
-const listener = async (status: number, body: unknown, hold?: Promise<void>) => {
-  const asked: { readonly method: string | undefined; readonly url: string | undefined; readonly headers: IncomingHttpHeaders; readonly body: unknown }[] = []
-  const server = createServer((request, response) => {
-    const chunks: Buffer[] = []
-    request.on('data', (chunk: Buffer) => chunks.push(chunk))
-    request.on('end', () => {
-      const text = Buffer.concat(chunks).toString('utf8')
-      asked.push({ method: request.method, url: request.url, headers: request.headers, body: text === '' ? undefined : JSON.parse(text) })
-      void (hold ?? Promise.resolve()).then(() => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)))
+describe('callWith', () => {
+  const helloOf = (origin: string) => JSON.stringify({ type: 'hello', protocol: 1, endpoint: { api_origin: origin, instance_id: 'i-1' } })
+  const ticketAt = (origin: string, ticket = 'once') => out(`${helloOf(origin)}\n${JSON.stringify({ id: 1, ok: true, ticket, expires_in: 30 })}\n`)
+
+  interface Heard { readonly method: string | undefined; readonly url: string | undefined; readonly headers: IncomingHttpHeaders; readonly body: unknown }
+
+  /** A gateway's HTTP listener that answers every request with `status` and `body`, and keeps what each one carried. */
+  const listener = async (status = 200, body: unknown = { columns: [] }) => {
+    const heard: Heard[] = []
+    const server = createServer((request, response) => {
+      const chunks: Buffer[] = []
+      request.on('data', (chunk: Buffer) => chunks.push(chunk))
+      request.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8')
+        heard.push({ method: request.method, url: request.url, headers: request.headers, body: text === '' ? null : JSON.parse(text) })
+        response.writeHead(status, { 'content-type': 'application/json' }).end(typeof body === 'string' ? body : JSON.stringify(body))
+      })
     })
-  })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  closing(server, held => held.close())
-  return { asked, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
-}
-
-describe('readWith', () => {
-  const HTTP_TICKET = out(`${JSON.stringify({ type: 'hello', protocol: 1, endpoint: { api_origin: 'http://127.0.0.1:4100', instance_id: 'i-1' } })}\n${JSON.stringify({ id: 1, ok: true, ticket: 'once', expires_in: 30 })}\n`)
-
-  function reading(serve: SshRun, answer: () => Response = () => Response.json({ columns: [] })) {
-    const ran: { readonly args: string; readonly input: string | undefined }[] = []
-    const run: RunHermes = async (args, { input }) => (ran.push({ args: args.join(' '), input }), serve)
-    const sent: { readonly url: string; readonly init: RequestInit | undefined }[] = []
-    const fetcher = (async (url: string, init?: RequestInit) => (sent.push({ url, init }), answer())) as unknown as typeof fetch
-    const forwarded: string[] = []
-    const read = readWith(run, async origin => (forwarded.push(origin), origin.replace('4100', '5200')), fetcher)
-    return { read, ran, sent, forwarded }
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    closing(server, held => held.close())
+    return { heard, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
   }
 
-  it('asks --serve for a native-http ticket, and sends it as the one header of one request to the forwarded origin', async () => {
-    const far = reading(HTTP_TICKET)
-    expect(await far.read('/api/plugins/kanban/board')).toEqual({ status: 200, body: { columns: [] } })
+  function calling(serve: SshRun, origin = 'http://127.0.0.1:1') {
+    const ran: { readonly args: string; readonly input: string | undefined }[] = []
+    const run: RunHermes = async (args, { input }) => (ran.push({ args: args.join(' '), input }), serve)
+    const forwarded: string[] = []
+    const waits: number[] = []
+    const call = callWith(run, async (from, ms) => (forwarded.push(from), waits.push(ms), origin))
+    return { call, ran, forwarded, waits }
+  }
+
+  it('asks --serve for a native-http ticket with no profile, and sends it as the one header of one GET, with no Origin', async () => {
+    const gateway = await listener()
+    const far = calling(ticketAt('http://127.0.0.1:4100'), gateway.origin)
+    expect(await far.call({ method: 'GET', path: '/api/plugins/kanban/board', profile: null })).toEqual({ status: 200, body: { columns: [] } })
     expect(far.ran).toEqual([{ args: SERVE.join(' '), input: ASK_NATIVE_HTTP }])
     expect(far.forwarded).toEqual(['http://127.0.0.1:4100'])
-    expect(far.sent).toHaveLength(1)
-    expect(far.sent[0]?.url).toBe('http://127.0.0.1:5200/api/plugins/kanban/board')
-    expect(far.sent[0]?.init).toMatchObject({ redirect: 'manual', headers: { 'x-hermes-gateway-ticket': 'once' } })
+    const [{ method, url, headers, body }] = gateway.heard as [Heard]
+    expect([method, url, body]).toEqual(['GET', '/api/plugins/kanban/board', null])
+    expect(headers['x-hermes-gateway-ticket']).toBe('once')
+    expect(headers.origin, 'the gate refuses a ticket that comes with an Origin').toBeUndefined()
   })
 
-  it('mints a new ticket for every read', async () => {
-    const far = reading(HTTP_TICKET)
-    await far.read('/a')
-    await far.read('/b')
+  it("asks for a ticket bound to the bot's profile, and names that profile in a GET's query", async () => {
+    const gateway = await listener(200, { command_allowlist: [] })
+    const far = calling(ticketAt('http://127.0.0.1:4100'), gateway.origin)
+    await far.call({ method: 'GET', path: '/api/config', profile: 'ada' })
+    expect(JSON.parse(far.ran[0]?.input ?? '')).toEqual({ id: 1, purpose: 'native-http', profile: 'ada' })
+    expect(far.ran[0]?.input?.indexOf('\n')).toBe((far.ran[0]?.input?.length ?? 0) - 1)
+    expect(gateway.heard[0]?.url).toBe('/api/config?profile=ada')
+  })
+
+  it("sends a PUT's JSON body with the profile in it, and answers Hermes's reply", async () => {
+    const gateway = await listener(200, { ok: true })
+    const far = calling(ticketAt('http://127.0.0.1:4100', 'edit'), gateway.origin)
+    expect(await far.call({ method: 'PUT', path: '/api/config', profile: 'ada', json: { config: { command_allowlist: ['podman *'] } } })).toEqual({ status: 200, body: { ok: true } })
+    const [{ method, url, headers, body }] = gateway.heard as [Heard]
+    expect([method, url]).toEqual(['PUT', '/api/config'])
+    expect(body).toEqual({ config: { command_allowlist: ['podman *'] }, profile: 'ada' })
+    expect(headers['content-type']).toBe('application/json')
+    expect(headers['x-hermes-gateway-ticket']).toBe('edit')
+    expect(headers.origin).toBeUndefined()
+  })
+
+  it("gives the forward a request's own deadline, so a relay waits as long as Hermes may take, and 10 s otherwise", async () => {
+    const gateway = await listener()
+    const far = calling(ticketAt('http://127.0.0.1:4100'), gateway.origin)
+    await far.call({ method: 'PUT', path: '/api/tools/toolsets/web', profile: null, json: { enabled: true }, ms: 30_000 })
+    await far.call({ method: 'GET', path: '/api/plugins/kanban/board', profile: null })
+    expect(far.waits).toEqual([30_000, 10_000])
+  })
+
+  it('mints a new ticket for every request', async () => {
+    const gateway = await listener()
+    const far = calling(ticketAt('http://127.0.0.1:4100'), gateway.origin)
+    await far.call({ method: 'GET', path: '/a', profile: null })
+    await far.call({ method: 'GET', path: '/b', profile: null })
     expect(far.ran).toHaveLength(2)
   })
 
   it('passes a 404 and a body that is not JSON through for the caller to read', async () => {
-    expect(await reading(HTTP_TICKET, () => new Response('Not Found', { status: 404 })).read('/missing')).toEqual({ status: 404, body: null })
+    const gateway = await listener(404, 'Not Found')
+    expect(await calling(ticketAt('http://127.0.0.1:4100'), gateway.origin).call({ method: 'GET', path: '/missing', profile: null })).toEqual({ status: 404, body: null })
   })
 
-  it.each<[string, SshRun]>([
-    ['a gateway that is absent', out({ type: 'error', error: { code: 'absent' } }, 5)],
-    ['a ticket the gateway would not mint', out(`${JSON.stringify({ type: 'hello', endpoint: { api_origin: 'http://127.0.0.1:4100' } })}\n{"id":1,"ok":false,"error":{"code":"unsupported_purpose"}}\n`)],
-    ['a ssh that could not reach the machine', { ok: false, why: 'unreachable' }]
-  ])('rejects without a request on %s', async (_what, serve) => {
-    const far = reading(serve)
-    await expect(far.read('/a')).rejects.toThrow('Hermes minted no ticket for its HTTP API.')
-    expect(far.sent).toEqual([])
+  it.each<[string, SshRun, string | null]>([
+    ['a gateway that is absent', out({ type: 'error', error: { code: 'absent' } }, 5), null],
+    ['a ticket the gateway would not mint', served({ id: 1, ok: false, error: { code: 'unsupported_purpose' } }), 'unsupported_purpose'],
+    ['a request line Hermes refused', served({ id: 1, ok: false, error: { code: 'invalid_request' } }), 'invalid_request'],
+    ['a profile this host does not have', served({ id: 1, ok: false, error: { code: 'unknown_profile' } }), 'unknown_profile'],
+    ['a profile the gateway does not serve', served({ id: 1, ok: false, error: { code: 'profile_not_served' } }), 'profile_not_served'],
+    ['a ssh that could not reach the machine', { ok: false, why: 'unreachable' }, null]
+  ])('rejects without a request on %s, naming the code Hermes gave', async (_what, serve, code) => {
+    const gateway = await listener()
+    const far = calling(serve, gateway.origin)
+    const error = await far.call({ method: 'GET', path: '/a', profile: 'ada' }).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(TicketRefused)
+    expect(error).toMatchObject({ code, message: 'Hermes minted no ticket for its HTTP API.' })
+    expect(gateway.heard).toEqual([])
   })
 
   it('rejects when the request does, and keeps the ticket out of the error', async () => {
-    const far = reading(HTTP_TICKET, () => { throw new Error('connect ECONNREFUSED') })
-    await expect(far.read('/a')).rejects.not.toThrow(/once/)
+    const far = calling(ticketAt('http://127.0.0.1:4100'), 'http://127.0.0.1:1')
+    await expect(far.call({ method: 'GET', path: '/a', profile: null })).rejects.not.toThrow(/once/)
   })
 })
 
 describe('transcribeWith', () => {
   const RECORDING = { mime: 'audio/webm;codecs=opus', audio: new Uint8Array([1, 2, 3]) }
   const NATIVE = out(`${JSON.stringify({ type: 'hello', protocol: 1, endpoint: { api_origin: 'http://127.0.0.1:4100', instance_id: 'i-1' } })}\n${JSON.stringify({ id: 1, ok: true, ticket: 'speech' })}\n`)
+
+  /** A gateway's HTTP listener that answers every upload with `status` and `body`, and keeps what each request carried. */
+  const listener = async (status: number, body: unknown) => {
+    const asked: { readonly headers: IncomingHttpHeaders; readonly body: unknown }[] = []
+    const server = createServer((request, response) => {
+      const chunks: Buffer[] = []
+      request.on('data', (chunk: Buffer) => chunks.push(chunk))
+      request.on('end', () => {
+        asked.push({ headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+        response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+      })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    closing(server, held => held.close())
+    return { asked, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
+  }
 
   const transcriber = (serve: SshRun, origin: string) => {
     const ran: (string | undefined)[] = []
@@ -262,78 +320,22 @@ describe('transcribeWith', () => {
   })
 })
 
-describe('writeWith', () => {
-  const NATIVE = out(`${JSON.stringify({ type: 'hello', protocol: 1, endpoint: { api_origin: 'http://127.0.0.1:4100', instance_id: 'i-1' } })}\n${JSON.stringify({ id: 1, ok: true, ticket: 'once' })}\n`)
-
-  function writing(serve: SshRun, origin: string, signal?: AbortSignal) {
-    const ran: (string | undefined)[] = []
-    const forwarded: [string, number][] = []
-    const write = writeWith(
-      async (args, { input }) => (ran.push(`${args.join(' ')} <- ${input?.trim()}`), serve),
-      async (from, ms) => (forwarded.push([from, ms]), origin),
-      signal
-    )
-    return { write, ran, forwarded }
-  }
-
-  it("sends the method, the path with its query and the JSON body, with a fresh native-http ticket and no Origin, and answers Hermes's status and body", async () => {
-    const gateway = await listener(200, { id: 'a1', schedule_display: '0 8 * * 1-5' })
-    const { write, ran, forwarded } = writing(NATIVE, gateway.origin)
-    expect(await write({ method: 'PUT', path: '/api/cron/jobs/a1?profile=rae', json: { updates: { schedule: '0 8 * * 1-5' } }, ms: 30_000 }))
-      .toEqual({ status: 200, body: { id: 'a1', schedule_display: '0 8 * * 1-5' } })
-    expect(ran).toEqual([`${SERVE_RAN} <- {"id":1,"purpose":"native-http"}`])
-    expect(forwarded, 'the relay is told how long Hermes may take').toEqual([['http://127.0.0.1:4100', 30_000]])
-    const [{ method, url, headers, body }] = gateway.asked as [(typeof gateway.asked)[number]]
-    expect([method, url]).toEqual(['PUT', '/api/cron/jobs/a1?profile=rae'])
-    expect(body).toEqual({ updates: { schedule: '0 8 * * 1-5' } })
-    expect(headers['x-hermes-gateway-ticket']).toBe('once')
-    expect(headers['content-type']).toBe('application/json')
-    expect(headers.origin, 'the gate refuses a ticket that comes with an Origin').toBeUndefined()
+describe('profiled', () => {
+  it('leaves a request that names no profile as it is', () => {
+    expect(profiled({ method: 'GET', path: '/api/config', profile: null })).toEqual({ path: '/api/config', json: undefined })
+    expect(profiled({ method: 'PUT', path: '/api/config', profile: null, json: { config: {} } })).toEqual({ path: '/api/config', json: { config: {} } })
   })
 
-  it('sends a POST with no body and no content type, and mints a new ticket for every write', async () => {
-    const gateway = await listener(409, { detail: 'Job is already running or was claimed by another scheduler' })
-    const { write, ran } = writing(NATIVE, gateway.origin)
-    const trigger = { method: 'POST', path: '/api/cron/jobs/a1/trigger?profile=rae', ms: 86_400_000 } as const
-    expect(await write(trigger)).toEqual({ status: 409, body: { detail: 'Job is already running or was claimed by another scheduler' } })
-    await write(trigger)
-    expect(ran).toHaveLength(2)
-    expect(gateway.asked.map(({ method, body }) => [method, body])).toEqual([['POST', undefined], ['POST', undefined]])
-    expect(gateway.asked[0]?.headers['content-type']).toBeUndefined()
-    expect(gateway.asked[0]?.headers['content-length']).toBe('0')
+  it("names the profile in a GET's query, encoded, after a query it already has", () => {
+    expect(profiled({ method: 'GET', path: '/api/config', profile: 'a b' }).path).toBe('/api/config?profile=a%20b')
+    expect(profiled({ method: 'GET', path: '/api/config?include_defaults=false', profile: 'ada' }).path).toBe('/api/config?include_defaults=false&profile=ada')
   })
 
-  it('passes a 404 and a body that is not JSON through for the caller to read', async () => {
-    const server = createServer((_request, response) => response.writeHead(404).end('Not Found'))
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    closing(server, held => held.close())
-    const { write } = writing(NATIVE, `http://127.0.0.1:${(server.address() as AddressInfo).port}`)
-    expect(await write({ method: 'POST', path: '/x', ms: 1000 })).toEqual({ status: 404, body: null })
+  it("names the profile in a PUT's body, and never in its query", () => {
+    expect(profiled({ method: 'PUT', path: '/api/config', profile: 'ada', json: { config: { a: 1 } } })).toEqual({ path: '/api/config', json: { config: { a: 1 }, profile: 'ada' } })
   })
 
-  it('rejects when Hermes takes longer than the request allows', async () => {
-    const gateway = await listener(200, {}, new Promise(() => {}))
-    await expect(writing(NATIVE, gateway.origin).write({ method: 'POST', path: '/x', ms: 50 })).rejects.toThrow()
-  })
-
-  it('rejects the write that waits for Hermes when the route is disposed, and sends none after', async () => {
-    const gateway = await listener(200, {}, new Promise(() => {}))
-    const life = new AbortController()
-    const { write, ran } = writing(NATIVE, gateway.origin, life.signal)
-    const waiting = write({ method: 'POST', path: '/x', ms: 86_400_000 })
-    await until('Hermes to be asked', () => gateway.asked.length === 1)
-    life.abort()
-    await expect(waiting).rejects.toThrow()
-    await expect(write({ method: 'POST', path: '/x', ms: 1000 })).rejects.toThrow()
-    expect(ran, 'no ticket was minted for the write after').toHaveLength(1)
-  })
-
-  it.each<[string, SshRun]>([
-    ['a gateway that is absent', out({ type: 'error', error: { code: 'absent' } }, 5)],
-    ['a ssh that could not reach the machine', { ok: false, why: 'unreachable' }]
-  ])('rejects without a request on %s', async (_what, serve) => {
-    const gateway = await listener(200, {})
-    await expect(writing(serve, gateway.origin).write({ method: 'POST', path: '/x', ms: 1000 })).rejects.toThrow('Hermes minted no ticket for its HTTP API.')
-    expect(gateway.asked).toEqual([])
+  it("names the profile in a PUT's query, and not its body, for a route that reads it there", () => {
+    expect(profiled({ method: 'PUT', path: '/api/tools/toolsets/web', profile: 'a b', profileIn: 'query', json: { enabled: true } })).toEqual({ path: '/api/tools/toolsets/web?profile=a%20b', json: { enabled: true } })
   })
 })

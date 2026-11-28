@@ -8,12 +8,13 @@ import { Command } from './Copy'
 import type { ShowWork } from '../../ipc-contract'
 import { isShortcut } from '../keys'
 import { modalOpen } from '../shortcuts'
+import { openSettingsOn } from '../setup/settings-page'
 import { Helper, Moa, Notice, Plan, Reasoning, type HelperControls } from './Helpers'
 import { FIND_OPEN, FindBar, reveal, useFindMarks, type FindState } from './Find'
 import { isOpen, NONE_OPEN, toggled, type OpenState } from './open'
 import { hasActs, MessageActions, type MessageActs } from './MessageActions'
 import { Given } from './Reactions'
-import { Pages } from './Pages'
+import { NewestPagesContext, Pages } from './Pages'
 import { placeByTurn } from './relays'
 import { shownWork } from './show-work'
 import { SideTurn } from './Sides'
@@ -63,6 +64,11 @@ function Prompt({ nodeKey, card, asking, onAnswer, onAskAgain }: PromptProps) {
         <p data-find={fieldId(nodeKey, 'words')}>{card.words}</p>
         {card.command !== null && <Command nodeKey={nodeKey} command={card.command} />}
         {toldWords !== null && <p className="notice">{toldWords}</p>}
+        {card.chosenAlways && (
+          <p className="notice">
+            See or remove it in Permissions. <button type="button" className="open-rules" onClick={() => openSettingsOn('permissions')}>Open Permissions</button>
+          </p>
+        )}
       </div>
     )
   }
@@ -633,7 +639,7 @@ export function Thread({ view, relays, sides, onAnswer, onAskAgain, onAnswerRequ
   }, [finding])
 
   return (
-    <>
+    <NewestPagesContext value={view.newestPages}>
       {find !== null && (
         <FindBar
           query={find.query} total={matches.length} current={current} earlier={view.earlier} inputRef={findInput}
@@ -663,6 +669,6 @@ export function Thread({ view, relays, sides, onAnswer, onAskAgain, onAnswerRequ
         ))}
         {view.pending.map(row => <Pending key={row.key} row={row} queue={queue} />)}
       </div>
-    </>
+    </NewestPagesContext>
   )
 }

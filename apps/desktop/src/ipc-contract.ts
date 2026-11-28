@@ -1,9 +1,9 @@
 import {
   APPROVAL_MODES, BOT_MARKS, BOT_TEMPLATES, BOT_TONES, EFFORTS, EXPORT_FORMATS, GROUP_NAME_MAX, GROUP_SIZE, isGroupId, isManagerName, isPetSlug, onThisComputer, PICK_MODES, PICTURE_MAX_BYTES, pictureDataUrlOf, PLAIN_CONTROLS, ROUTINE_ACTIONS, SCHEDULE_MAX, targetOf,
-  type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type Bots, type BranchId, type BusyMode, type ChatRef,
-  type CheckpointId, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption,
+  type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
+  type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption,
   type BotActivities, type CatalogPlugin, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
-  type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
+  type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
 import { isAppearance, type Appearance } from './appearance'
 import type { Intro } from './intro'
@@ -81,11 +81,13 @@ export type PreviewContent = { readonly kind: 'page'; readonly load: PageLoad } 
 /**
  * The pane beside the chat. Owned by Electron main, one per window, and kept across chats.
  * `address` is the web URL or the absolute path shown. `title` is Hermes's label, else the page's own title, else the address
- * or the file's name. `file`: a file on this computer, which the user's own program can open.
+ * or the file's name. `file`: a file on this computer, which the user's own program can open. `page`: the chat that asked
+ * for the page and the path as it named it, such as a card's path, which Hermes may name relative to its folder. null for
+ * a request no chat made, a table, or once the view has gone to another page.
  */
 export type Preview =
   | { readonly state: 'closed' }
-  | { readonly state: 'open'; readonly layout: PaneLayout; readonly title: string; readonly address: string; readonly file: boolean; readonly content: PreviewContent }
+  | { readonly state: 'open'; readonly layout: PaneLayout; readonly title: string; readonly page: { readonly session: SessionId; readonly path: string } | null; readonly address: string; readonly file: boolean; readonly content: PreviewContent }
 
 /** `beside`: the pane shares the window with the chat. `page`: a page the bot made fills the window, with the chat in a panel at its side. */
 export type PaneLayout = 'beside' | 'page'
@@ -283,8 +285,14 @@ export interface Bridge {
   choosePicture(): Promise<CommandOutcome<PictureFile>>
   /** The kanban board of the connected Hermes, read afresh. */
   taskBoard(): Promise<CommandOutcome<TaskBoard>>
+  /** What the bot's Hermes profile remembers in MEMORY.md and USER.md, read afresh. */
+  botMemory(bot: BotId): Promise<CommandOutcome<BotMemory>>
   /** The chat working on a card, read afresh. null: the card has none yet. */
   taskChat(id: string): Promise<CommandOutcome<TaskChat | null>>
+  /** The bot's always-allow and deny rules, read afresh from its Hermes. `bot` null: the profile the connection itself reaches. `epoch` is as for `run`. */
+  commandRules(bot: BotId | null, epoch: number): Promise<CommandOutcome<CommandRules>>
+  /** Adds or removes one rule, and answers the rules as Hermes holds them afterwards. `bot` and `epoch` are as for `commandRules`. */
+  editCommandRule(bot: BotId | null, edit: RuleEdit, epoch: number): Promise<CommandOutcome<CommandRules>>
   /** The newest runs of a routine, read afresh from Hermes. */
   routineRuns(bot: BotId, routine: RoutineId): Promise<CommandOutcome<readonly RoutineRun[]>>
   /** Whether the connected Hermes serves the routes that run a routine and change its schedule. `routine` is any routine of the bot, which the probe asks about. */
@@ -320,7 +328,7 @@ export type ScreenFrame = 'open' | ArrayBuffer | { readonly closed: number }
 export const CHANNEL = {
   watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', image: 'highwing:image',
   drafts: 'highwing:drafts', keepDraft: 'highwing:keep-draft', pickPicture: 'highwing:pick-picture', choosePicture: 'highwing:choose-picture', attachPick: 'highwing:attach-pick',
-  attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', transcribe: 'highwing:transcribe'
+  attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
 } as const
 
 const WEB_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:'])
@@ -656,9 +664,9 @@ export const validators: Validators = {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     return raw.bot !== null && bot === null ? null : { do: 'handBack', bot }
   },
-  denyRules: raw => {
+  configStamp: raw => {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
-    return raw.bot !== null && bot === null ? null : { do: 'denyRules', bot }
+    return raw.bot !== null && bot === null ? null : { do: 'configStamp', bot }
   },
   botModelSettings: raw => {
     const bot = botIdOf(raw.bot)
@@ -732,8 +740,13 @@ export const validators: Validators = {
     return (raw.bot !== null && bot === null) || !filled(raw.name) ? null : { do: 'installPlugin', bot, name: raw.name }
   },
   tools: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
     const sessionId = sessionIdOf(raw)
-    return raw.sessionId !== null && sessionId === null ? null : { do: 'tools', sessionId }
+    return (raw.bot !== null && bot === null) || (raw.sessionId !== null && sessionId === null) ? null : { do: 'tools', bot, sessionId }
+  },
+  setToolset: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return (raw.bot === null || bot !== null) && filled(raw.name) && typeof raw.enabled === 'boolean' ? { do: 'setToolset', bot, name: raw.name, enabled: raw.enabled } : null
   },
   addToolServer: raw => {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
@@ -882,6 +895,17 @@ export function parseRoutineEdit(raw: unknown): RoutineEdit | null {
   if (!isObject(raw)) return null
   if (raw.do === 'run') return { do: 'run' }
   return raw.do === 'reschedule' && filled(raw.schedule) && raw.schedule.trim().length <= SCHEDULE_MAX ? { do: 'reschedule', schedule: raw.schedule.trim() } : null
+}
+
+/** The bot of a rules call: null for the profile the connection itself reaches. undefined: neither null nor a bot. */
+export const parseRulesBot = (raw: unknown): BotId | null | undefined => (raw === null ? null : botIdOf(raw) ?? undefined)
+
+/** The longest rule an add takes. A remove names a rule the page lists, whatever its length. */
+const RULE_MAX_CHARS = 4000
+
+export function parseRuleEdit(raw: unknown): RuleEdit | null {
+  if (!isObject(raw) || (raw.change !== 'add' && raw.change !== 'remove') || (raw.kind !== 'allow' && raw.kind !== 'deny')) return null
+  return typeof raw.rule === 'string' && (raw.change === 'remove' || raw.rule.length <= RULE_MAX_CHARS) ? { change: raw.change, kind: raw.kind, rule: raw.rule } : null
 }
 
 export function parseFileRequest(raw: unknown): FileRequest | null {

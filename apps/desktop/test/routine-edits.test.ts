@@ -1,4 +1,4 @@
-import type { HermesRequest, HttpAnswer, ReadHermes, WriteHermes } from '@highwing/hermes'
+import type { CallHermes, HermesAsk, HttpAnswer } from '@highwing/hermes'
 import type { BotId, RoutineEdit, RoutineId } from '@highwing/hermes/domain'
 import { describe, expect, it } from 'vitest'
 import { editRoutine, routineEditsOffered } from '../src/main/routine-edits'
@@ -14,7 +14,7 @@ const JOB = {
 }
 const ROUTINE_NOW = { id: ROUTINE, name: 'Morning digest', schedule: '0 8 * * 1-5', paused: false, nextRunAt: '2026-11-30T08:00:00+00:00' }
 
-const answering = (answer: HttpAnswer | Error, sent: HermesRequest[] = []): WriteHermes => async request => {
+const answering = (answer: HttpAnswer | Error, sent: HermesAsk[] = []): CallHermes => async request => {
   sent.push(request)
   if (answer instanceof Error) throw answer
   return answer
@@ -32,16 +32,16 @@ const REFUSALS = {
 } as const
 
 describe('routineEditsOffered', () => {
-  const probing = (answer: HttpAnswer | Error, asked: string[] = []): ReadHermes => async path => {
-    asked.push(path)
+  const probing = (answer: HttpAnswer | Error, asked: HermesAsk[] = []): CallHermes => async ask => {
+    asked.push(ask)
     if (answer instanceof Error) throw answer
     return answer
   }
 
   it("is true when Hermes answers the routine's run list, which comes with both routes, and sends only that one GET of one row", async () => {
-    const asked: string[] = []
+    const asked: HermesAsk[] = []
     expect(await routineEditsOffered(probing({ status: 200, body: { runs: [], limit: 1 } }, asked), BOT, ROUTINE)).toBe(true)
-    expect(asked).toEqual(['/api/cron/jobs/4f1c2a9e0b7d/runs?profile=rae&limit=1'])
+    expect(asked).toEqual([{ method: 'GET', path: '/api/cron/jobs/4f1c2a9e0b7d/runs?limit=1', profile: 'rae' }])
   })
 
   it.each<[string, HttpAnswer | Error]>([
@@ -59,15 +59,15 @@ describe('routineEditsOffered', () => {
 
 describe('editRoutine', () => {
   it('sends a run as a POST of the trigger route in the bot profile, and answers the routine as Hermes now holds it', async () => {
-    const sent: HermesRequest[] = []
+    const sent: HermesAsk[] = []
     expect(await editRoutine(answering({ status: 200, body: JOB }, sent), BOT, ROUTINE, RUN)).toEqual({ ok: true, value: { routine: ROUTINE_NOW, ran: { is: 'succeeded' } } })
-    expect(sent).toEqual([{ method: 'POST', path: '/api/cron/jobs/4f1c2a9e0b7d/trigger?profile=rae', ms: 86_400_000 }])
+    expect(sent).toEqual([{ method: 'POST', path: '/api/cron/jobs/4f1c2a9e0b7d/trigger', profile: 'rae', profileIn: 'query', ms: 86_400_000 }])
   })
 
   it('sends a new schedule as a PUT whose body is the schedule alone, and answers the routine with the schedule and next run Hermes gives', async () => {
-    const sent: HermesRequest[] = []
+    const sent: HermesAsk[] = []
     expect(await editRoutine(answering({ status: 200, body: JOB }, sent), BOT, ROUTINE, RESCHEDULE)).toEqual({ ok: true, value: { routine: ROUTINE_NOW, ran: null } })
-    expect(sent).toEqual([{ method: 'PUT', path: '/api/cron/jobs/4f1c2a9e0b7d?profile=rae', json: { updates: { schedule: '0 8 * * 1-5' } }, ms: 30_000 }])
+    expect(sent).toEqual([{ method: 'PUT', path: '/api/cron/jobs/4f1c2a9e0b7d', profile: 'rae', profileIn: 'query', json: { updates: { schedule: '0 8 * * 1-5' } }, ms: 30_000 }])
     expect(JSON.stringify(sent[0]?.json)).toBe('{"updates":{"schedule":"0 8 * * 1-5"}}')
   })
 

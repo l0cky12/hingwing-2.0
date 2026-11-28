@@ -1,7 +1,5 @@
 import { BOARD_PATH, parseTaskBoard, taskPath } from '../domain/tasks'
-import type { ReadHermes } from '../wire/link'
-import { NOT_FOUND } from './cron-rest'
-import type { CronScript } from './fixture'
+import type { HermesAsk, HttpAnswer } from '../wire/link'
 
 export interface Kanban {
   readonly board: unknown
@@ -13,29 +11,11 @@ export const isKanban = (value: unknown): value is Kanban => {
   return typeof held === 'object' && held !== null && parseTaskBoard(held.board) !== null && typeof held.tasks === 'object' && held.tasks !== null && !Array.isArray(held.tasks)
 }
 
-const RUNS_PATH = /^\/api\/cron\/jobs\/([^/?]+)\/runs(?:\?|$)/
+export const MISSING = { status: 404, body: { detail: 'Not Found' } } as const
 
-/** The job a `/api/cron/jobs/<id>/runs` path names, or null for any other path. */
-function runsJobOf(path: string): string | null {
-  const named = RUNS_PATH.exec(path)?.[1]
-  try {
-    return named === undefined ? null : decodeURIComponent(named)
-  } catch {
-    return null
-  }
-}
-
-/** The REST routes of the fixture's Hermes. What the header gives answers, and every other path is a 404, as it is on a Hermes without that route. */
-export function fixtureRead({ kanban, cron }: { readonly kanban?: Kanban | undefined; readonly cron?: CronScript | undefined }): ReadHermes {
-  return async path => {
-    if (kanban !== undefined) {
-      if (path === BOARD_PATH) return { status: 200, body: kanban.board }
-      const task = Object.keys(kanban.tasks).find(held => taskPath(held) === path)
-      if (task !== undefined) return { status: 200, body: kanban.tasks[task] }
-    }
-    const job = runsJobOf(path)
-    const history = cron?.history
-    if (job !== null && history !== undefined && Object.hasOwn(history, job)) return { status: 200, body: history[job] }
-    return NOT_FOUND
-  }
+/** The kanban routes a fixture answers. null: not one of them. */
+export function kanbanCall(kanban: Kanban | undefined, { path }: HermesAsk): HttpAnswer | null {
+  if (path === BOARD_PATH) return kanban === undefined ? MISSING : { status: 200, body: kanban.board }
+  const id = kanban === undefined ? undefined : Object.keys(kanban.tasks).find(held => taskPath(held) === path)
+  return id === undefined ? null : { status: 200, body: kanban?.tasks[id] }
 }

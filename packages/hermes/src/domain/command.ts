@@ -7,7 +7,7 @@ import type { ChatRef, Unstarted } from './open'
 import type { BotManagers, ManagerName } from './passwords'
 import type { PathMatch } from './path'
 import type { Plugin, PluginInstalled, PluginSwitched } from './plugins'
-import type { Toolset } from './toolsets'
+import type { ToolsetsRead, ToolsetSwitched } from './toolsets'
 import type { Added, ServerSetup, ToolServer } from './tool-servers'
 import type { Routine, RoutineAction, RoutineId } from './routines'
 import type { ChatVersions } from './versions'
@@ -161,8 +161,11 @@ export type Command =
    * change up at the start of the next turn, in open chats too.
    */
   | { readonly do: 'setBotBackup'; readonly bot: BotId; readonly model: ModelOption | null }
-  /** The globs of the bot's `approvals.deny`: Hermes blocks a matching command whatever the approval mode, YOLO included. null: the socket's own profile. */
-  | { readonly do: 'denyRules'; readonly bot: BotId | null }
+  /**
+   * A token that changes when the bot's config.yaml does, so a page that shows its command rules reads them again only then.
+   * null: the socket's own profile.
+   */
+  | { readonly do: 'configStamp'; readonly bot: BotId | null }
   | { readonly do: 'describeBot'; readonly bot: BotId }
   /** The cron jobs this bot owns, paused ones included, read on each ask. */
   | { readonly do: 'listRoutines'; readonly bot: BotId }
@@ -211,8 +214,16 @@ export type Command =
    * at the commit the catalog pins, so Highwing never names a repository. A refused install answers Hermes's words.
    */
   | { readonly do: 'installPlugin'; readonly bot: BotId | null; readonly name: string }
-  /** The toolsets Hermes has, each on or off for the chat `sessionId` names, or for the launch profile when it is null or a chat Hermes does not hold. */
-  | { readonly do: 'tools'; readonly sessionId: SessionId | null }
+  /**
+   * The toolsets of `bot`, or of the launch profile for null, each on or off in that profile's config. A Hermes that cannot switch them
+   * answers the older read, the toolsets of the chat `sessionId` names or, when it is null or a chat Hermes does not hold, of the launch
+   * profile, with `locked` saying why none has a switch.
+   */
+  | { readonly do: 'tools'; readonly bot: BotId | null; readonly sessionId: SessionId | null }
+  /**
+   * Turns the toolset `name` on or off in the config of `bot`, or of the launch profile for null.
+   */
+  | { readonly do: 'setToolset'; readonly bot: BotId | null; readonly name: string; readonly enabled: boolean }
   /**
    * Makes the group chat, lists it in `groups` and shows it. The same draft sent again makes no second group: Hermes
    * answers a repeated id with the group it already made.
@@ -311,7 +322,7 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'apps' } ? AppsBoard
   : C extends { do: 'connectApp' | 'appSignIn' } ? AppSignIn
   : C extends { do: 'memory' } ? readonly MemoryEntry[]
-  : C extends { do: 'denyRules' } ? readonly string[]
+  : C extends { do: 'configStamp' } ? string
   : C extends { do: 'markBot' } ? Marked
   : C extends { do: 'passwordManagers' | 'usePasswordManager' | 'unlockPasswordManager' | 'lockPasswordManager' } ? BotManagers
   : C extends { do: 'toolServers' | 'removeToolServer' } ? readonly ToolServer[]
@@ -319,7 +330,8 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'plugins' } ? readonly Plugin[]
   : C extends { do: 'setPlugin' } ? PluginSwitched
   : C extends { do: 'installPlugin' } ? PluginInstalled
-  : C extends { do: 'tools' } ? readonly Toolset[]
+  : C extends { do: 'tools' } ? ToolsetsRead
+  : C extends { do: 'setToolset' } ? ToolsetSwitched
   : C extends { do: 'pickModel' } ? ModelConfirm | null
   : C extends { do: 'contextBreakdown' } ? ContextBreakdown
   : C extends { do: 'accountUsage' } ? AccountReport

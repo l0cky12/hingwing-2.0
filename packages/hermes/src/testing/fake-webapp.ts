@@ -6,7 +6,7 @@
  * - `/auth/native/authorize` takes S256 only, and a redirect that is http to a loopback IP literal;
  * - a code works once, for 120 s, and only with the verifier of its challenge;
  * - a refresh token works once: each refresh returns a new pair and ends the old one;
- * - `/api/auth/ws-ticket` and the kanban board answer 401 without the bearer of a live sign-in;
+ * - `/api/auth/ws-ticket`, the kanban board, the toolset routes and `/api/config` answer 401 without the bearer of a live sign-in;
  * - the socket is behind the loopback gate: one single-use ticket, no `Origin`.
  * It has no sign-in page. Its user is `browse`, which follows the authorize address as the browser
  * of a user who signs in at once.
@@ -15,10 +15,12 @@ import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { RULES_PATH } from '../domain/rules'
 import { BOARD_PATH } from '../domain/tasks'
 import { parseGatewayUrl, type GatewayUrl, type UrlFailure } from '../domain/reach'
 import { TICKET_PREFIX, type Clock } from '../wire/link'
 import type { Front, Loopback } from './loopback'
+import { configCall } from './rules'
 
 /** A provider is listed whether or not it has a sign-in page. Only `auth_flows` says an app can sign in. */
 const GATED = {
@@ -77,6 +79,8 @@ export interface FakeWebapp {
   readonly pages: readonly string[]
   readonly secrets: readonly string[]
   readonly requests: readonly string[]
+  /** Each request as the server got it, with its query: `PUT /api/tools/toolsets/browser?profile=rae`. */
+  readonly urls: readonly string[]
   lapse(): void
   signOut(): void
   close(): Promise<void>
@@ -94,6 +98,8 @@ interface Asked {
   readonly bearer: string | null
   readonly body: Readonly<Record<string, unknown>>
 }
+
+const UNAUTHORIZED = { status: 401, json: { error: 'unauthenticated', detail: 'Unauthorized' } } as const
 
 type Reply =
   | { readonly status: number; readonly json: unknown }
@@ -156,12 +162,12 @@ export async function fakeWebapp(
   const prefix = options.prefix ?? ''
   const secrets: string[] = []
   const requests: string[] = []
+  const urls: string[] = []
   const opened: string[] = []
   const pages: string[] = []
   const pending = new Map<string, { readonly challenge: string; readonly redirect: string; readonly state: string; readonly expires: number }>()
   const codes = new Map<string, { readonly challenge: string; readonly expires: number }>()
   const signIns = new Map<string, string | null>()
-  const signedInBy = (bearer: string | null) => bearer !== null && [...signIns.values()].includes(bearer)
 
   const secret = (): string => {
     const made = randomBytes(32).toString('base64url')
@@ -176,6 +182,15 @@ export async function fakeWebapp(
       status: 200,
       json: { access_token: access, refresh_token: refresh, token_type: 'Bearer', expires_at: Math.floor(clock.now() / 1000) + ACCESS_S, provider: 'basic', user_id: 'ada' }
     }
+  }
+
+  const live = (bearer: string | null) => bearer !== null && [...signIns.values()].includes(bearer)
+  /** Hermes's `/api/config` (hermes_cli/web_routers/config_env.py:82-181): a profile named in the query, or in a PUT's body. */
+  const configReply = ({ query, bearer, body }: Asked, method: 'GET' | 'PUT'): Reply => {
+    if (!live(bearer)) return UNAUTHORIZED
+    const named = typeof body.profile === 'string' ? body.profile : query.get('profile')
+    const answer = configCall(gateway.rules, { method, path: RULES_PATH, profile: named, json: body })
+    return answer === null ? refused(404, 'Not Found') : { status: answer.status, json: answer.body }
   }
 
   const routes: Readonly<Record<string, (asked: Asked) => Reply>> = {
@@ -236,17 +251,23 @@ export async function fakeWebapp(
       return audio === undefined ? refused(400, 'Invalid audio payload') : { status: 200, json: { ok: true, transcript: `heard ${Buffer.from(audio, 'base64').byteLength} bytes`, provider: 'fake' } }
     },
     /** A routine's write routes (hermes_cli/web_routers/cron.py). This Hermes answers what it was sent, so a test reads the request off the reply. */
-    'PUT /api/cron/jobs/a1': ({ bearer, query, body }) => (signedInBy(bearer) ? { status: 200, json: { id: 'a1', profile: query.get('profile'), received: body } } : refused(401, 'Unauthorized')),
-    'POST /api/cron/jobs/a1/trigger': ({ bearer, query }) => (signedInBy(bearer) ? { status: 200, json: { id: 'a1', profile: query.get('profile'), last_status: 'ok' } } : refused(401, 'Unauthorized')),
+    'PUT /api/cron/jobs/a1': ({ bearer, query, body }) => (live(bearer) ? { status: 200, json: { id: 'a1', profile: query.get('profile'), received: body } } : refused(401, 'Unauthorized')),
+    'POST /api/cron/jobs/a1/trigger': ({ bearer, query }) => (live(bearer) ? { status: 200, json: { id: 'a1', profile: query.get('profile'), last_status: 'ok' } } : refused(401, 'Unauthorized')),
+    /** Hermes's toolset routes (hermes_cli/web_routers/tools.py:224-336): a switch answers with the state it was sent. */
+    'GET /api/tools/toolsets': ({ bearer }) =>
+      live(bearer) ? { status: 200, json: [{ name: 'browser', label: 'Browser', description: 'Open pages.', platform: 'cli', platform_label: 'CLI', enabled: true, available: true, configured: true, tools: ['browser_open'] }] } : UNAUTHORIZED,
+    'PUT /api/tools/toolsets/browser': ({ bearer, body }) =>
+      !live(bearer) ? UNAUTHORIZED : { status: 200, json: { ok: true, name: 'browser', platform: 'cli', enabled: body.enabled === true, post_setup_started: false } },
+    [`GET ${RULES_PATH}`]: asked => configReply(asked, 'GET'),
+    [`PUT ${RULES_PATH}`]: asked => configReply(asked, 'PUT'),
     [`GET ${BOARD_PATH}`]: ({ bearer }) =>
-      bearer !== null && [...signIns.values()].includes(bearer)
-        ? { status: 200, json: { columns: [{ name: 'todo', tasks: [] }] } }
-        : { status: 401, json: { error: 'unauthenticated', detail: 'Unauthorized' } }
+      live(bearer) ? { status: 200, json: { columns: [{ name: 'todo', tasks: [] }] } } : UNAUTHORIZED
   }
 
   const serve = async (request: IncomingMessage, response: ServerResponse) => {
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://fake-webapp')
     requests.push(`${request.method} ${pathname}`)
+    urls.push(`${request.method} ${request.url}`)
     const route = pathname.startsWith(`${prefix}/`) ? routes[`${request.method} ${pathname.slice(prefix.length)}`] : undefined
     const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1] ?? null
     const reply = route === undefined ? refused(404, 'Not Found') : route({ query: searchParams, bearer, body: await bodyOf(request) })
@@ -271,6 +292,7 @@ export async function fakeWebapp(
     pages,
     secrets,
     requests,
+    urls,
     browse: async url => {
       opened.push(url)
       if (scenario.user === 'signs-in') void fetch(url).then(page => page.text()).then(text => void pages.push(text), () => {})

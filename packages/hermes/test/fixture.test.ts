@@ -8,8 +8,10 @@ import type { RoutineId } from '../src/domain/routines'
 import { jobPath, triggerPath } from '../src/domain/routine-edits'
 import { parseRoutineRuns, runsPath } from '../src/domain/runs'
 import { BOARD_PATH, taskPath } from '../src/domain/tasks'
-import { type FixtureStep, fixtureRead, fixtureWrite, loadFixture } from '../src/testing/fixture'
+import type { FixtureRoutes } from '../src/testing/calls'
+import { type FixtureStep, fixtureCall, loadFixture } from '../src/testing/fixture'
 import { checkParams } from '../src/testing/params'
+import type { CallHermes } from '../src/wire/link'
 import { GATEWAY_EVENT_TYPES } from '../src/wire/contract.generated'
 import { parseCronJob } from '../src/wire/parse'
 
@@ -161,11 +163,15 @@ describe('loadFixture', () => {
     expect(() => loadFixture(path)).toThrow(`${path}:1: "createWarnings" must be a list of strings`)
   })
 
-  it("takes every bot's deny rules as a list of strings", () => {
-    expect(loadFixture(write([{ ...header, deny: ['git push --force*'] }])).header.deny).toEqual(['git push --force*'])
-    expect(loadFixture(write([header])).header).not.toHaveProperty('deny')
-    const path = write([{ ...header, deny: [7] }])
-    expect(() => loadFixture(path)).toThrow(`${path}:1: "deny" must be a list of strings`)
+  it("takes every bot's command rules as two lists of strings, and whether the install is managed", () => {
+    const rules = { allow: ['podman *'], deny: ['git push --force*'], locked: true }
+    expect(loadFixture(write([{ ...header, rules }])).header.rules).toEqual(rules)
+    expect(loadFixture(write([{ ...header, rules: { deny: [] } }])).header.rules).toEqual({ deny: [] })
+    expect(loadFixture(write([header])).header).not.toHaveProperty('rules')
+    for (const bad of [{ deny: [7] }, { allow: 'ls' }, { locked: 'yes' }, { ask: [] }, ['ls'], 'ls']) {
+      const path = write([{ ...header, rules: bad }])
+      expect(() => loadFixture(path)).toThrow(`${path}:1: "rules" must be { allow?, deny?, locked? }`)
+    }
   })
 
   it("takes each bot's persona as text, and the title of a clash as words", () => {
@@ -175,6 +181,18 @@ describe('loadFixture', () => {
     expect(() => loadFixture(souls)).toThrow(`${souls}:1: "souls" must map a profile to its persona`)
     const clash = write([{ ...header, configureClash: ' ' }])
     expect(() => loadFixture(clash)).toThrow(`${clash}:1: "configureClash" must be the title another client writes`)
+  })
+
+  it("reads each bot's own memory under profiles, and refuses a profile whose entries are not memory entries", () => {
+    const memory = { entries: [], profiles: { rae: { entries: [{ file: 'MEMORY.md', text: 'Likes lists.' }], limits: { memory: 90 } } } }
+    expect(loadFixture(write([{ ...header, memory }])).header.memory).toEqual(memory)
+    const path = write([{ ...header, memory: { entries: [], profiles: { rae: { entries: [{ file: 'NOTES.md', text: 'x' }] } } } }])
+    expect(() => loadFixture(path)).toThrow(`${path}:1: "memory" must be`)
+  })
+
+  it('keeps a memory cap of 0 and an entry that is only a byte-order mark, as Hermes keeps both', () => {
+    const memory = { entries: [{ file: 'USER.md', text: '\ufeff' }], limits: { memory: 0 } }
+    expect(loadFixture(write([{ ...header, memory }])).header.memory).toEqual(memory)
   })
 
   it('keeps the account usage, usage bars and insights replies a file cans, and refuses one that is not an object', () => {
@@ -189,7 +207,7 @@ describe('loadFixture', () => {
     const memory = { entries: [{ file: 'MEMORY.md', text: 'Prefers short answers.' }, { file: 'USER.md', text: 'Lives in Lisbon.' }], limits: { memory: 40 } }
     expect(loadFixture(write([{ ...header, memory }])).header.memory).toEqual(memory)
     expect(loadFixture(write([header])).header).not.toHaveProperty('memory')
-    for (const value of [{ entries: [{ file: 'NOTES.md', text: 'x' }] }, { entries: [{ file: 'MEMORY.md', text: ' ' }] }, { entries: [], limits: { disk: 1 } }, { entries: [], limits: { memory: 0 } }]) {
+    for (const value of [{ entries: [{ file: 'NOTES.md', text: 'x' }] }, { entries: [{ file: 'MEMORY.md', text: ' ' }] }, { entries: [], limits: { disk: 1 } }, { entries: [], limits: { memory: -1 } }]) {
       const path = write([{ ...header, memory: value }])
       expect(() => loadFixture(path)).toThrow(`${path}:1: "memory" must be { entries, limits? } with each entry { file: "MEMORY.md" or "USER.md", text } and limits { memory?, user? }`)
     }
@@ -269,21 +287,24 @@ describe('loadFixture', () => {
     })
 
     it('answers the board, a card by its path, and a 404 for any other path', async () => {
-      const read = fixtureRead({ kanban })
-      expect(await read(BOARD_PATH)).toEqual({ status: 200, body: kanban.board })
-      expect(await read(taskPath('t_1'))).toEqual({ status: 200, body: kanban.tasks.t_1 })
-      expect(await read(taskPath('t_9'))).toMatchObject({ status: 404 })
-      expect(await read('/api/status')).toMatchObject({ status: 404 })
+      const call = fixtureCall({ kanban }, null)
+      const get = (path: string) => call({ method: 'GET', path, profile: null })
+      expect(await get(BOARD_PATH)).toEqual({ status: 200, body: kanban.board })
+      expect(await get(taskPath('t_1'))).toEqual({ status: 200, body: kanban.tasks.t_1 })
+      expect(await get(taskPath('t_9'))).toMatchObject({ status: 404 })
+      expect(await get('/api/status')).toMatchObject({ status: 404 })
     })
 
     it('answers 404 to every path when the fixture has no kanban, as a Hermes without the plugin does', async () => {
-      expect(await fixtureRead({})(BOARD_PATH)).toMatchObject({ status: 404 })
+      expect(await fixtureCall({}, null)({ method: 'GET', path: BOARD_PATH, profile: null })).toMatchObject({ status: 404 })
     })
   })
 
   describe("a routine's run history", () => {
+
     const fixtureFile = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../../../fixtures/${name}`, import.meta.url)), 'utf8')) as Record<string, unknown>
 
+    const getter = (routes: FixtureRoutes) => (path: string, profile: string | null = null) => fixtureCall(routes, null)({ method: 'GET', path, profile })
     const cron = { jobs: [], profiles: { rae: [{ job_id: 'a1' }, { job_id: 'b2' }] }, history: { a1: { runs: [{ id: 's1' }], limit: 20 } } }
 
     it('reads the history of a listed job, and refuses one of a job no store lists or one that is not an object', () => {
@@ -295,26 +316,26 @@ describe('loadFixture', () => {
     })
 
     it("answers a job's runs reply whatever profile and limit the path asks for, and 404 for a job with no history, as an older Hermes does", async () => {
-      const read = fixtureRead({ cron })
-      expect(await read(runsPath('a1' as RoutineId, 'rae' as BotId))).toEqual({ status: 200, body: cron.history.a1 })
+      const read = getter({ cron })
+      expect(await read(runsPath('a1' as RoutineId), 'rae')).toEqual({ status: 200, body: cron.history.a1 })
       expect(await read('/api/cron/jobs/a1/runs')).toEqual({ status: 200, body: cron.history.a1 })
-      expect(await read(runsPath('b2' as RoutineId, 'rae' as BotId))).toMatchObject({ status: 404 })
-      expect(await read(runsPath('constructor' as RoutineId, 'rae' as BotId))).toMatchObject({ status: 404 })
+      expect(await read(runsPath('b2' as RoutineId), 'rae')).toMatchObject({ status: 404 })
+      expect(await read(runsPath('constructor' as RoutineId), 'rae')).toMatchObject({ status: 404 })
       expect(await read('/api/cron/jobs/%E0%A4%A/runs')).toMatchObject({ status: 404 })
       expect(await read('/api/cron/jobs/a1')).toMatchObject({ status: 404 })
-      expect(await fixtureRead({})(runsPath('a1' as RoutineId, 'rae' as BotId))).toMatchObject({ status: 404 })
+      expect(await getter({})(runsPath('a1' as RoutineId), 'rae')).toMatchObject({ status: 404 })
     })
 
     it('serves the kanban and the history side by side', async () => {
       const kanban = { board: { columns: [] }, tasks: {} }
-      const read = fixtureRead({ kanban, cron })
+      const read = getter({ kanban, cron })
       expect(await read(BOARD_PATH)).toEqual({ status: 200, body: kanban.board })
-      expect(await read(runsPath('a1' as RoutineId, 'rae' as BotId))).toMatchObject({ status: 200 })
+      expect(await read(runsPath('a1' as RoutineId), 'rae')).toMatchObject({ status: 200 })
     })
 
     it("keeps fixtures/cron/runs.json readable by the parser: one run of each kind, with none of a row's private columns", async () => {
       const loaded = loadFixture(write([{ ...header, cron: fixtureFile('cron/runs.json') }])).header.cron!
-      const answer = await fixtureRead({ cron: loaded })(runsPath('4f1c2a9e0b7d' as RoutineId, 'rae' as BotId))
+      const answer = await getter({ cron: loaded })(runsPath('4f1c2a9e0b7d' as RoutineId), 'rae')
       const runs = parseRoutineRuns(answer.body)
       expect(runs?.map(run => [run.outcome.is, run.seconds, run.chat])).toEqual([
         ['running', null, 'local-0201'], ['succeeded', 42, 'local-0202'], ['failed', 180, 'local-0203'], ['cancelled', 7, 'local-0204'], ['failed', null, null]
@@ -324,7 +345,7 @@ describe('loadFixture', () => {
 
     it("gives every run that has a chat a chat of Rae's in fixtures/profiles/rae-runs.json, so Open run opens something", async () => {
       const loaded = loadFixture(write([{ ...header, cron: fixtureFile('cron/runs.json') }])).header.cron!
-      const answer = await fixtureRead({ cron: loaded })(runsPath('4f1c2a9e0b7d' as RoutineId, 'rae' as BotId))
+      const answer = await getter({ cron: loaded })(runsPath('4f1c2a9e0b7d' as RoutineId), 'rae')
       const chats = (fixtureFile('profiles/rae-runs.json').chats as { rae: { id: string }[] }).rae.map(chat => chat.id)
       expect(parseRoutineRuns(answer.body)?.flatMap(run => (run.chat === null ? [] : [run.chat]))).toEqual(chats)
     })
@@ -358,15 +379,15 @@ describe('loadFixture', () => {
     })
 
     it("answers a POST of the trigger route with the job's answer once its delay has passed", async () => {
-      const write = fixtureWrite({ cron })
+      const write = fixtureCall({ cron }, null)
       const began = Date.now()
-      expect(await write({ method: 'POST', path: triggerPath(A1, RAE), ms: 1000 })).toEqual({ status: 200, body: JOB })
+      expect(await write({ method: 'POST', path: triggerPath(A1), profile: RAE, profileIn: 'query', ms: 1000 })).toEqual({ status: 200, body: JOB })
       expect(Date.now() - began).toBeGreaterThanOrEqual(25)
     })
 
     it('answers a PUT with the answer for the exact schedule text sent, and a 400 with the detail Hermes gives for any other text', async () => {
-      const write = fixtureWrite({ cron })
-      const put = (schedule: string) => write({ method: 'PUT', path: jobPath(A1, RAE), json: { updates: { schedule } }, ms: 1000 })
+      const write = fixtureCall({ cron }, null)
+      const put = (schedule: string) => write({ method: 'PUT', path: jobPath(A1), profile: RAE, profileIn: 'query', json: { updates: { schedule } }, ms: 1000 })
       expect(await put('every 30m')).toEqual({ status: 200, body: JOB })
       expect(await put('every banana')).toEqual({ status: 400, body: { detail: "Invalid duration: 'banana'." } })
       expect(await put('every 30m ')).toMatchObject({ status: 400, body: { detail: expect.stringContaining("Invalid schedule 'every 30m '.") } })
@@ -374,18 +395,18 @@ describe('loadFixture', () => {
     })
 
     it('answers 404 Not Found to every write its script holds no answer for', async () => {
-      const write = fixtureWrite({ cron: { ...cron, rest: { a1: { trigger: { status: 200, body: JOB } }, b2: { reschedule: { x: { status: 200, body: JOB } } } } } })
+      const write = fixtureCall({ cron: { ...cron, rest: { a1: { trigger: { status: 200, body: JOB } }, b2: { reschedule: { x: { status: 200, body: JOB } } } } } }, null)
       const missing = { status: 404, body: { detail: 'Not Found' } }
-      expect(await write({ method: 'PUT', path: jobPath(A1, RAE), json: { updates: { schedule: 'x' } }, ms: 1 }), 'a job with no reschedule answers').toEqual(missing)
-      expect(await write({ method: 'POST', path: triggerPath('b2' as RoutineId, RAE), ms: 1 }), 'a job with no trigger answer').toEqual(missing)
-      expect(await write({ method: 'POST', path: triggerPath('zz' as RoutineId, RAE), ms: 1 }), 'a job with no entry').toEqual(missing)
-      expect(await write({ method: 'POST', path: '/api/status', ms: 1 })).toEqual(missing)
-      expect(await write({ method: 'PUT', path: triggerPath(A1, RAE), json: {}, ms: 1 }), 'the wrong method').toEqual(missing)
-      expect(await fixtureWrite({})({ method: 'POST', path: triggerPath(A1, RAE), ms: 1 })).toEqual(missing)
+      expect(await write({ method: 'PUT', path: jobPath(A1), profile: RAE, profileIn: 'query', json: { updates: { schedule: 'x' } }, ms: 1 }), 'a job with no reschedule answers').toEqual(missing)
+      expect(await write({ method: 'POST', path: triggerPath('b2' as RoutineId), profile: RAE, profileIn: 'query', ms: 1 }), 'a job with no trigger answer').toEqual(missing)
+      expect(await write({ method: 'POST', path: triggerPath('zz' as RoutineId), profile: RAE, profileIn: 'query', ms: 1 }), 'a job with no entry').toEqual(missing)
+      expect(await write({ method: 'POST', path: '/api/status', profile: null, ms: 1 })).toEqual(missing)
+      expect(await write({ method: 'PUT', path: triggerPath(A1), profile: RAE, profileIn: 'query', json: {}, ms: 1 }), 'the wrong method').toEqual(missing)
+      expect(await fixtureCall({}, null)({ method: 'POST', path: triggerPath(A1), profile: RAE, profileIn: 'query', ms: 1 })).toEqual(missing)
     })
 
     it('answers 422, as FastAPI does, to a PUT whose body is not an update', async () => {
-      expect(await fixtureWrite({ cron })({ method: 'PUT', path: jobPath(A1, RAE), json: { schedule: 'every 30m' }, ms: 1 })).toMatchObject({ status: 422 })
+      expect(await fixtureCall({ cron }, null)({ method: 'PUT', path: jobPath(A1), profile: RAE, profileIn: 'query', json: { schedule: 'every 30m' }, ms: 1 })).toMatchObject({ status: 422 })
     })
 
     it('keeps fixtures/cron/edits.json readable: the two jobs of two-jobs.json with an empty run list each, each answer a job the parser reads, and a paused job staying paused', async () => {
@@ -400,15 +421,78 @@ describe('loadFixture', () => {
       expect(Object.keys(rest as object)).toEqual([digest, backup])
       expect(loaded.rest?.[digest]?.trigger_ms, 'Run now waits a moment, as Hermes does while the job runs').toBeGreaterThanOrEqual(2000)
       const quick = { ...loaded, rest: { ...loaded.rest, [digest]: { ...loaded.rest?.[digest], trigger_ms: 0 } } }
-      expect(await fixtureRead({ cron: quick })(runsPath(digest, RAE, 1)), 'the app finds the routes by the run list').toEqual({ status: 200, body: { runs: [], limit: 20 } })
-      const write_ = fixtureWrite({ cron: quick })
-      const ran = await write_({ method: 'POST', path: triggerPath(digest, RAE), ms: 10_000 })
+      expect(await fixtureCall({ cron: quick }, null)({ method: 'GET', path: runsPath(digest, 1), profile: RAE }), 'the app finds the routes by the run list').toEqual({ status: 200, body: { runs: [], limit: 20 } })
+      const write_ = fixtureCall({ cron: quick }, null)
+      const ran = await write_({ method: 'POST', path: triggerPath(digest), profile: RAE, profileIn: 'query', ms: 10_000 })
       expect([ran.status, parseCronJob(ran.body)]).toEqual([200, { id: digest, name: 'Morning digest', schedule: '0 9 * * 1-5', paused: false, nextRunAt: '2026-11-30T09:00:00+00:00' }])
-      const put = (id: RoutineId, schedule: string) => write_({ method: 'PUT', path: jobPath(id, RAE), json: { updates: { schedule } }, ms: 10_000 })
+      const put = (id: RoutineId, schedule: string) => write_({ method: 'PUT', path: jobPath(id), profile: RAE, profileIn: 'query', json: { updates: { schedule } }, ms: 10_000 })
       expect(parseCronJob((await put(digest, '0 8 * * 1-5')).body)).toEqual({ id: digest, name: 'Morning digest', schedule: '0 8 * * 1-5', paused: false, nextRunAt: '2026-11-30T08:00:00+00:00' })
       expect(parseCronJob((await put(backup, 'every 30m')).body)).toEqual({ id: backup, name: 'Backup check', schedule: 'every 30m', paused: true, nextRunAt: null })
       expect(await put(digest, 'every banana')).toMatchObject({ status: 400 })
-      expect(await write_({ method: 'POST', path: triggerPath(backup, RAE), ms: 1 }), 'a paused job has no run now to answer').toMatchObject({ status: 404 })
+      expect(await write_({ method: 'POST', path: triggerPath(backup), profile: RAE, profileIn: 'query', ms: 1 }), 'a paused job has no run now to answer').toMatchObject({ status: 404 })
+    })
+  })
+
+  describe('toolsets', () => {
+    const rows = JSON.parse(readFileSync(fileURLToPath(new URL('../../../fixtures/tools/switches.json', import.meta.url)), 'utf8')) as readonly { readonly name: string; readonly enabled: boolean }[]
+    const RAE = 'rae' as BotId
+    const SAM = 'sam' as BotId
+    const put = (call: CallHermes, bot: BotId | null, name: string, enabled: boolean) => call({ method: 'PUT', path: `/api/tools/toolsets/${name}`, profile: bot, profileIn: 'query', json: { enabled } })
+    const read = async (call: CallHermes, bot: BotId | null) => (await call({ method: 'GET', path: '/api/tools/toolsets', profile: bot })).body as typeof rows
+    const stateOf = (list: typeof rows) => list.map(({ name, enabled }) => `${name}:${enabled ? 'on' : 'off'}`)
+
+    it('reads the rows Hermes sends, and refuses a list that is not rows with a name and a state', () => {
+      expect(loadFixture(write([{ ...header, toolsets: rows }])).header.toolsets).toEqual(rows)
+      expect(loadFixture(write([header])).header).not.toHaveProperty('toolsets')
+      for (const bad of [{}, 'x', [{ name: 'web' }], [{ name: '', enabled: true }], [{ enabled: true }], ['web']]) {
+        const path = write([{ ...header, toolsets: bad }])
+        expect(() => loadFixture(path)).toThrow(`${path}:1: "toolsets" must be a list of the rows GET /api/tools/toolsets sends`)
+      }
+    })
+
+    it('lists the rows, and a switch flips the row it names and answers what Hermes does', async () => {
+      const ask = fixtureCall({ toolsets: rows }, null)
+      expect(stateOf(await read(ask, RAE))).toEqual(['browser:on', 'file:on', 'image_gen:off', 'discord:off'])
+      expect(await put(ask, RAE, 'image_gen', true)).toEqual({ status: 200, body: { ok: true, name: 'image_gen', platform: 'cli', enabled: true, post_setup_started: null } })
+      expect(await put(ask, RAE, 'discord', true)).toMatchObject({ status: 200, body: { platform: 'discord', enabled: true } })
+      expect(await put(ask, RAE, 'browser', false)).toMatchObject({ status: 200, body: { enabled: false } })
+      expect(stateOf(await read(ask, RAE))).toEqual(['browser:off', 'file:on', 'image_gen:on', 'discord:on'])
+    })
+
+    it('keeps each bot its own copy, taken from the header when the bot is first asked about', async () => {
+      const ask = fixtureCall({ toolsets: rows }, null)
+      await put(ask, RAE, 'file', false)
+      expect(stateOf(await read(ask, SAM))).toEqual(['browser:on', 'file:on', 'image_gen:off', 'discord:off'])
+      expect(stateOf(await read(ask, null))).toEqual(['browser:on', 'file:on', 'image_gen:off', 'discord:off'])
+      expect(stateOf(await read(ask, RAE))).toEqual(['browser:on', 'file:off', 'image_gen:off', 'discord:off'])
+      expect(rows.map(({ enabled }) => enabled), 'the header is left as it was').toEqual([true, true, false, false])
+    })
+
+    it('answers 400 for a toolset Hermes does not have, as Hermes does', async () => {
+      const ask = fixtureCall({ toolsets: rows }, null)
+      expect(await put(ask, RAE, 'nope', true)).toEqual({ status: 400, body: { detail: 'Unknown toolset: nope' } })
+      expect(stateOf(await read(ask, RAE))).toEqual(['browser:on', 'file:on', 'image_gen:off', 'discord:off'])
+    })
+
+    it('answers 404 to the list and to a switch when the fixture has no toolsets, as a Hermes without the route does', async () => {
+      const ask = fixtureCall({}, null)
+      expect(await ask({ method: 'GET', path: '/api/tools/toolsets', profile: RAE })).toMatchObject({ status: 404 })
+      expect(await put(ask, RAE, 'browser', false)).toMatchObject({ status: 404 })
+    })
+
+    it('hears every ask as the frame a gateway call would be, with the bot as its profile', async () => {
+      const heard: unknown[] = []
+      const ask = fixtureCall({ toolsets: rows }, null, frame => heard.push(frame))
+      await read(ask, RAE)
+      await put(ask, RAE, 'browser', false)
+      await put(ask, null, 'nope', true)
+      await ask({ method: 'GET', path: BOARD_PATH, profile: null })
+      expect(heard).toEqual([
+        { jsonrpc: '2.0', method: 'GET /api/tools/toolsets', params: { profile: 'rae' } },
+        { jsonrpc: '2.0', method: 'PUT /api/tools/toolsets/browser', params: { profile: 'rae', enabled: false } },
+        { jsonrpc: '2.0', method: 'PUT /api/tools/toolsets/nope', params: { profile: null, enabled: true } },
+        { jsonrpc: '2.0', method: `GET ${BOARD_PATH}`, params: { profile: null } }
+      ])
     })
   })
 

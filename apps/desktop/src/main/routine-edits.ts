@@ -1,4 +1,4 @@
-import { parseCronJob, type ReadHermes, type WriteHermes } from '@highwing/hermes'
+import { parseCronJob, type CallHermes } from '@highwing/hermes'
 import { parseRoutineRuns, ranOf, requestOf, runsPath, type BotId, type CommandOutcome, type Edited, type Refusal, type RoutineEdit, type RoutineId } from '@highwing/hermes/domain'
 
 const refused = (kind: Refusal['kind'], message: string) => ({ ok: false, refusal: { kind, message } }) as const
@@ -25,8 +25,8 @@ const sentence = (words: string) => (/[.!?]$/.test(words) ? words : `${words}.`)
  * (git log -S of each path in hermes_cli/web_server.py), so a Hermes that answers the run list has both. The list answers `200`
  * for any job id, so any routine of the bot can be asked about. Anything else, such as no answer, leaves both controls hidden.
  */
-export async function routineEditsOffered(read: ReadHermes, bot: BotId, routine: RoutineId): Promise<boolean> {
-  const answer = await read(runsPath(routine, bot, 1)).catch(() => null)
+export async function routineEditsOffered(call: CallHermes, bot: BotId, routine: RoutineId): Promise<boolean> {
+  const answer = await call({ method: 'GET', path: runsPath(routine, 1), profile: bot }).catch(() => null)
   return answer?.status === 200 && parseRoutineRuns(answer.body) !== null
 }
 
@@ -46,8 +46,8 @@ function refusalOf(edit: RoutineEdit, status: number, body: unknown): CommandOut
  * Asks Hermes to run `routine` now, or to give it another schedule, and answers the routine as Hermes now holds it. A run
  * answers only once the job has run, so it can take as long as the job does.
  */
-export async function editRoutine(write: WriteHermes, bot: BotId, routine: RoutineId, edit: RoutineEdit): Promise<CommandOutcome<Edited>> {
-  const answer = await write(requestOf(edit, routine, bot)).catch(() => null)
+export async function editRoutine(call: CallHermes, bot: BotId, routine: RoutineId, edit: RoutineEdit): Promise<CommandOutcome<Edited>> {
+  const answer = await call(requestOf(edit, routine, bot)).catch(() => null)
   if (answer === null) return UNREACHED(TRIED[edit.do])
   if (answer.status !== 200) return refusalOf(edit, answer.status, answer.body)
   const now = parseCronJob(answer.body)
