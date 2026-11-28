@@ -1,0 +1,8 @@
+[
+  { "name": "web", "label": "Web Search & Scraping", "description": "web_search, web_extract", "platform": "cli", "platform_label": "CLI", "enabled": true, "available": true, "configured": true, "tools": ["web_extract", "web_search"] },
+  { "name": "browser", "label": "Browser Automation", "description": "navigate, click, type, scroll", "platform": "cli", "platform_label": "CLI", "enabled": false, "available": false, "configured": true, "tools": ["browser_cdp", "browser_dialog", "browser_exec", "browser_vault"] },
+  { "name": "terminal", "label": "Terminal & Processes", "description": "terminal, process", "platform": "cli", "platform_label": "CLI", "enabled": true, "available": true, "configured": true, "tools": ["process_manage", "terminal"] },
+  { "name": "file", "label": "File Operations", "description": "read, write, patch, search", "platform": "cli", "platform_label": "CLI", "enabled": true, "available": true, "configured": true, "tools": ["patch", "read_file", "search_files", "write_file"] },
+  { "name": "code_execution", "label": "Code Execution", "description": "execute_code", "platform": "cli", "platform_label": "CLI", "enabled": false, "available": false, "configured": true, "tools": ["execute_code"] },
+  { "name": "x_search", "label": "X (Twitter) Search", "description": "x_search (requires xAI OAuth or XAI_API_KEY)", "platform": "cli", "platform_label": "CLI", "enabled": true, "available": true, "configured": true, "tools": ["x_search"] }
+]
