@@ -4,6 +4,8 @@
  */
 import type { ServerResponse } from 'node:http'
 import { fileNameOf } from '../domain/library'
+import { downloadAsk, downloadedOf, type Download } from '../wire/download'
+import { profiled } from '../wire/link'
 import type { ChatSeed } from './fixture'
 
 /** Absolute path -> the file's text. */
@@ -32,4 +34,15 @@ export function sendDownload(response: ServerResponse, answer: DownloadAnswer): 
   response.writeHead(200, {
     'content-type': 'application/octet-stream', 'content-length': answer.bytes.byteLength, 'content-disposition': `attachment; filename="${answer.name}"`
   }).end(answer.bytes)
+}
+
+/** The route as a fixture run's connection answers it, through the same reading of Hermes's answer as a live route. No `files`: no route. */
+export function fixtureDownload(files: FarFiles | undefined, chats: Drive['chats'] = {}): Download {
+  return async file => {
+    const asked = new URL(profiled(downloadAsk(file)).path, 'http://fixture').searchParams
+    const answer = files === undefined ? { status: 404, detail: 'Not Found' } : downloadAnswer({ files, chats }, asked, file.bot)
+    const bytes = 'bytes' in answer ? answer.bytes : Buffer.from(JSON.stringify({ detail: answer.detail }))
+    const header = (name: string) => (name === 'content-disposition' && 'bytes' in answer ? `attachment; filename="${answer.name}"` : null)
+    return downloadedOf({ status: answer.status, header, body: (async function* () { yield bytes })() }, file)
+  }
 }

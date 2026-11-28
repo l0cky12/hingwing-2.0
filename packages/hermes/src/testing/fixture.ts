@@ -14,6 +14,7 @@ import { isToolsetRows, type ToolsetRow } from './toolset-rows'
 
 export { play, playToEnd, type Moment } from './play'
 export { fixtureCall, noCall } from './calls'
+export { fixtureDownload } from './files'
 export { RuleBook, type RulesHeader } from './rules'
 export { maskedFrame, recordingDialer } from './record'
 export { fixtureLatency, scriptedDialer, type ScriptedDialer, type ScriptOptions } from './script'
