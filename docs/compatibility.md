@@ -1144,7 +1144,9 @@ New bot gives the bot a face, which Create stores with
 `profiles.set_asset {name, asset: "avatar", data}` right after
 `profiles.create`. Hermes takes a PNG, JPEG or WebP of 2 MB or less. If it
 refuses the picture, the bot is made all the same and the sidebar shows the
-reason as a warning. The picker reads three more calls:
+reason as a warning. When the user keeps the default look, the face is a
+stand-in until Hermes draws the bot a pet (see "A bot's pet picture"), and it
+stays when no pet is drawn. The picker reads three more calls:
 
 | Method | Params | What Highwing does with the answer |
 | --- | --- | --- |
@@ -1155,17 +1157,6 @@ reason as a warning. The picker reads three more calls:
 Highwing sends `pet.thumb` only a slug with no `/`, `\`, `:`, `.` or `..`.
 Hermes builds the thumb's cache path from the raw slug (`agent/pet/store.py:68-70`).
 
-A new bot left on its default look, and a bot made from a template, also gets
-a pet picture. Once the bot is made, Highwing calls `image.generate {prompt,
-aspect_ratio: "square", max_bytes: 8000000}` in the background, draws the
-answer onto a 512 px square, and stores it with `profiles.set_asset {name,
-asset: "avatar", data}`.
-The bot shows its face until the pet arrives. A look the person picked is never
-replaced. The same two calls run when someone presses Generate pet picture in a
-bot's Edit dialog, for any bot, including the default one. On a Hermes without
-`image.generate`, or with no image model, a new bot keeps its face and shows no
-message, and the button shows the words Hermes or Highwing gave for the refusal.
-
 On an older Hermes:
 
 - Without `image.generate`, the Generate tab says "This Hermes has no image
@@ -1173,6 +1164,53 @@ On an older Hermes:
 - Without `pet.gallery` or `pet.thumb`, the Pet tab says "This Hermes can't list
   pets."
 - The Shape and Upload tabs need no new call.
+
+### A bot's pet picture
+
+Hermes draws a bot a pet-style picture and Highwing keeps it as the bot's
+picture. Highwing asks for one after New bot makes a bot left on its default
+look, after a template makes a bot, and when the user presses Generate pet
+picture in a bot's profile or Edit… dialog, for any bot, the default one
+included. A look the user picked is never replaced. The calls run in this
+order:
+
+| Method | Params | What Highwing does with the answer |
+| --- | --- | --- |
+| `profiles.describe` | `{name}` | Reads the name and description the pet is drawn from. A bot Hermes no longer has ends the draw. |
+| `pet.generate` | `{prompt, count: 1}`, with no `style`, `provider` or `referenceImage` | Takes the first draft's `dataUri`, a PNG of at most 160 px a side (`tui_gateway/server.py:1737`). Highwing refuses a draft that is not a PNG, JPEG or WebP of 2 MB or less. It ignores `token` and the `pet.generate.progress` events, and never calls `pet.hatch` or `pet.cancel`. The staged draft stays on the Hermes machine until a later `pet.generate` sweeps drafts older than an hour (`tui_gateway/server.py:1726`). Highwing waits at most three minutes for the answer, then says "Hermes took too long to draw a pet." Hermes keeps drawing after that, since only `pet.cancel` stops it, so a Generate pet picture pressed right after a timeout pays for a second draw. |
+| `profiles.set_asset` | `{name, asset: "avatar", data}` | As for a new bot's face. The roster is read again after it. |
+
+`pet.generate` is not canonical, so it reaches its legacy handler only on a
+socket with the interactive grant (`tui_gateway/ws_legacy_fallback.py:53-62`).
+Hermes keys out the backdrop of each draft as best it can. If the keying fails,
+the draft keeps its backdrop (`agent/pet/generate/orchestrate.py:64-81`).
+
+Hermes picks the image backend for a pet itself. Unless
+`HERMES_PET_IMAGE_PROVIDER` names one, it takes the active backend if that one
+takes reference images. Otherwise it takes the first available of nous, openai,
+openai-codex, openrouter and krea, and then any available active backend
+(`agent/pet/generate/imagegen.py:90-130`). So a pet may come from a backend
+other than the one `image.generate` uses, and Hermes may draw one when
+`image.generate {probe: true}` answers that no backend is available. The prompt
+holds the bot's name and description, and both reach that backend. The persona
+is never sent.
+
+At most one draw runs for a bot. A second ask while one runs gets the first
+one's answer. An upload or a removal of the bot's picture made while Hermes
+draws wins, and the pet is thrown away. The picture row then says "The picture
+changed while Hermes drew, so the pet wasn't kept." A draw asked for after that
+starts a new one.
+
+A draw that New bot or a template asks for says nothing when it fails, and the
+bot keeps its face. Generate pet picture shows the reason in the picture row.
+
+On an older Hermes:
+
+- Without `pet.generate`, Generate pet picture says "This Hermes can't draw
+  pets." and a new bot keeps its face.
+- Error 5031 means Hermes has no image backend that can draw a pet, the backend
+  failed, or it made no usable draft. Highwing shows "Hermes couldn't draw a pet:"
+  followed by Hermes's words, which name the fix (`hermes tools`).
 
 ### A bot's tool servers
 
@@ -1248,6 +1286,10 @@ can't set a bot's approval mode from Highwing." or "This Hermes can't schedule
 jobs from Highwing." Hermes takes only lowercase letters, numbers, `-` and `_`
 for a profile's name, so the dialog's Bot name starts as the template's id, such
 as `nightly-repo-auditor`.
+
+Once the bot is made, Highwing asks Hermes to draw it a pet, as in "A bot's pet
+picture". That is not one of the steps. It never adds a warning, and the
+template's face stays when no pet is drawn.
 
 ### A routine's past runs
 
