@@ -39,10 +39,10 @@ export type Command =
   /**
    * A line that starts with a listed `/name` runs that Hermes command or skill instead of going to the
    * agent as text. Text sent while a turn runs queues, steers the turn or redirects it, as the chat's
-   * busy mode says (`sendPlan`). `attachments` go with the message in the order given; absent means
-   * none. A command line with any is refused.
+   * busy mode says (`sendPlan`), or as `busy` says for this message alone. `attachments` go with the
+   * message in the order given; absent means none. A command line with any is refused.
    */
-  | { readonly do: 'send'; readonly sessionId: SessionId; readonly text: string; readonly attachments?: readonly AttachmentId[] }
+  | { readonly do: 'send'; readonly sessionId: SessionId; readonly text: string; readonly attachments?: readonly AttachmentId[]; readonly busy?: BusyMode }
   /** Asks beside the chat (`btw`) or runs a prompt apart from it (`background`). The answer lands in `sides`. Needs the chat attached. */
   | { readonly do: 'side'; readonly sessionId: SessionId; readonly kind: SideTask['kind']; readonly text: string }
   /**

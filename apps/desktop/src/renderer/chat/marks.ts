@@ -1,5 +1,5 @@
 import type { AdmissionId, QueuedAction } from '@highwing/hermes/domain'
-import type { QueuedRow } from './Thread'
+import type { QueuedRow } from '../composer/QueuedStrip'
 
 export type Listed = ReadonlyMap<AdmissionId, QueuedRow>
 
