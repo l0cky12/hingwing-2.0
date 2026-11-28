@@ -16,10 +16,12 @@ interface SendMenuProps {
   /** How this message would go if sent as `mode`. A choice that would not go as it says is off. */
   readonly planAs: (mode: BusyMode) => Plan
   readonly onPick: (mode: BusyMode) => void
+  /** Whether the focus is inside the menu, so the composer can take it back if the menu goes. */
+  readonly onFocusIn: (held: boolean) => void
 }
 
 /** Sends one message as a queue, a steer or an interrupt while Hermes works, and leaves the chat's own mode as it is. */
-export function SendMenu({ chat, disabled, planAs, onPick }: SendMenuProps) {
+export function SendMenu({ chat, disabled, planAs, onPick, onFocusIn }: SendMenuProps) {
   const { shown, setOpen, anchor, button } = usePopover(!disabled)
   const popId = useId()
   const markId = useId()
@@ -30,7 +32,7 @@ export function SendMenu({ chat, disabled, planAs, onPick }: SendMenuProps) {
     onPick(mode)
   }
   return (
-    <div className="send-menu" ref={anchor}>
+    <div className="send-menu" ref={anchor} onFocus={() => onFocusIn(true)} onBlur={() => onFocusIn(false)}>
       <button
         ref={button} type="button" className="send-more" aria-label="Send options" disabled={disabled}
         aria-haspopup="dialog" aria-expanded={shown} aria-controls={shown ? popId : undefined} onClick={() => setOpen(!shown)}

@@ -1,4 +1,4 @@
-import { quoteOf, shownChat, slashLineOf, withQuote, type Attachment, type AttachmentId, type BusyMode, type CommandOutcome, type PathMatch, type SessionId, type SlashCatalog } from '@highwing/hermes/domain'
+import { mentionedBots, quoteOf, shownChat, slashLineOf, withQuote, type Attachment, type AttachmentId, type BusyMode, type CommandOutcome, type PathMatch, type SessionId, type SlashCatalog } from '@highwing/hermes/domain'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { MAX_ATTACHMENTS, type StageResult } from '../../ipc-contract'
 import { Avatar } from '../bots/Avatar'
@@ -175,7 +175,15 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
   const plan = planFor(attachments)
   const hint = group === undefined ? busyHint(plan, draft, catalog, editing) : group.warning
   const blocked = !canSend || pending || staging > 0
-  const picksMode = group === undefined && editing === null && plan !== 'idle' && slashLineOf(draft, catalog) === null
+  const relayed = mentionedBots(draft, sources.bots.map(mention => mention.bot)).length > 0
+  const picksMode = group === undefined && editing === null && plan !== 'idle' && !relayed && slashLineOf(draft, catalog) === null
+  // The menu goes when the turn ends, and it may hold the focus then.
+  const inMenu = useRef(false)
+  useLayoutEffect(() => {
+    if (picksMode || !inMenu.current) return
+    inMenu.current = false
+    box.current?.focus()
+  }, [picksMode, box])
 
   const shownActive = menu.open ? menu.active : null
   useLayoutEffect(() => {
@@ -468,7 +476,12 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
             <button type="submit" form={FORM_ID} className={`send tone-${ownBot?.tone ?? 'ink'}${blocked || draft.trim() === '' ? '' : ' ready'}`} aria-label="Send" title={`Send (${SEND_KEY_LABEL[sendKey]})`} disabled={blocked}>
               <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
-            {picksMode && <SendMenu chat={busy} disabled={blocked || draft.trim() === ''} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)} />}
+            {picksMode && (
+              <SendMenu
+                key={`send-${sessionId}`} chat={busy} disabled={blocked || draft.trim() === ''} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)}
+                onFocusIn={held => { inMenu.current = held }}
+              />
+            )}
           </span>
         </div>
         <div className="tools">
