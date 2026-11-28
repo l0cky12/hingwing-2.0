@@ -131,7 +131,7 @@ export type PetDrawn = 'kept' | 'dropped'
 /** What a drawn pet is drawn from. `bot`: the bot's name and description, as a new bot's pet is. `words`: what the user typed. */
 export type PetIdea = { readonly from: 'bot' } | { readonly from: 'words'; readonly words: string }
 
-/** How many pets one draw asks Hermes for: the most one `pet.generate` draws (tui_gateway/methods_session.py:1620). */
+/** How many pets one draw asks Hermes for, the most one `pet.generate` draws (tui_gateway/methods_session.py:1620). */
 export const PETS_PER_DRAW = 4
 
 export type PetSketchId = string & { readonly __brand: 'PetSketchId' }

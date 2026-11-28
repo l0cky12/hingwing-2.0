@@ -347,6 +347,11 @@ export function petDraws(conn: Wire): PetDraws {
     const thumb = await petPicture(conn, pet.slug, pet.url)
     return !thumb.ok ? thumb : thumb.value === null ? NO_THUMB : { ok: true, value: thumb.value }
   }
+  const promptOf = async (bot: BotId, idea: PetIdea): Promise<Outcome<string>> => {
+    if (idea.from === 'words') return { ok: true, value: clipped(idea.words) }
+    const details = await describeBot(conn, bot)
+    return details.ok ? { ok: true, value: petConcept(details.value) } : details
+  }
   const overrule = async <T>(bot: BotId, write: () => Promise<T>): Promise<T> => {
     const wish = drawing.get(bot)?.wish
     if (wish !== undefined) {
@@ -361,14 +366,9 @@ export function petDraws(conn: Wire): PetDraws {
       return held !== undefined && held.wish.wanted ? held.done : start(bot)
     },
     sketch: (bot, idea) => guarded(PET_DRAW_REASONS, async (): Promise<Outcome<readonly PetSketch[]>> => {
-      let prompt = idea.from === 'words' ? clipped(idea.words) : null
-      if (prompt === null) {
-        const details = await describeBot(conn, bot)
-        if (!details.ok) return details
-        prompt = petConcept(details.value)
-      }
-      if (prompt === '') return rejected('Describe the pet first.')
-      const drawn = await drawPets(conn, prompt, PETS_PER_DRAW)
+      const prompt = await promptOf(bot, idea)
+      if (!prompt.ok) return prompt
+      const drawn = await drawPets(conn, prompt.value, PETS_PER_DRAW)
       return drawn.ok ? { ok: true, value: drawn.value.map(picture => hold(bot, picture)) } : drawn
     }),
     use: async (bot, pet) => {

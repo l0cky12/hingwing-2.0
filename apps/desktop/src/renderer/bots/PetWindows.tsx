@@ -7,7 +7,7 @@ const DESCRIBE_MAX = 300
 
 interface PetWindowProps {
   readonly title: string
-  /** While a pick is being saved, Cancel waits: it could not take the save back. */
+  /** Cancel waits while a pick is being saved, since it could not take the save back. */
   readonly saving: boolean
   readonly onClose: () => void
   readonly children: ReactNode
@@ -75,8 +75,8 @@ export function ChoosePet({ name, gallery, onUse, onClose }: ChoosePetProps) {
   )
 }
 
-/** What Draw asks for: Auto, or the typed words. null while Describe has nothing typed, so there is nothing to draw. */
-export function ideaOf(from: PetIdea['from'], typed: string): PetIdea | null {
+/** What Draw asks for. null while Describe has nothing typed, so there is nothing to draw. */
+function ideaOf(from: PetIdea['from'], typed: string): PetIdea | null {
   if (from === 'bot') return { from: 'bot' }
   return typed.trim() === '' ? null : { from: 'words', words: typed.trim() }
 }

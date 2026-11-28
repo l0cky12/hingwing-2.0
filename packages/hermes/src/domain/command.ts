@@ -195,10 +195,10 @@ export type Command =
    * picture: the bytes go from Hermes to Hermes. A picture set or removed while Hermes draws wins. The roster is asked for again after.
    */
   | { readonly do: 'drawBotPicture'; readonly bot: BotId }
-  /** Hermes draws up to `PETS_PER_DRAW` pets from `idea` and keeps none: the hub holds each until a `useBotPet` names it. */
+  /** Hermes draws up to `PETS_PER_DRAW` pets from `idea` and keeps none. The hub holds each until a `useBotPet` names it. */
   | { readonly do: 'sketchBotPets'; readonly bot: BotId; readonly idea: PetIdea }
   /**
-   * Makes `pet` the bot's picture. It carries no picture: the hub reads a gallery pet's from Hermes and holds a drawn one's.
+   * Makes `pet` the bot's picture. It carries no picture, as the hub reads a gallery pet's from Hermes and holds a drawn one's.
    * It wins over a pet Hermes is still drawing for the bot, as an upload does. The roster is asked for again after.
    */
   | { readonly do: 'useBotPet'; readonly bot: BotId; readonly pet: PetPick }
