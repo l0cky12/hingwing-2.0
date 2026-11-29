@@ -3,7 +3,7 @@ import { createContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { parseImageRequest, type Bridge, type ImageRequest } from '../../ipc-contract'
 
-/** The session whose steps the thread shows, which a tool image is asked for by. null where no session is watched. */
+/** The session whose steps the thread shows, which a tool image or a page drawn in the thread is asked for by. null where no session is watched. */
 export const ImageSessionContext = createContext<SessionId | null>(null)
 
 export type ImageState =
