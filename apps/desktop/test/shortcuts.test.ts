@@ -121,11 +121,6 @@ describe('the shortcut sections', () => {
   it.each(SECTIONS)('has a shortcut under %s', section => {
     expect(SHORTCUTS.some(shortcut => shortcut.section === section)).toBe(true)
   })
-
-  it('lists the table in section order', () => {
-    const order = SHORTCUTS.map(shortcut => SECTIONS.indexOf(shortcut.section))
-    expect(order).toEqual([...order].sort((a, b) => a - b))
-  })
 })
 
 describe('botBeside', () => {

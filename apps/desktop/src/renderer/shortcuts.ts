@@ -7,7 +7,7 @@ export const SECTIONS = ['Go to', 'Composer', 'Chat', 'Sidebar and panels', 'Win
 export type Section = (typeof SECTIONS)[number]
 
 /** Where a shortcut works, as the sheet and Settings word it. */
-export const WHEN = { anywhere: 'Anywhere', chat: 'In a chat', botChat: 'In a bot chat', messageBox: 'In the message box', botMode: 'In bot mode' } as const
+export const WHEN = { anywhere: 'Anywhere', chat: 'In a chat', botChat: 'In a bot chat', messageBox: 'In the message box', botMode: 'In bot mode', outsideSettings: 'Outside Settings' } as const
 export type When = keyof typeof WHEN
 
 export interface Shortcut {
@@ -38,8 +38,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   row('cycleBotBack', 'Go to', 'Previous bot, wrapping', 'ctrl', 'Tab', 'Tab', { shift: true }),
   row('back', 'Go to', 'Back to the chat before', 'command', '[', '['),
   row('forward', 'Go to', 'Forward to the chat after', 'command', ']', ']'),
-  row('focusComposer', 'Composer', 'Focus the message box', 'command', 'i', 'I'),
-  row('addSelection', 'Composer', 'Quote the selected text in the message box', 'command', 'l', 'L'),
+  row('focusComposer', 'Composer', 'Focus the message box', 'command', 'i', 'I', { when: 'chat' }),
+  row('addSelection', 'Composer', 'Quote the selected text in the message box', 'command', 'l', 'L', { when: 'chat' }),
   row('send', 'Composer', 'Send the message, even when Enter adds a line', 'command', 'Enter', 'Enter', { when: 'messageBox' }),
   row('dictate', 'Composer', 'Start or stop dictation, or hold to talk', 'command', 'd', 'D', { when: 'messageBox' }),
   row('newChat', 'Chat', 'New chat', 'command', 'n', 'N', { when: 'chat' }),
@@ -47,9 +47,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   row('find', 'Chat', 'Find in chat', 'command', 'f', 'F', { when: 'chat' }),
   row('details', 'Sidebar and panels', 'Bot details', 'ctrlAlt', 'b', 'B', { when: 'botChat', mac: { mod: 'command', shift: true, keys: ['i'], shown: 'I' } }),
   row('compactSidebar', 'Sidebar and panels', 'Compact sidebar', 'command', 'b', 'B', { when: 'botMode' }),
-  row('settings', 'Windows', 'Settings', 'command', ',', ','),
-  row('apps', 'Windows', 'Connectors', 'command', 'm', 'M', { shift: true }),
-  row('tasks', 'Windows', 'Tasks', 'command', 't', 'T', { shift: true }),
+  row('settings', 'Windows', 'Settings', 'command', ',', ',', { when: 'outsideSettings' }),
+  row('apps', 'Windows', 'Connectors', 'command', 'm', 'M', { shift: true, when: 'outsideSettings' }),
+  row('tasks', 'Windows', 'Tasks', 'command', 't', 'T', { shift: true, when: 'outsideSettings' }),
   row('sheet', 'Windows', 'Keyboard shortcuts', 'command', '/', '/'),
   row('zoomIn', 'Zoom', 'Zoom in', 'command', '= +', '=', { shift: 'any' }),
   row('zoomOut', 'Zoom', 'Zoom out', 'command', '-', '-'),
