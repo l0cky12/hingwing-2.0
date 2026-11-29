@@ -37,7 +37,10 @@ export function GroupPane({ shown }: { readonly shown: ShownGroup }) {
   useLayoutEffect(() => {
     if (following.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
   }, [view])
-  useBelow(scroller, () => {}, null)
+  useBelow(scroller, distanceBefore => {
+    const element = scroller.current
+    if (element !== null && (following.current || distanceBefore < FOLLOW_WITHIN)) element.scrollTop = element.scrollHeight
+  })
 
   const handles = useMemo(() => new Set((seats?.members ?? []).map(member => member.handle.toLowerCase())), [seats?.members])
   const composer = useMemo((): ComposerGroup => ({

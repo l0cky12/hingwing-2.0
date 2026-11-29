@@ -4,9 +4,9 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
  * The thread runs on under the composer (or a run's note), so its scrollbar reaches the window's bottom edge. This keeps
  * that strip's height as `--below` on the screen, which the thread's end makes room for, and the thread's scrollbar gutter
  * as `--gutter`, which the strip stays clear of. `onResize` gets the thread's distance from its end as it was before the
- * thread or the strip changed size. `strip` names which strip is shown, so a swap observes the new one.
+ * thread or the strip changed size.
  */
-export function useBelow(scroller: RefObject<HTMLElement | null>, onResize: (distanceBefore: number) => void, strip: unknown): void {
+export function useBelow(scroller: RefObject<HTMLElement | null>, onResize: (distanceBefore: number) => void): void {
   const resized = useRef(onResize)
   resized.current = onResize
   useLayoutEffect(() => {
@@ -35,5 +35,12 @@ export function useBelow(scroller: RefObject<HTMLElement | null>, onResize: (dis
       screen.style.removeProperty('--gutter')
       screen.style.removeProperty('--below')
     }
-  }, [scroller, strip])
+  }, [scroller])
+}
+
+/** Where `element` shows its content: below the bar it runs under and above the strip it runs on under. */
+export function shownBounds(element: HTMLElement): { readonly top: number; readonly bottom: number } {
+  const { top, bottom } = element.getBoundingClientRect()
+  const style = getComputedStyle(element)
+  return { top: top + (parseFloat(style.scrollPaddingBlockStart) || 0), bottom: bottom - (parseFloat(style.scrollPaddingBlockEnd) || 0) }
 }

@@ -22,7 +22,7 @@ import { ExampleRequests } from '../setup/Intro'
 import { FileCallContext, fileCallFor, FilesHereContext, NO_FILE_CALL } from './FilePath'
 import type { HelperControls } from './Helpers'
 import { ImageSessionContext } from './Image'
-import { useBelow } from './below'
+import { shownBounds, useBelow } from './below'
 import { forget, landAt, landed, markLanded, onPress, pressFor, unmarkLanded } from './landing'
 import { marked, pressedOf, unmarked } from './marks'
 import { usePaneReload } from './page-reload'
@@ -139,7 +139,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
     following.current = true
     setPlace(FOLLOWING)
     element.scrollTop = element.scrollHeight
-  }, readOnly)
+  })
 
   const onScroll = useCallback(() => {
     const element = scroller.current
@@ -164,7 +164,8 @@ export function Chat({ chat }: { readonly chat: Shown }) {
     const page = (direction: 1 | -1) => () => {
       const element = scroller.current
       if (element === null) return
-      element.scrollBy({ top: direction * PAGE * element.clientHeight, behavior: 'instant' })
+      const { top, bottom } = shownBounds(element)
+      element.scrollBy({ top: direction * PAGE * (bottom - top), behavior: 'instant' })
       onScroll()
     }
     const keys: Record<string, () => void> = { PageUp: page(-1), PageDown: page(1), End: jump }
