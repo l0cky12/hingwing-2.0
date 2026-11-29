@@ -35,10 +35,15 @@ export interface ProbeKeep {
   save(probe: KeptProbe | null): void
 }
 
+/**
+ * `loaded`: kept from an earlier launch and not yet held up against an attach of this one. `pinned`: held up against
+ * one, with the build it named, null when it named none.
+ */
 type Answer =
   | { readonly from: 'unprobed'; readonly windowsServiceSession: false; readonly interactive: false }
   | { readonly from: 'probed'; readonly windowsServiceSession: boolean; readonly interactive: boolean }
-  | ({ readonly from: 'pinned' } & KeptProbe)
+  | ({ readonly from: 'loaded' } & KeptProbe)
+  | { readonly from: 'pinned'; readonly build: string | null; readonly windowsServiceSession: boolean; readonly interactive: boolean }
 
 const ATTACH_ONLY: Answer = { from: 'unprobed', windowsServiceSession: false, interactive: false }
 
@@ -83,7 +88,7 @@ export function mintWith(run: RunHermes, options: MintOptions): Mint {
 
   const kept = probes?.load() ?? null
   /** Only an answer is kept, so a machine that was unreachable is asked again. */
-  let probed: Promise<Answer> | null = kept === null ? null : Promise.resolve({ from: 'pinned', ...kept })
+  let probed: Promise<Answer> | null = kept === null ? null : Promise.resolve({ from: 'loaded', ...kept })
   const probe = () => (probed ??= run(PROBE, { deadlineMs: PROBE_MS }).then((result): Answer => {
     const reply = result.ok ? probeOf(result.code, result.stdout) : { ok: false as const, failure: result.why }
     if (reply.ok) return { from: 'probed', windowsServiceSession: reply.windowsServiceSession, interactive: reply.interactive }
@@ -93,35 +98,38 @@ export function mintWith(run: RunHermes, options: MintOptions): Mint {
   }))
 
   const stale = (answer: Answer, context: AttachContext | null) =>
-    answer.from === 'pinned' && context !== null &&
+    (answer.from === 'loaded' || answer.from === 'pinned') && context !== null &&
     (context.build !== answer.build || (context.windowsServiceSession ?? answer.windowsServiceSession) !== answer.windowsServiceSession)
   const forget = () => {
     probes?.save(null)
     probed = null
   }
   const pin = (answer: Answer, context: AttachContext | null) => {
-    if (answer.from !== 'probed' || context === null || context.build === null) return
-    const pinned: KeptProbe = { build: context.build, windowsServiceSession: answer.windowsServiceSession, interactive: answer.interactive }
-    probes?.save(pinned)
-    probed = Promise.resolve({ from: 'pinned', ...pinned })
+    if (context === null || (answer.from !== 'probed' && answer.from !== 'loaded')) return
+    const { windowsServiceSession, interactive } = answer
+    if (answer.from === 'probed' && context.build !== null) probes?.save({ build: context.build, windowsServiceSession, interactive })
+    probed = Promise.resolve({ from: 'pinned', build: context.build, windowsServiceSession, interactive })
   }
 
   const sameGateway = (served: Served | null, attached: Attached): served is Served =>
-    served?.is === 'unsupported' || (served?.is === 'ticket' && served.instanceId !== null && served.instanceId === attached.instanceId)
+    served !== null && served.is !== 'failed' && served.instanceId !== null && served.instanceId === attached.instanceId
+  const attachOnce = (starts: boolean) => ran(starts ? ATTACH.start : ATTACH.retry, { deadlineMs: starts ? ATTACH_MS.start : ATTACH_MS.retry })
 
   const mint: Mint = async ({ start }) => {
     const answer = await probe()
     // Client rule 2: a Windows service session only attaches. A gateway it started would refuse that user's own windows.
-    const starts = start && !answer.windowsServiceSession
-    const attaching = ran(starts ? ATTACH.start : ATTACH.retry, { deadlineMs: starts ? ATTACH_MS.start : ATTACH_MS.retry })
+    // A loaded answer may be another login's, so its attach starts nothing until the reply has named this login's session.
+    const mayStart = start && !answer.windowsServiceSession
+    const attaching = attachOnce(mayStart && answer.from !== 'loaded')
     const early = answer.interactive ? serve().catch(() => null) : null
-    const attach = await attaching
+    let attach = await attaching
     const context = attachContextOf(attach.stdout)
     if (stale(answer, context)) {
       forget()
       return mint({ start })
     }
     pin(answer, context)
+    if (mayStart && answer.from === 'loaded' && EXIT_KINDS[attach.code] === 'not-running') attach = await attachOnce(true)
     if (attach.code !== 0) {
       const kind = EXIT_KINDS[attach.code] ?? 'inaccessible'
       throw kind === 'not-running' && answer.windowsServiceSession && machine !== null

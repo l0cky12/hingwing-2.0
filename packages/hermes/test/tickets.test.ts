@@ -133,12 +133,34 @@ describe('mintWith', () => {
     expect(far.calls()).toEqual([PROBE_RAN, RETRY, SERVE_RAN, SERVE_RAN, RETRY, SERVE_RAN])
   })
 
-  it('runs no probe when the kept answer is for the build attach names', async () => {
+  it('runs no probe when the kept answer is for the build attach names, and starts nothing before attach names this login', async () => {
     const keep = keptIn(KEPT)
     const far = machine({ attach: [attachedOn('b-1')] }, { probes: keep })
     expect(await far.mint({ start: true })).toMatchObject({ reach: 'host' })
-    expect(far.calls()).toEqual([START, SERVE_RAN])
+    expect(far.calls()).toEqual([RETRY, SERVE_RAN])
     expect(keep.saves).toBe(0)
+  })
+
+  it('starts the gateway after a kept answer\'s attach names the same login and finds none running', async () => {
+    const absent = out({ state: 'absent', message: 'gateway absent: not ready', client_code_sha: 'b-1', start_context: { windows_service_session: false } }, 5)
+    const far = machine({ attach: [absent, attachedOn('b-1')], serve: [SERVE_ABSENT, TICKET] }, { probes: keptIn(KEPT) })
+    expect(await far.mint({ start: true })).toMatchObject({ reach: 'host' })
+    expect(far.calls()).toEqual([RETRY, SERVE_RAN, START, SERVE_RAN])
+  })
+
+  it('probes again when a Hermes that named no build starts to name one, so an older build\'s answer is never kept for it', async () => {
+    const keep = keptIn()
+    const far = machine({ probe: [out({ protocol: 1, purposes: ['native-http'] }), PROBED], attach: [ATTACHED, attachedOn('b-1')] }, { probes: keep })
+    expect(await far.mint({ start: true })).toEqual(BOUND)
+    expect(await far.mint({ start: false })).toMatchObject({ reach: 'host' })
+    expect(far.calls()).toEqual([PROBE_RAN, START, RETRY, PROBE_RAN, RETRY, SERVE_RAN])
+    expect(keep.held).toEqual(KEPT)
+  })
+
+  it('runs --serve again when the one beside attach answered unsupported_purpose from another gateway', async () => {
+    const far = machine({ serve: [served({ id: 1, ok: false, error: { code: 'unsupported_purpose' } }, 'i-0'), TICKET] })
+    expect(await far.mint({ start: true })).toMatchObject({ reach: 'host' })
+    expect(far.calls()).toEqual([PROBE_RAN, START, SERVE_RAN, SERVE_RAN])
   })
 
   it('keeps the probe answer for the build attach names, and probes no more for that route', async () => {
@@ -158,7 +180,7 @@ describe('mintWith', () => {
     const keep = keptIn(KEPT)
     const far = machine({ attach: [attach] }, { probes: keep })
     expect(await far.mint({ start: true })).toMatchObject({ reach: 'host' })
-    expect(far.calls()).toEqual([START, SERVE_RAN, PROBE_RAN, START, SERVE_RAN])
+    expect(far.calls()).toEqual([RETRY, SERVE_RAN, PROBE_RAN, START, SERVE_RAN])
     expect(keep.held).not.toEqual(KEPT)
   })
 
@@ -166,7 +188,7 @@ describe('mintWith', () => {
     const keep = keptIn(KEPT)
     const far = machine({ probe: [out({ protocol: 1, purposes: ['interactive'], windows_service_session: true })], attach: [attachedOn('b-1', true)] }, { probes: keep })
     expect(await far.mint({ start: true })).toMatchObject({ reach: 'host' })
-    expect(far.calls()).toEqual([START, SERVE_RAN, PROBE_RAN, RETRY, SERVE_RAN])
+    expect(far.calls(), 'no --start at all').toEqual([RETRY, SERVE_RAN, PROBE_RAN, RETRY, SERVE_RAN])
     expect(keep.held).toEqual({ build: 'b-1', windowsServiceSession: true, interactive: true })
   })
 
@@ -174,7 +196,7 @@ describe('mintWith', () => {
     const keep = keptIn(KEPT)
     const far = machine({ attach: [out('', 7)] }, { probes: keep })
     expect(await failureOf(far.mint({ start: true }))).toMatchObject({ kind: 'inaccessible' })
-    expect(far.calls()).toEqual([START, SERVE_RAN])
+    expect(far.calls()).toEqual([RETRY, SERVE_RAN])
     expect(keep.held).toEqual(KEPT)
   })
 
@@ -254,9 +276,9 @@ describe('liveRoute, against the fake hermes of this computer', () => {
     }
     expect(await launch(), 'the first launch probes').toEqual([START, PROBE_RAN, SERVE_RAN].toSorted())
     expect(keep.held).toEqual({ build: FAKE_BUILD, windowsServiceSession: false, interactive: true })
-    expect(await launch(), 'the relaunch does not').toEqual([START, SERVE_RAN].toSorted())
+    expect(await launch(), 'the relaunch does not').toEqual([RETRY, SERVE_RAN].toSorted())
     here.update('a-newer-build')
-    expect(await launch(), 'after hermes update').toEqual([START, SERVE_RAN, PROBE_RAN, START, SERVE_RAN].toSorted())
+    expect(await launch(), 'after hermes update').toEqual([RETRY, SERVE_RAN, PROBE_RAN, START, SERVE_RAN].toSorted())
     expect(keep.held?.build).toBe('a-newer-build')
   })
 

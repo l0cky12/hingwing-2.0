@@ -74,7 +74,7 @@ describe('servedOf', () => {
   it.each([
     [0, `${hello}\n{"id": 1, "ok": true, "ticket": "t-1", "expires_in": 30}\n`, { is: 'ticket', ticket: 't-1', instanceId: 'i-1' }],
     [0, `{"type": "hello", "protocol": 1}\n{"id": 1, "ok": true, "ticket": "t-1"}\n`, { is: 'ticket', ticket: 't-1', instanceId: null }],
-    [0, `${hello}\n{"id": 1, "ok": false, "error": {"code": "unsupported_purpose", "message": "purpose must be one of: native-http"}}\n`, { is: 'unsupported' }],
+    [0, `${hello}\n{"id": 1, "ok": false, "error": {"code": "unsupported_purpose", "message": "purpose must be one of: native-http"}}\n`, { is: 'unsupported', instanceId: 'i-1' }],
     [0, `${hello}\n{"id": 1, "ok": false, "error": {"code": "ticket_unavailable", "message": "gateway refused the ticket"}}\n`, { is: 'failed', kind: 'dropped' }],
     [0, `${hello}\n{"id": null, "ok": false, "error": {"code": "invalid_request", "message": "request line is not JSON"}}\n`, { is: 'failed', kind: 'dropped' }],
     [0, `${hello}\n`, { is: 'failed', kind: 'dropped' }],
