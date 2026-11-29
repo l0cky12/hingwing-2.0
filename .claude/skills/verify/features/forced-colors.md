@@ -7,7 +7,7 @@ With the desktop's forced-colors setting on, Highwing still shows the thread lin
 - `forced-thread` draws the thread line and every step, group and approval node in `CanvasText`, with the live node as a larger `Highlight` dot circled by a `Highlight` outline.
 - `forced-approval` gives the waiting card a `CanvasText` border with a 4px left edge. Its node, the live end, stays the only `Highlight` element.
 - `forced-diff` marks added lines with a solid left edge and removed lines with a dotted one, next to the `+` and `−` marks.
-- `forced-focus` shows a `Highlight` ring on the composer card while its message box has focus, and the system focus ring on the approval buttons.
+- `forced-focus` shows a `Highlight` ring on the composer pill while its message box has focus, and the system focus ring on the approval buttons.
 - `forced-outlines` draws a 1px `CanvasText` outline around the request pill and each reply card, since their tinted backgrounds are gone.
 - `more-contrast` darkens `--graphite` and `--rule`.
 

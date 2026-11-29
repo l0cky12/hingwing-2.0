@@ -45,4 +45,5 @@ Preconditions:
 - A quote of a running turn is not offered: the reply's "Reply" shows only where its "Copy reply" does.
 - Only a command the slash catalog knows goes without the quote. Any other text that starts with `/`, such as a path, goes with it.
 - A group chat's composer never shows the chip.
+- A relayed bot's request and answer have Copy and no Reply. A read-only chat, such as a routine's past run, has no Reply.
 - The placeholder is not in the ARIA snapshot. Use the `placeholder` step.

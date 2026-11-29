@@ -4,7 +4,7 @@ When Hermes hands work to a helper, keeps a to-do list, or reasons before it ans
 
 ## Sub-features
 
-- `helper-live` puts the live end on the helper node while it is the newest thing Hermes does, and the node shows "Thinking" or "Started" and a command beneath its title.
+- `helper-live` puts the live end on the helper node while it is the newest thing Hermes does, and the node shows "Waiting to start" while the helper is queued, then "Thinking" or "Started" and a command beneath its title.
 - `helper-open` opens a helper to show its tool steps, any helper of its own, and its summary once it ended.
 - `plan-open` shows the plan open while its turn runs and closed once the turn settled, with "N of M done" on its head and each entry's state as hidden text.
 - `reasoning-closed` shows each reasoning block as a button named "Thought for ..." that is not expanded, with its text out of the accessibility tree.

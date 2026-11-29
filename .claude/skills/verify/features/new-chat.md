@@ -13,9 +13,11 @@ The New chat pencil beside Search at the top of the left column, or Ctrl+N (Cmd+
 
 ## How to get to it (user POV)
 
-- Click the pencil beside Search at the top of the left column, in either mode. Below 680 px, where the column is hidden, the pencil sits at the right end of the top bar.
+- Click the pencil beside Search at the top of the left column, in either mode. Below 680 px, where the column is hidden, the pencil sits at the right end of the top bar. In a group chat the top bar shows the group's members there in place of the pencil.
 - Or press Ctrl+N (Cmd+N on macOS) anywhere in the chat window.
 - Or pick New chat with <bot> in the menu under the plus in the Bots column's header. [Group chats](./group-chats.md) drives it.
+- Or pick the "New chat" action in the [command palette](./command-palette.md).
+- Or pick New chat in a bot's menu, as [The bot menu](./bot-menu.md) says.
 - Or type `/new` in the message box and send it.
 
 ## Driving it with highwing-verify
@@ -35,6 +37,6 @@ Preconditions:
 
 - `called <method> <json> n` is checked again when the steps end, so it cannot wait for a call the app keeps making, such as `profiles.list` after each turn. `reached` waits for at least n.
 - `wait unstarted` passes only while the chat column holds no thread. A chat that has a session, even an empty one, draws one.
-- Ctrl+N does nothing while Settings, the Tasks view or the first-run screen covers the chat, because it acts only while the top bar is shown.
+- Ctrl+N does nothing while Settings, the Tasks view or the first-run screen covers the chat, because it acts only while the top bar is shown. It also does nothing while a dialog is open.
 - The pencil has the accessible name "New chat". At 680 px and wider the top bar's copy is `display: none`, so `count button "New chat" 1` holds at every width.
 - The composer's Enter picks the highlighted command while the slash menu is open. The first Enter completes `/new `, the second sends it.
