@@ -14,7 +14,7 @@ export const INLINE_SCHEME = 'highwing-inline'
 export const KEPT_PAGES: { readonly [K in Served['kind']]: number } = { folder: 1024, bytes: 32 }
 
 /**
- * Appended to the page, so the thread can size the frame and offer Scroll to end. The page's own script can post the same
+ * Appended to the page, and to any page it links to in its folder, so the thread can size the frame and offer Scroll to end. The page's own script can post the same
  * message, so the window takes only the numbers from it.
  */
 const HELPER = `<script>(() => {
@@ -29,7 +29,10 @@ const HELPER = `<script>(() => {
   addEventListener('resize', report)
   new ResizeObserver(report).observe(root)
   addEventListener('message', event => {
-    if (event.source === parent && event.data && event.data.highwing === 'inline-page' && event.data.do === 'end') scrollTo(0, root.scrollHeight)
+    if (event.source !== parent || !event.data || event.data.highwing !== 'inline-page' || event.data.do !== 'end') return
+    const end = () => scrollTo(0, root.scrollHeight)
+    end()
+    if (document.readyState !== 'complete') addEventListener('load', end, { once: true })
   })
 })()</script>`
 
@@ -85,14 +88,15 @@ export function inlinePages(deps: InlinePageDeps): InlinePages {
       const path = url === null ? null : pathOfUrlPath(url.pathname)
       if (served === undefined || path === null) return notFound()
       const answer = await serve(served, path, deps.home, deps.fetchFile)
-      if (path !== pageOf(served) || !answer.ok) return answer
+      const type = answer.headers.get('content-type') ?? ''
+      if (!answer.ok || !(path === pageOf(served) || type.startsWith('text/html'))) return answer
       // The page's own bytes and type, so Chromium still reads the charset the page declares.
       const page = new Uint8Array(await answer.arrayBuffer())
       const helper = new TextEncoder().encode(HELPER)
       const body = new Uint8Array(page.length + helper.length)
       body.set(page)
       body.set(helper, page.length)
-      return new Response(body, { headers: { 'content-type': answer.headers.get('content-type') ?? 'text/html' } })
+      return new Response(body, { headers: { 'content-type': type || 'text/html' } })
     }
   }
 }

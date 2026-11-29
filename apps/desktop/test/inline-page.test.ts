@@ -15,6 +15,7 @@ const PAGE_HTML = '<!doctype html><title>Q3</title><link rel="stylesheet" href="
 mkdirSync(join(site, '.git'), { recursive: true })
 writeFileSync(page, PAGE_HTML)
 writeFileSync(join(site, 'style.css'), 'h1 { color: teal }')
+writeFileSync(join(site, 'detail.html'), '<h1>Detail</h1>')
 writeFileSync(join(site, '.env'), 'TOKEN=secret')
 writeFileSync(join(home, 'work/secret.txt'), 'secret')
 writeFileSync(join(site, 'notes.md'), '# notes')
@@ -36,7 +37,7 @@ const pages = (reach: Reach = LOCAL, read: RemoteRead = { ok: false, why: 'missi
   const deps: InlinePageDeps = {
     home, reach: () => reach,
     readRemote: async () => read,
-    fetchFile: async url => new Response(readFileSync(fileURLToPath(url)), { headers: { 'content-type': 'text/html' } })
+    fetchFile: async url => new Response(readFileSync(fileURLToPath(url)), { headers: { 'content-type': url.endsWith('.css') ? 'text/css' : 'text/html' } })
   }
   return inlinePages(deps)
 }
@@ -57,6 +58,13 @@ describe('a page drawn in the thread', () => {
 
   it('says so when the page a step wrote is gone', async () => {
     await expect(pages().ask(wrote(join(site, 'gone.html')), join(site, 'gone.html'))).resolves.toEqual({ ok: false, reason: "This file isn't there any more." })
+  })
+
+  it('sizes a page the frame follows a link to in the folder, and leaves its other files as they are', async () => {
+    const inline = pages()
+    const url = await urlOf(inline.ask(wrote(page), page))
+    expect(await (await inline.handle(new Request(new URL('detail.html', url)))).text()).toMatch(/^<h1>Detail<\/h1><script>/)
+    expect(await (await inline.handle(new Request(new URL('style.css', url)))).text()).toBe('h1 { color: teal }')
   })
 
   it("keeps the page's own bytes, so the charset it declares still holds", async () => {
