@@ -36,15 +36,16 @@ function InlinePage({ page }: { readonly page: PageView }) {
   const [seen, setSeen] = useState<{ readonly url: string; readonly measure: Measure } | null>(null)
   const iframe = useRef<HTMLIFrameElement>(null)
   const atEnd = useRef(false)
-  const follow = useRef(false)
+  const follow = useRef<string | null>(null)
   const url = frame.at === 'shown' ? frame.url : null
 
   useEffect(() => {
     let current = true
-    follow.current = atEnd.current
     const asked = sessionId === null ? Promise.resolve(PAGE_REFUSED) : window.highwing.inlinePage({ sessionId, path: page.path }).catch(() => PAGE_REFUSED)
     void asked.then(outcome => {
-      if (current) setFrame(outcome.ok ? { at: 'shown', url: outcome.url } : { at: 'refused', reason: outcome.reason })
+      if (!current) return
+      if (outcome.ok && atEnd.current) follow.current = outcome.url
+      setFrame(outcome.ok ? { at: 'shown', url: outcome.url } : { at: 'refused', reason: outcome.reason })
     })
     return () => {
       current = false
@@ -60,8 +61,8 @@ function InlinePage({ page }: { readonly page: PageView }) {
       if (measure === null) return
       atEnd.current = measure.atEnd
       setSeen({ url, measure })
-      if (follow.current) {
-        follow.current = false
+      if (follow.current === url) {
+        follow.current = null
         toEnd()
       }
     }

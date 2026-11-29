@@ -18,6 +18,9 @@ writeFileSync(join(site, 'style.css'), 'h1 { color: teal }')
 writeFileSync(join(site, '.env'), 'TOKEN=secret')
 writeFileSync(join(home, 'work/secret.txt'), 'secret')
 writeFileSync(join(site, 'notes.md'), '# notes')
+const LATIN = join(site, 'latin.html')
+const LATIN_BYTES = Buffer.from('<meta charset="windows-1252"><p>Caf\xe9</p>', 'latin1')
+writeFileSync(LATIN, LATIN_BYTES)
 
 const wrote = (...paths: string[]) => stepsOf({
   cwd: site,
@@ -33,7 +36,7 @@ const pages = (reach: Reach = LOCAL, read: RemoteRead = { ok: false, why: 'missi
   const deps: InlinePageDeps = {
     home, reach: () => reach,
     readRemote: async () => read,
-    fetchFile: async url => new Response(readFileSync(fileURLToPath(url)))
+    fetchFile: async url => new Response(readFileSync(fileURLToPath(url)), { headers: { 'content-type': 'text/html' } })
   }
   return inlinePages(deps)
 }
@@ -56,13 +59,19 @@ describe('a page drawn in the thread', () => {
     await expect(pages().ask(wrote(join(site, 'gone.html')), join(site, 'gone.html'))).resolves.toEqual({ ok: false, reason: "This file isn't there any more." })
   })
 
+  it("keeps the page's own bytes, so the charset it declares still holds", async () => {
+    const inline = pages()
+    const body = Buffer.from(await (await inline.handle(new Request(await urlOf(inline.ask(wrote(LATIN), LATIN))))).arrayBuffer())
+    expect(body.subarray(0, LATIN_BYTES.length).equals(LATIN_BYTES)).toBe(true)
+  })
+
   it('serves the page as HTML with the sizing script after it', async () => {
     const inline = pages()
     const url = await urlOf(inline.ask(wrote(page), page))
     expect(url).toMatch(/^highwing-inline:\/\/[0-9a-f-]{36}\//)
     const answer = await inline.handle(new Request(url))
     expect(answer.status).toBe(200)
-    expect(answer.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(answer.headers.get('content-type')).toBe('text/html')
     const body = await answer.text()
     expect(body.startsWith(PAGE_HTML)).toBe(true)
     expect(body.slice(PAGE_HTML.length)).toMatch(/^<script>.*highwing: 'inline-page'.*<\/script>$/s)
@@ -97,7 +106,7 @@ describe('a page drawn in the thread', () => {
 
   it('keeps the newest versions loadable and lets the oldest go', async () => {
     const inline = pages()
-    const urls = await Promise.all(Array.from({ length: KEPT_PAGES + 1 }, () => urlOf(inline.ask(wrote(page), page))))
+    const urls = await Promise.all(Array.from({ length: KEPT_PAGES.folder + 1 }, () => urlOf(inline.ask(wrote(page), page))))
     expect((await inline.handle(new Request(urls[0]!))).status).toBe(404)
     expect((await inline.handle(new Request(urls[1]!))).status).toBe(200)
     expect((await inline.handle(new Request(urls.at(-1)!))).status).toBe(200)

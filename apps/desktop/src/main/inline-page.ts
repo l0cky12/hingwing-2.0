@@ -10,8 +10,8 @@ import { notFound, PAGE_FILE, pageFor, pathOfUrlPath, serve, unread, type Reach,
 /** The scheme the thread's frames load a page from, on the window's own session. The URL's host is a token for one version of one page. */
 export const INLINE_SCHEME = 'highwing-inline'
 
-/** How many versions stay loadable. Each card asks again when its page changes, so only a card scrolled far back can lose its page. */
-export const KEPT_PAGES = 32
+/** How many versions of each kind stay loadable. A folder costs a path, and a far machine's page its bytes, up to 10 MB. */
+export const KEPT_PAGES: { readonly [K in Served['kind']]: number } = { folder: 1024, bytes: 32 }
 
 /**
  * Appended to the page, so the thread can size the frame and offer Scroll to end. The page's own script can post the same
@@ -57,10 +57,8 @@ export function inlinePages(deps: InlinePageDeps): InlinePages {
   const keep = (served: Served): InlinePageOutcome => {
     const token = randomUUID()
     kept.set(token, served)
-    for (const old of kept.keys()) {
-      if (kept.size <= KEPT_PAGES) break
-      kept.delete(old)
-    }
+    const same = [...kept].filter(([, each]) => each.kind === served.kind)
+    for (const [old] of same.slice(0, Math.max(0, same.length - KEPT_PAGES[served.kind]))) kept.delete(old)
     return { ok: true, url: `${INLINE_SCHEME}://${token}${pathToFileURL(pageOf(served)).pathname}` }
   }
 
@@ -88,7 +86,13 @@ export function inlinePages(deps: InlinePageDeps): InlinePages {
       if (served === undefined || path === null) return notFound()
       const answer = await serve(served, path, deps.home, deps.fetchFile)
       if (path !== pageOf(served) || !answer.ok) return answer
-      return new Response(`${await answer.text()}${HELPER}`, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      // The page's own bytes and type, so Chromium still reads the charset the page declares.
+      const page = new Uint8Array(await answer.arrayBuffer())
+      const helper = new TextEncoder().encode(HELPER)
+      const body = new Uint8Array(page.length + helper.length)
+      body.set(page)
+      body.set(helper, page.length)
+      return new Response(body, { headers: { 'content-type': answer.headers.get('content-type') ?? 'text/html' } })
     }
   }
 }

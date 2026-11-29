@@ -140,6 +140,8 @@ describe('the newest card of a page', () => {
     frame.answer = { ok: true, url: 'highwing-inline://t2/w/report.html' }
     hooks.contexts.set(NewestPagesContext, new Map([[PAGE.path, 't3/0']]))
     drawCards({ ...PAGE, version: 't3/0' })
+    report({ highwing: 'inline-page', height: 900, atEnd: true })
+    expect(frame.posted).toEqual([])
     await settle()
     expect(drawCards({ ...PAGE, version: 't3/0' }).find(({ type }) => type === 'iframe')?.props.src).toBe('highwing-inline://t2/w/report.html')
     expect(frame.posted).toEqual([])
