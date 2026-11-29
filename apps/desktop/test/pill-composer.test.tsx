@@ -19,6 +19,7 @@ vi.mock('../src/renderer/store', () => ({
 }))
 
 const { Composer } = await import('../src/renderer/composer/Composer')
+const { Microphone, unsetWords } = await import('../src/renderer/composer/Dictate')
 
 const CSS = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8')
 const openWith = (bot: string | null): OpenChat => ({ shown: { kind: 'chat', bot: bot as BotId | null, sessionId: 's1' as SessionId }, opening: null, missing: null })
@@ -69,5 +70,31 @@ describe('the pill composer', () => {
     expect(send).not.toMatch(/background|--accent/)
     expect(send).toContain('color: var(--sheet);')
     expect(/^\.tone-umber \{([^}]*)\}/m.exec(CSS)?.[1]).toContain('background: var(--avatar-umber);')
+  })
+})
+
+describe('the microphone when the Hermes machine has no speech-to-text', () => {
+  const UNSET = "Dictation isn't set up on the Hermes on hermes. On that machine, run hermes tools, choose Speech-to-Text, then restart Hermes."
+
+  it('names the Hermes machine and what to run there', () => {
+    expect(unsetWords('hermes')).toBe(UNSET)
+    expect(unsetWords(null)).toBe("Dictation isn't set up on this Hermes. On that machine, run hermes tools, choose Speech-to-Text, then restart Hermes.")
+  })
+
+  it('is dimmed but still focusable, with the reason as its tooltip and description', () => {
+    const html = renderToStaticMarkup(<Microphone state={{ at: 'idle', notice: null }} disabled={false} unset={UNSET} onPress={() => {}} />)
+    const id = / aria-describedby="([^"]+)"/.exec(html)?.[1]
+    expect(html).toContain('aria-label="Dictate"')
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).not.toContain(' disabled=""')
+    expect(html).toContain(`title="${UNSET.replaceAll("'", '&#x27;')}"`)
+    expect(html).toContain(`id="${id}" aria-hidden="true">${UNSET.replaceAll("'", '&#x27;')}</span>`)
+    expect(CSS).toMatch(/\.pill \.clip\.mic\[aria-disabled="true"\] \{ opacity: \.45;/)
+  })
+
+  it('is as it was while Hermes has speech-to-text or does not say', () => {
+    const html = renderToStaticMarkup(<Microphone state={{ at: 'idle', notice: null }} disabled={false} unset={null} onPress={() => {}} />)
+    expect(html).not.toContain('aria-disabled')
+    expect(html).not.toContain('title=')
   })
 })

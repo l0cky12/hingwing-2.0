@@ -311,10 +311,17 @@ describe('transcribeWith', () => {
     expect(body).toEqual({ data_url: 'data:audio/webm;codecs=opus;base64,AQID', mime_type: 'audio/webm;codecs=opus' })
   })
 
-  it("passes on Hermes's own words when it cannot transcribe", async () => {
-    const gateway = await listener(400, { detail: 'No STT provider available' })
+  it("says dictation isn't set up when Hermes's machine has no speech-to-text, and keeps Hermes's words as the detail", async () => {
+    const gateway = await listener(400, { detail: 'No STT provider available. Install faster-whisper for free local transcription' })
     expect(await transcriber(NATIVE, gateway.origin).transcribe(RECORDING)).toEqual({
-      ok: false, refusal: { kind: 'rejected', message: "Hermes couldn't turn that into text. No STT provider available." }
+      ok: false, refusal: { kind: 'unset', message: "Dictation isn't set up on this Hermes.", detail: 'No STT provider available. Install faster-whisper for free local transcription.' }
+    })
+  })
+
+  it("passes on Hermes's own words for any other refusal", async () => {
+    const gateway = await listener(400, { detail: 'STT is disabled in config.yaml (stt.enabled: false).' })
+    expect(await transcriber(NATIVE, gateway.origin).transcribe(RECORDING)).toEqual({
+      ok: false, refusal: { kind: 'rejected', message: "Hermes couldn't turn that into text. STT is disabled in config.yaml (stt.enabled: false)." }
     })
   })
 
