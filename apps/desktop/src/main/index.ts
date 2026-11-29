@@ -1,9 +1,10 @@
 import { checkTarget, gatewaysByUrl, liveRoute, openHermes, pickedRoute, remoteRoute, sshRead, timeWay, type Dialer, type Hermes, type Route } from '@highwing/hermes'
-import { byKind, type BotId, type GatewayUrl, type ServerId, type Servers, type Target } from '@highwing/hermes/domain'
+import { byKind, type BotId, type GatewayUrl, type ServerId, type Servers, type SshHost, type Target } from '@highwing/hermes/domain'
 import { fixtureDownload, fixtureLatency, fixtureCall, fixtureTranscribe, loadFixture, maskedFrame, recordingDialer, scriptedDialer } from '@highwing/hermes/testing'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, safeStorage, session, shell, type OpenDialogOptions } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { version } from '../../package.json'
 import { attachmentStore, ATTACHMENTS_DIR, desktopSources, HERMES_LIMITS } from './attachments'
@@ -24,14 +25,15 @@ import { ACCENT, APPEARANCE, MODE, NOTICES, ON_CLOSE, preferenceStore, SEND_KEY,
 import { desktopNotifier, notify, recordingNotifier } from './notify'
 import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
-import { previewPane, registerPageScheme } from './preview'
+import { inlinePages, INLINE_SCHEME } from './inline-page'
+import { previewPane, registerPageSchemes } from './preview'
 import { reachOf } from './preview-page'
 import { dialogSaver, folderSaver } from './saves'
 import { loadSettings, saveSettings } from './settings'
 import { startupTiming, timeHermes } from './timing'
 import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
-import { isAppUrl, openWindow } from './windows'
+import { grantsPermission, isAppUrl, openWindow } from './windows'
 import dictionary from '../../dictionaries/en-US-10-2.bdic?asset'
 
 const { HIGHWING_FIXTURE, HIGHWING_FIXTURE_CALLS, HIGHWING_FIXTURE_LATENCY_MS, HIGHWING_RECORD, HIGHWING_OPEN_LOG, HIGHWING_PICK_FILE, HIGHWING_PICK_FILES, HIGHWING_SAVE_DIR, HIGHWING_NOTIFY_LOG, HIGHWING_MENU_LOG, HIGHWING_MENU_PICK, HIGHWING_SIGN_IN_MS, HIGHWING_TEST_KEYRING, HIGHWING_TIMING, HIGHWING_TRAY_LOG } = process.env
@@ -119,16 +121,18 @@ if (process.platform === 'linux' && fixture === null && !app.commandLine.hasSwit
 // Only an installed build claims the scheme: a dev or verify run would point the user's desktop at a build that goes away.
 if (app.isPackaged) app.setAsDefaultProtocolClient('highwing')
 
-registerPageScheme()
+registerPageSchemes()
 seedDictionary(dictionary, app.getPath('sessionData'))
 
 app.whenReady().then(async () => {
   const opener = HIGHWING_OPEN_LOG ? recordingOpener(HIGHWING_OPEN_LOG) : desktopOpener(shell)
-  const pane = previewPane({
-    opener, isAppUrl,
-    reach: () => reachOf(owner.setup.get()),
-    readRemote: (host, path) => sshRead(host, path, { deadlineMs: REMOTE_READ_MS, signal: new AbortController().signal })
-  })
+  const reach = () => reachOf(owner.setup.get())
+  const readRemote = (host: SshHost, path: string) => sshRead(host, path, { deadlineMs: REMOTE_READ_MS, signal: new AbortController().signal })
+  const pane = previewPane({ opener, isAppUrl, reach, readRemote })
+  const inline = inlinePages({ home: homedir(), reach, readRemote, fetchFile: url => net.fetch(url) })
+  session.defaultSession.protocol.handle(INLINE_SCHEME, inline.handle)
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer, details) => answer(grantsPermission(details)))
+  session.defaultSession.setPermissionCheckHandler((_contents, _permission, _origin, details) => grantsPermission(details))
   const settingsDir = app.getPath('userData')
   const attachments = attachmentStore(join(settingsDir, ATTACHMENTS_DIR), { ...HERMES_LIMITS, ...fixture?.header.attachLimits })
   const drafts = draftStore(join(settingsDir, DRAFTS_DIR))
@@ -177,7 +181,7 @@ app.whenReady().then(async () => {
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
     { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, onClose, appearance }, intro,
-    pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net))
+    pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline
   )
   const stopScreen = serveScreen(owner, ipcMain, isAppUrl)
   const stopNotices = notify(owner, intro.intro, {

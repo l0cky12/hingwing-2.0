@@ -1,9 +1,11 @@
+import type { RemoteRead } from '@highwing/hermes'
 import { byKind, machineOf, onThisComputer, type Session, type SessionId, type SshHost } from '@highwing/hermes/domain'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isWebPage, type PageLoad, type PaneLayout, type Preview, type Setup, type Table } from '../ipc-contract'
 import { openablePath } from './files'
+import { MISSING } from './preview-file'
 
 /** `ssh`: an HTML file on the machine Hermes runs on, read over ssh. */
 export type Page =
@@ -16,14 +18,18 @@ export const PAGE_SCHEME = 'highwing-page'
 
 export const pageUrlOf = (path: string): string => `${PAGE_SCHEME}://file${pathToFileURL(path).pathname}`
 
-export const pathOfPageUrl = (url: string): string | null => {
-  const parsed = URL.parse(url)
-  if (parsed?.protocol !== `${PAGE_SCHEME}:`) return null
+/** The file a page scheme URL's path names. */
+export const pathOfUrlPath = (pathname: string): string | null => {
   try {
-    return fileURLToPath(`file://${parsed.pathname}`)
+    return fileURLToPath(`file://${pathname}`)
   } catch {
     return null
   }
+}
+
+export const pathOfPageUrl = (url: string): string | null => {
+  const parsed = URL.parse(url)
+  return parsed?.protocol === `${PAGE_SCHEME}:` ? pathOfUrlPath(parsed.pathname) : null
 }
 
 const below = (root: string, path: string) => {
@@ -53,6 +59,23 @@ export async function servedPath(page: string, path: string, home: string): Prom
   return realPage !== null && realPath !== null && realHome !== null && reachable(realPage, realPath, realHome) ? realPath : null
 }
 
+/** `folder`: a page on this computer and what sits beside it. `bytes`: one file already read, a checked PDF or a far machine's page. */
+export type Served = { readonly kind: 'folder'; readonly page: string } | { readonly kind: 'bytes'; readonly path: string; readonly body: Body }
+export interface Body { readonly bytes: Uint8Array<ArrayBuffer>; readonly type: string }
+
+export const notFound = () => new Response(null, { status: 404 })
+
+/** What a page scheme answers for `path`, by one rule for the pane and the thread. `fetchFile` reads a `file:` URL, as Electron's `net.fetch` does. */
+export async function serve(serving: Served, path: string, home: string, fetchFile: (url: string) => Promise<Response>): Promise<Response> {
+  if (serving.kind === 'bytes') return path === serving.path ? new Response(serving.body.bytes, { headers: { 'content-type': serving.body.type } }) : notFound()
+  const real = await servedPath(serving.page, path, home)
+  return real === null ? notFound() : fetchFile(pathToFileURL(real).href)
+}
+
+/** Why a far machine's page did not come: words for the pane, as the CSV and PDF reasons are. */
+export const unread = (why: Exclude<RemoteRead, { ok: true }>['why'], path: string, machine: string): string =>
+  why === 'missing' ? MISSING : why === 'too-big' ? `${basename(path)} is over 10 MB. Highwing shows a page up to 10 MB.` : `Highwing couldn't reach ${machine} to read this page.`
+
 /** What a request to show something comes to. null: refused, so the pane stays as it is. */
 export type Verdict = { readonly address: string; readonly page: Page } | { readonly address: string; readonly failed: string } | null
 
@@ -81,7 +104,7 @@ export const reachOf = (setup: Setup): Reach => {
   }
 }
 
-const PAGE_FILE = /\.html?$/i
+export const PAGE_FILE = /\.html?$/i
 
 const LOOPBACK = /^(?:localhost|.+\.localhost|0\.0\.0\.0|\[::1\]|127(?:\.\d{1,3}){3})\.?$/i
 

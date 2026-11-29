@@ -793,6 +793,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const stored: readonly Draft[] = [{ key: 'new', bot: null, text: 'kept on disk', attachments: [], quote: null }]
   const previewed: { request: string; label: string | null; named: string | null; layout?: PaneLayout }[] = []
   const toPane: PreviewCommand[] = []
+  const inlined: { path: string; named: string | null }[] = []
   const pane: PreviewOwner = {
     preview: still<Preview>({ state: 'closed' }),
     show: (request, label, source, layout) => (previewed.push({ request, label, named: source?.named(request) ?? null, ...(layout && { layout }) }), request.startsWith('/')),
@@ -828,7 +829,8 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     { pick: async (bot, live) => (picked.push(bot), lives.push(live), { ok: true, value: 'cancelled' }), choose: async () => (picked.push('chosen'), { ok: true, value: PICTURE }) },
     { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, onClose, appearance },
     { intro, apply: async (event: IntroEvent) => intro.set(nextIntro(intro.get(), event)) },
-    { read: async () => ({ ok: true, value: CATALOG }) }
+    { read: async () => ({ ok: true, value: CATALOG }) },
+    { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) }
   )
   const setCatalog = (next: SlashCatalog) => {
     catalog = next
@@ -847,7 +849,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     savedTo = path
   }
   return {
-    listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, toLibrary, staged, served,
+    listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
     reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, onClose, appearance, intro
   }
 }
@@ -1294,6 +1296,43 @@ describe('the file call', () => {
     rig.emit(diffMoment())
     await expect(file(rig.event(), asked('open', NOTES))).resolves.toEqual({ ok: true })
     expect(rig.opened).toEqual([{ action: 'open', path: NOTES }])
+  })
+})
+
+describe('the inline page call', () => {
+  const NOTES = '/tmp/hermes-proto-work/notes.md'
+  const REFUSED = { ok: false, reason: "Highwing couldn't show this page." }
+  const asked = (path: string, sessionId: string = fixture.header.sessionId) => ({ sessionId, path })
+  const diffMoment = () => moments.find(session => itemsOf(session).some(item => item.kind === 'tool' && item.status.s === 'done' && item.status.diffs.some(diff => diff.path === NOTES)))!
+
+  function watching(ownerOf?: Parameters<typeof harness>[0]) {
+    const rig = harness(ownerOf)
+    rig.listeners.get(CHANNEL.watch)!(rig.event(), 1, topic)
+    rig.emit(diffMoment())
+    const inline = rig.handlers.get(CHANNEL.inlinePage)!
+    return { ...rig, inline: (raw: unknown, event = rig.event()) => inline(event, raw) }
+  }
+
+  it("asks with the watched session's steps, which vouch for what they wrote and nothing else", async () => {
+    const { inline, inlined } = watching()
+    await expect(inline(asked(NOTES))).resolves.toEqual({ ok: true, url: `highwing-inline://token${NOTES}` })
+    await inline(asked('/etc/passwd'))
+    expect(inlined).toEqual([{ path: NOTES, named: NOTES }, { path: '/etc/passwd', named: null }])
+  })
+
+  it('asks for a session the live Hermes serves on another machine, whose page main reads there', async () => {
+    const { inline, inlined } = watching(switchable)
+    await expect(inline(asked(NOTES))).resolves.toMatchObject({ ok: true })
+    expect(inlined).toEqual([{ path: NOTES, named: NOTES }])
+  })
+
+  it('refuses a foreign frame, a malformed request and a session this window does not watch', async () => {
+    const { inline, inlined, event } = watching()
+    await expect(inline(asked(NOTES), event('https://example.com/'))).resolves.toEqual(REFUSED)
+    for (const raw of [null, { path: NOTES }, asked('  ')]) await expect(inline(raw)).resolves.toEqual(REFUSED)
+    await expect(inline(asked(NOTES, 'someone-else'))).resolves.toEqual(REFUSED)
+    await expect(inline(asked(NOTES), event(undefined, 2))).resolves.toEqual(REFUSED)
+    expect(inlined).toEqual([])
   })
 })
 

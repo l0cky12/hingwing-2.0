@@ -1,7 +1,7 @@
 import type { CallHermes, Hermes } from '@highwing/hermes'
 import { isTaskId, type BotId, type CommandOutcome, type Session, type SessionId } from '@highwing/hermes/domain'
 import {
-  CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
+  CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, PAGE_REFUSED, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseInlinePageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
   type Accent, type AppTopic, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
   type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
@@ -17,6 +17,7 @@ import type { DraftStore } from './drafts'
 import { openablePath, type Opener } from './files'
 import { stepsOf } from './preview-page'
 import type { ImageLoader } from './images'
+import type { InlinePages } from './inline-page'
 import { snoozed, type PreferenceStore } from './preferences'
 import type { PreviewPane } from './preview'
 import { savedAs, type Saver } from './saves'
@@ -186,7 +187,7 @@ export interface Pictures {
 export function serveWindows(
   owner: ConnectionOwner, ipc: IpcMainLike, isAppUrl: (url: string) => boolean, opener: Opener, images: ImageLoader, drafts: Pick<DraftStore, 'keep' | 'load'>,
   pane: PreviewOwner, pictures: Pictures, attaching: Attaching,
-  saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog
+  saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>
 ): { dispose(): void } {
   const windows = new Map<number, Map<number, Served>>()
   const owners: Owners = { owner, pane, preferences, intro }
@@ -293,12 +294,23 @@ export function serveWindows(
     return savedAs(saver.save(filename, to => writeFile(to, content)))
   })
 
+  const watchedBy = (event: IpcEvent, sessionId: SessionId) => [...(windows.get(event.sender.id)?.values() ?? [])].find(served => served.topic === `session:${sessionId}`)
+
   ipc.handle(CHANNEL.file, async (event, raw) => {
     const request = parseFileRequest(raw)
     if (!trusted(event) || request === null) return FILE_REFUSED
-    const watched = [...(windows.get(event.sender.id)?.values() ?? [])].find(served => served.topic === `session:${request.sessionId}`)
+    const watched = watchedBy(event, request.sessionId)
     const session = watched?.current() as Session | undefined
     return session === undefined || !(FAR_ACTIONS[request.action] ? servedLive : servedHere)(watched) ? FILE_REFUSED : files[request.action](session, request.path)
+  })
+
+  /** As a page filling the window: from wherever Hermes runs, since main reads a far machine's page itself. */
+  ipc.handle(CHANNEL.inlinePage, async (event, raw) => {
+    const request = parseInlinePageRequest(raw)
+    if (!trusted(event) || request === null) return PAGE_REFUSED
+    const watched = watchedBy(event, request.sessionId)
+    const session = watched?.current() as Session | undefined
+    return session === undefined || !servedLive(watched) ? PAGE_REFUSED : inline.ask(stepsOf(session), request.path)
   })
 
   ipc.handle(CHANNEL.image, async (event, raw) => {
@@ -308,7 +320,7 @@ export function serveWindows(
       const held = await attaching.store.read(request.id)
       return held?.kind === 'image' ? { ok: true, type: held.mime as ImageType, bytes: held.bytes } : IMAGE_REFUSED
     }
-    const watched = request.kind === 'tool' ? [...(windows.get(event.sender.id)?.values() ?? [])].find(served => served.topic === `session:${request.sessionId}`) : undefined
+    const watched = request.kind === 'tool' ? watchedBy(event, request.sessionId) : undefined
     return images.load(request, { session: watched?.current() as Session | undefined, local: servedHere(watched) })
   })
 
@@ -404,6 +416,7 @@ export function serveWindows(
       ipc.removeAllListeners(CHANNEL.unwatch)
       ipc.removeHandler(CHANNEL.run)
       ipc.removeHandler(CHANNEL.file)
+      ipc.removeHandler(CHANNEL.inlinePage)
       ipc.removeHandler(CHANNEL.image)
       ipc.removeHandler(CHANNEL.taskBoard)
       ipc.removeHandler(CHANNEL.taskChat)

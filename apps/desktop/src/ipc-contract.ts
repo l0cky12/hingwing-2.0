@@ -257,6 +257,12 @@ export type FileAction = 'open' | 'show' | 'preview' | 'page'
 export interface FileRequest { readonly action: FileAction; readonly sessionId: SessionId; readonly path: string }
 export type FileOutcome = { readonly ok: true } | { readonly ok: false; readonly reason: 'refused' | 'missing' | 'failed' }
 
+/** An HTML file a step of the session wrote, to draw in the thread. */
+export interface InlinePageRequest { readonly sessionId: SessionId; readonly path: string }
+/** `url`: where the thread's frame loads the page, good for that one version. `reason`: plain words for why it can't. */
+export type InlinePageOutcome = { readonly ok: true; readonly url: string } | { readonly ok: false; readonly reason: string }
+export const PAGE_REFUSED: InlinePageOutcome = { ok: false, reason: "Highwing couldn't show this page." }
+
 export type ImageRequest =
   | { readonly kind: 'web'; readonly url: string }
   | { readonly kind: 'tool'; readonly sessionId: SessionId; readonly path: string }
@@ -292,6 +298,7 @@ export interface Bridge {
   /** `epoch`: the connection the window sent it for, which is `epochOf` the newest setup it has. Main refuses a chat command sent for any other. */
   run<C extends WindowCommand>(command: C, epoch: number): Promise<CommandOutcome<AppResult<C>>>
   file(request: FileRequest): Promise<FileOutcome>
+  inlinePage(request: InlinePageRequest): Promise<InlinePageOutcome>
   image(request: ImageRequest): Promise<ImageOutcome>
   drafts(): Promise<readonly Draft[]>
   /** Keeps the draft on disk, or deletes it when it is empty. Applied in the order a window sends them. */
@@ -343,7 +350,7 @@ export const SCREEN_PORT = 'highwing:screen-port'
 export type ScreenFrame = 'open' | ArrayBuffer | { readonly closed: number }
 
 export const CHANNEL = {
-  watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', image: 'highwing:image',
+  watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', inlinePage: 'highwing:inline-page', image: 'highwing:image',
   drafts: 'highwing:drafts', keepDraft: 'highwing:keep-draft', pickPicture: 'highwing:pick-picture', choosePicture: 'highwing:choose-picture', attachPick: 'highwing:attach-pick',
   attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
 } as const
@@ -984,6 +991,12 @@ export function parseFileRequest(raw: unknown): FileRequest | null {
   if (!isObject(raw) || (raw.action !== 'open' && raw.action !== 'show' && raw.action !== 'preview' && raw.action !== 'page')) return null
   const sessionId = sessionIdOf(raw)
   return sessionId && filled(raw.path) ? { action: raw.action, sessionId, path: raw.path } : null
+}
+
+export function parseInlinePageRequest(raw: unknown): InlinePageRequest | null {
+  if (!isObject(raw)) return null
+  const sessionId = sessionIdOf(raw)
+  return sessionId && filled(raw.path) ? { sessionId, path: raw.path } : null
 }
 
 const DRAFT_KINDS: { readonly [K in Exclude<DraftKey, 'new'> extends `${infer Kind}:${string}` ? Kind : never]: true } = { chat: true, bot: true, group: true }
