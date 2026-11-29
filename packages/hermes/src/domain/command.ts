@@ -133,8 +133,8 @@ export type Command =
   | { readonly do: 'deleteBot'; readonly bot: BotId }
   /** Whether Hermes has an image model to draw a picture with. false for a Hermes without the call. */
   | { readonly do: 'canGeneratePicture' }
-  /** Whether the bot's Hermes can turn speech into text, asked before the user records. */
-  | { readonly do: 'speechToText'; readonly bot: BotId }
+  /** Whether Hermes can turn the composer's recordings into text, asked before the user records. */
+  | { readonly do: 'speechToText' }
   /** A picture Hermes's image model draws from `prompt`: a PNG, JPEG or WebP data URL of at most `GENERATED_MAX_BYTES`. */
   | { readonly do: 'generatePicture'; readonly prompt: string }
   /** The pets Hermes lists, curated ones first, read on each ask. */

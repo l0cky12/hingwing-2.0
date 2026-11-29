@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CommandOutcome, Recording } from '@highwing/hermes/domain'
 import {
-  dictationDriver, HOLD_MS, IDLE, inserted, microphoneRefusal, nextDictation, NO_WORDS, REFUSAL_WORDS, type Dictation, type DictationEvent, type Take
+  dictationDriver, HOLD_MS, IDLE, inserted, microphoneRefusal, nextDictation, NO_WORDS, pressOf, REFUSAL_WORDS, type Dictation, type DictationEvent, type Take
 } from '../src/renderer/composer/dictation'
 
 const run = (events: readonly DictationEvent[], from: Dictation = IDLE): Dictation =>
@@ -51,6 +51,15 @@ describe('nextDictation', () => {
     expect(unset).toEqual({ at: 'idle', notice: { kind: 'unset', detail: NO_STT } })
     expect(run([{ do: 'unset', detail: null }]), 'a press of the dimmed microphone records nothing').toEqual({ at: 'idle', notice: { kind: 'unset', detail: null } })
     expect(nextDictation(unset, { do: 'cancel' })).toEqual(IDLE)
+  })
+
+  it('turns a press into the reason only from idle, so a recording the answer caught under way still stops', () => {
+    expect(pressOf(IDLE, true, 5)).toEqual({ do: 'unset', detail: null })
+    expect(pressOf({ at: 'idle', notice: { kind: 'unset', detail: NO_STT } }, true, 5), 'keeps Hermes\'s words').toEqual({ do: 'unset', detail: NO_STT })
+    const recording = run(STARTED)
+    expect(pressOf(recording, true, 5)).toEqual({ do: 'press', at: 5 })
+    expect(run([pressOf(recording, true, 5)], recording)).toEqual({ at: 'transcribing' })
+    expect(pressOf(IDLE, false, 5)).toEqual({ do: 'press', at: 5 })
   })
 
   it('drops what was heard on a cancel, from any state', () => {

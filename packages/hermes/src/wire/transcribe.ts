@@ -3,7 +3,6 @@
  * gateway's socket carries no transcription, so each route posts the recording to the gateway's
  * HTTP listener with the credential its kind of connection holds.
  */
-import type { BotId } from '../domain/bots'
 import type { Outcome, Recording, SpeechToText } from '../domain/command'
 import type { Connection } from './link'
 
@@ -42,11 +41,12 @@ export function transcriptOf(status: number, body: unknown): Outcome<string> {
 }
 
 /**
- * What `voice.toggle`'s status says of the bot's speech-to-text (tui_gateway/methods_voice.py `_voice_toggle_status`), which
- * resolves the profile's provider as a transcription would. A Hermes without the call, or without `stt_available` in its
- * answer, or one that can't be asked now, is `unknown`, and the recording itself finds out.
+ * What `voice.toggle`'s status says of speech-to-text (tui_gateway/methods_voice.py `_voice_toggle_status`), which resolves
+ * the provider as a transcription would. It names no profile, as the upload names none, so both run in the connection's own
+ * profile. A Hermes without the call, or without `stt_available` in its answer, or one that can't be asked now, is
+ * `unknown`, and the recording itself finds out.
  */
-export async function speechToText(conn: Pick<Connection, 'as'>, bot: BotId): Promise<SpeechToText> {
-  const status = await conn.as(bot).call('voice.toggle', { action: 'status' }).catch(() => null)
+export async function speechToText(conn: Pick<Connection, 'call'>): Promise<SpeechToText> {
+  const status = await conn.call('voice.toggle', { action: 'status' }).catch(() => null)
   return typeof status?.stt_available !== 'boolean' ? 'unknown' : status.stt_available ? 'ready' : 'unset'
 }

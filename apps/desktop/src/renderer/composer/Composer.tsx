@@ -7,7 +7,7 @@ import { Chips } from '../chat/Attachments'
 import { COMMAND_KEY, isShortcut, SEND_KEY_LABEL, sendsMessage } from '../keys'
 import { useTopic } from '../store'
 import { busyHint, type Plan } from './busy'
-import { inserted } from './dictation'
+import { inserted, pressOf } from './dictation'
 import { Microphone, unsetWords, useDictation, useSpeechToText } from './Dictate'
 import { attachTo, detach, draftSent, moveAttachment, moveDraft, quoteInto, seedDraft, stagingFor, useAttachments, useDraft, useQuote, useStaging, writeDraft, type DraftSlot } from './drafts'
 import { EDITING_WORDS, removalWords, type Editing } from './edit'
@@ -292,10 +292,14 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
     element?.focus()
   }
   const [dictation, dictate] = useDictation(dictated)
-  const speech = useSpeechToText(group === undefined ? own : null, canAttach)
+  const speech = useSpeechToText(group === undefined && canAttach)
   const told = dictation.at === 'idle' ? dictation.notice : null
   const unset = speech === 'unset' || told?.kind === 'unset' ? unsetWords(hermes) : null
-  const pressMicrophone = () => dictate(unset === null ? { do: 'press', at: performance.now() } : { do: 'unset', detail: told?.kind === 'unset' ? told.detail : null })
+  const pressMicrophone = () => {
+    const event = pressOf(dictation, unset !== null, performance.now())
+    dictate(event)
+    return event
+  }
   /** Set by the Ctrl/Cmd+D that pressed, so only its own keyup can end a push to talk. */
   const dictateKeyDown = useRef(false)
   const slotKey = slot?.key ?? null
@@ -381,8 +385,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
     if (group === undefined && isShortcut(event.nativeEvent, 'dictate')) {
       event.preventDefault()
       if (event.repeat || !canAttach) return
-      dictateKeyDown.current = unset === null
-      pressMicrophone()
+      dictateKeyDown.current = pressMicrophone().do === 'press'
       return
     }
     const sendChord = sendKey === 'modEnter' && sendsMessage(event, sendKey)

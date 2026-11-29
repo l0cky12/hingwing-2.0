@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { BotId, Recording, SpeechToText } from '@highwing/hermes/domain'
+import type { Recording, SpeechToText } from '@highwing/hermes/domain'
 import { run, transcribe } from '../store'
 import { dictationDriver, IDLE, type Dictation, type DictationEvent, type Take } from './dictation'
 
@@ -50,18 +50,19 @@ export function useDictation(onText: (text: string) => void): readonly [Dictatio
   return [state, move]
 }
 
-/** Whether `bot`'s Hermes can turn speech into text, asked again each time the link comes up. `unknown` until it answers. */
-export function useSpeechToText(bot: BotId | null, live: boolean): SpeechToText {
-  const [known, setKnown] = useState<{ readonly bot: BotId; readonly speech: SpeechToText } | null>(null)
+/** Whether Hermes can turn speech into text, asked again each time the link comes up. `unknown` until it answers, and while `asks` is false. */
+export function useSpeechToText(asks: boolean): SpeechToText {
+  const [known, setKnown] = useState<SpeechToText>('unknown')
   useEffect(() => {
-    if (bot === null || !live) return
+    if (!asks) return
     let current = true
-    void run({ do: 'speechToText', bot }).then(outcome => current && setKnown({ bot, speech: outcome.ok ? outcome.value : 'unknown' }))
+    void run({ do: 'speechToText' }).then(outcome => current && setKnown(outcome.ok ? outcome.value : 'unknown'))
     return () => {
       current = false
+      setKnown('unknown')
     }
-  }, [bot, live])
-  return live && known?.bot === bot ? known.speech : 'unknown'
+  }, [asks])
+  return asks ? known : 'unknown'
 }
 
 /** The way to set up speech-to-text on the Hermes machine, which is all Highwing can say about it. */

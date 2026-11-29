@@ -81,6 +81,13 @@ const MOVES: { readonly [A in Dictation['at']]: { readonly [E in DictationEvent[
   }
 }
 
+/**
+ * A press of the microphone or Ctrl/Cmd+D. While the Hermes machine is known to have no speech-to-text, one from idle says so
+ * in place of recording, and one that catches a recording under way still stops it.
+ */
+export const pressOf = (state: Dictation, unset: boolean, at: number): DictationEvent =>
+  unset && state.at === 'idle' ? { do: 'unset', detail: state.notice?.kind === 'unset' ? state.notice.detail : null } : { do: 'press', at }
+
 /** The state after `event`, or null when the state ignores it. */
 export function nextDictation(state: Dictation, event: DictationEvent): Dictation | null {
   const move = MOVES[state.at][event.do] as ((state: Dictation, event: DictationEvent) => Dictation | null) | undefined
