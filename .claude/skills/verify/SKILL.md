@@ -144,6 +144,7 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `right-click <role> <name>` | ARIA role, exact accessible name or `/regex/` | right-clicks it with the mouse, so the page gets a real `contextmenu` and main hears it unless the page cancels it |
 | `select-words <text>` | text | triple-clicks that text in the thread, as a user selects a paragraph |
 | `wheel <role> <name> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels | moves the pointer over that control and turns the wheel by `dy`, so whatever scrolls under it scrolls |
+| `hover-shot <text> <name>` | text, file stem | moves the pointer over that text in the thread and saves `<name>.png` and `<name>.aria.txt` as `shot` does, with the pointer left there, so the shot shows what hover reveals, such as a message's action row |
 | `right-click-words <text>` | text | right-clicks that text in the thread. Right after `select-words` on it, main records a menu with Copy |
 | `click-at <role> <name> <n>` | ARIA role, exact accessible name, a number | clicks the `n`th such control in page order, counting from 1, for a control the thread repeats on every turn |
 | `shot <name>` | file stem | moves the pointer off the page, then saves `<name>.png` and `<name>.aria.txt` |

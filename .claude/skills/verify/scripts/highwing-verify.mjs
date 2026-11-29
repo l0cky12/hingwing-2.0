@@ -149,6 +149,13 @@ const STEPS = {
       await ctx.page.mouse.wheel(0, Number(dy))
     }
   },
+  'hover-shot': {
+    arity: 2,
+    run: async (ctx, text, name) => {
+      await ctx.page.locator('#scroll').getByText(text, { exact: false }).first().hover({ timeout: ctx.timeout })
+      await shoot(ctx, name, { pointer: 'kept' })
+    }
+  },
   'right-click-words': { arity: 1, run: async (ctx, text) => ctx.page.locator('#scroll').getByText(text, { exact: false }).first().click({ button: 'right', timeout: ctx.timeout }) },
   type: {
     arity: 2,
@@ -1421,9 +1428,9 @@ async function sizeWindow(ctx, options) {
     .catch(() => { throw new Error(`the window did not become ${content.width}x${content.height}`) })
 }
 
-async function shoot(ctx, name) {
+async function shoot(ctx, name, { pointer = 'away' } = {}) {
   const path = join(ctx.evidence, `${name}.png`)
-  await ctx.page.mouse.move(0, 0)
+  if (pointer === 'away') await ctx.page.mouse.move(0, 0)
   // Forced colors reverts the caret-color that caret: 'hide' sets, so a field showing a caret leaves forced colors for the capture, with its forced colors pinned (#307).
   await ctx.page.evaluate(() => {
     const field = document.activeElement
