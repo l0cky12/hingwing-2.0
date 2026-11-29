@@ -408,6 +408,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
   return (
     <footer className={dragging && canAttach ? 'composer dragging' : 'composer'} onKeyDown={onFooterKeyDown}>
       {above}
+      {stack}
       {menu.open && (
         <div className="slash-anchor">
           <div className="slash-menu" role="listbox" id={MENU_ID} aria-label={menu.label}>
@@ -424,7 +425,6 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
           {cwd !== null && menu.sections.some(section => section.label === 'Files') && <p className="slash-folder">in {cwd}</p>}
         </div>
       )}
-      {stack}
       {editing !== null && (
         <div className="editing">
           <span>{editing.kind === 'gone' ? editing.why : EDITING_WORDS[editing.kind]}</span>

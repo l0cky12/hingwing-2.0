@@ -803,6 +803,8 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .side-row > .side-asked { font-weight: 400; color: var(--graphite); }
 
 .status-stack { max-width: var(--chat-width); max-height: 40vh; overflow-y: auto; box-sizing: border-box; margin: 0 auto 10px; padding: 0 28px 0 calc(28px + var(--col)); font: var(--text-md)/1.5 var(--sans); }
+/* A composer popup opens over the stack. The stack dims and stops scrolling, so the popup is the one scroller there. */
+.composer:has(> .slash-anchor, > .box [aria-expanded="true"]) .status-stack { opacity: .35; pointer-events: none; scrollbar-color: transparent transparent; }
 .panel.open > .record { border: 1px solid var(--rule); }
 .panel > .head:focus-visible { outline-width: 1.5px; outline-offset: -1.5px; border-radius: var(--radius-sm); }
 .panel > .head .live { flex: none; align-self: center; width: 7px; height: 7px; margin-right: -8px; border-radius: var(--radius-round); background: var(--signal); animation: halo var(--duration-pulse) ease-out infinite; }
@@ -1386,6 +1388,8 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 
   .step.open > .record:not(.bare), .prose .code, .approval pre { border: 1px solid CanvasText; }
   .panel > .head .live { forced-color-adjust: none; background: Highlight; }
+  /* Forced colors ignore scrollbar-color, so the covered stack drops its scrollbar and keeps the room it took. */
+  .composer:has(> .slash-anchor, > .box [aria-expanded="true"]) .status-stack { overflow: hidden; scrollbar-gutter: stable; }
   .composer { border-top: 1px solid CanvasText; }
   .composer .pill, .top .bar :is(h1, .members, .pencil) { border-color: CanvasText; }
   .composer button { border: 1px solid ButtonText; }
