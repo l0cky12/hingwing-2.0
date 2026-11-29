@@ -1,4 +1,5 @@
 import type { BackgroundProcess, Goal, Heartbeat, Loop, ProcessId } from '@highwing/hermes/domain'
+import { loadFixture, playToEnd } from '@highwing/hermes/testing'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { countsDown, every, goalParts, heartbeatParts, lastLines, loopParts, pressesOf, processChip, processesParts, processesWords, tookWords } from '../src/renderer/composer/stack'
@@ -93,5 +94,23 @@ describe('the status stack', () => {
     expect(offered('goal', 'active', true)).toEqual([['goal.unwait', false], ['goal.pause', false], ['goal.clear', true]])
     expect(offered('loop', 'active')).toEqual([['loop.pause', false], ['loop.stop', true]])
     expect(offered('heartbeat', 'paused')).toEqual([['heartbeat.resume', false], ['heartbeat.clear', true]])
+  })
+})
+
+describe('the processes of fixtures/processes.jsonl, through the client', () => {
+  const fixture = loadFixture('fixtures/processes.jsonl')
+  const sent = JSON.stringify(fixture.steps.flatMap(step => ('reads' in step ? [step.reads] : [])))
+
+  it('shows and copies each output without the lines Hermes\'s shell wrapper added to it', async () => {
+    expect(sent.match(/__HERMES_(?:PIPE|CWD)_/g), 'Hermes sent two wrapper lines of two marks for each of 3 processes').toHaveLength(12)
+    const session = await playToEnd(fixture)
+    const processes = session.processes ?? []
+    expect(processes).toHaveLength(5)
+    for (const { tail } of processes) {
+      expect(tail).not.toContain('__HERMES_')
+      expect(lastLines(tail).shown).not.toContain('__HERMES_')
+    }
+    expect(processes.find(process => process.command === 'pnpm test')?.tail).toBe(' Test Files  14 passed (14)\n      Tests  212 passed (212)\n   Duration  12.31s\n')
+    expect(draw({ processes })).not.toContain('__HERMES_')
   })
 })
