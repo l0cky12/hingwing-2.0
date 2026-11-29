@@ -15,24 +15,32 @@ export const KEPT_PAGES: { readonly [K in Served['kind']]: number } = { folder: 
 
 /**
  * Appended to the page, and to any page it links to in its folder, so the thread can size the frame and offer Scroll to end. The page's own script can post the same
- * message, so the window takes only the numbers from it.
+ * message, so the window takes only the numbers from it. Once asked for the end, the page stays there as it grows, until the reader scrolls away.
  */
 const HELPER = `<script>(() => {
   const root = document.documentElement
+  let pinned = false
+  const atEnd = () => Math.ceil(scrollY + innerHeight) >= root.scrollHeight - 2
+  const end = () => scrollTo({ top: root.scrollHeight, behavior: 'instant' })
   const report = () => {
     const height = Math.max(root.offsetHeight, document.body ? document.body.scrollHeight : 0)
-    const atEnd = Math.ceil(scrollY + innerHeight) >= root.scrollHeight - 2
-    parent.postMessage({ highwing: 'inline-page', height, atEnd }, '*')
+    parent.postMessage({ highwing: 'inline-page', height, atEnd: atEnd() }, '*')
   }
-  addEventListener('load', report)
-  addEventListener('scroll', report, { passive: true })
-  addEventListener('resize', report)
-  new ResizeObserver(report).observe(root)
+  const grown = () => {
+    if (pinned) end()
+    report()
+  }
+  addEventListener('load', grown)
+  addEventListener('resize', grown)
+  new ResizeObserver(grown).observe(root)
+  addEventListener('scroll', () => {
+    if (!atEnd()) pinned = false
+    report()
+  }, { passive: true })
   addEventListener('message', event => {
     if (event.source !== parent || !event.data || event.data.highwing !== 'inline-page' || event.data.do !== 'end') return
-    const end = () => scrollTo(0, root.scrollHeight)
+    pinned = true
     end()
-    if (document.readyState !== 'complete') addEventListener('load', end, { once: true })
   })
 })()</script>`
 
@@ -54,8 +62,33 @@ const pageOf = (served: Served) => (served.kind === 'folder' ? served.page : ser
 
 const exists = (path: string) => stat(path).then(() => true, () => false)
 
+/** How many reads one ssh machine serves at once. Each is its own ssh login, and a chat reopened with many pages would start them all together. */
+export const READS_PER_HOST = 4
+
+/** Runs at most `limit` tasks of one key at a time, the rest in the order they came. A finished task hands its place to the next. */
+function perKey<K>(limit: number) {
+  const running = new Map<K, number>()
+  const waiting = new Map<K, (() => void)[]>()
+  return async <T>(key: K, task: () => Promise<T>): Promise<T> => {
+    const held = running.get(key) ?? 0
+    if (held < limit) running.set(key, held + 1)
+    else await new Promise<void>(go => waiting.set(key, [...(waiting.get(key) ?? []), go]))
+    try {
+      return await task()
+    } finally {
+      const [next, ...rest] = waiting.get(key) ?? []
+      if (rest.length === 0) waiting.delete(key)
+      else waiting.set(key, rest)
+      if (next !== undefined) next()
+      else if ((running.get(key) ?? 1) <= 1) running.delete(key)
+      else running.set(key, running.get(key)! - 1)
+    }
+  }
+}
+
 export function inlinePages(deps: InlinePageDeps): InlinePages {
   const kept = new Map<string, Served>()
+  const reading = perKey<SshHost>(READS_PER_HOST)
 
   const keep = (served: Served): InlinePageOutcome => {
     const token = randomUUID()
@@ -74,7 +107,7 @@ export function inlinePages(deps: InlinePageDeps): InlinePages {
       const { page } = verdict
       if (page.kind === 'web') return PAGE_REFUSED
       if (page.kind === 'ssh') {
-        const read = await deps.readRemote(page.host, page.path)
+        const read = await reading(page.host, () => deps.readRemote(page.host, page.path))
         return read.ok
           ? keep({ kind: 'bytes', path: page.path, body: { bytes: new TextEncoder().encode(read.text), type: 'text/html; charset=utf-8' } })
           : { ok: false, reason: unread(read.why, page.path, reach.machine) }

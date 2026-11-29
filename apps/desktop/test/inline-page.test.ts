@@ -5,7 +5,7 @@ import type { RemoteRead } from '@highwing/hermes'
 import type { Session, SshHost } from '@highwing/hermes/domain'
 import { describe, expect, it } from 'vitest'
 import { sharedTempDir } from '../../../scripts/temp-dir'
-import { inlinePages, KEPT_PAGES, type InlinePageDeps } from '../src/main/inline-page'
+import { inlinePages, KEPT_PAGES, READS_PER_HOST, type InlinePageDeps } from '../src/main/inline-page'
 import { stepsOf, type Reach } from '../src/main/preview-page'
 
 const home = realpathSync(sharedTempDir('inline-home-'))
@@ -106,6 +106,23 @@ describe('a page drawn in the thread', () => {
     const body = await (await inline.handle(new Request(url))).text()
     expect(body).toMatch(/^<h1>far<\/h1><script>/)
     expect((await inline.handle(new Request(new URL('style.css', url)))).status).toBe(404)
+  })
+
+  it('reads at most a few pages at once from one ssh machine, and every page in the end', async () => {
+    let now = 0
+    let most = 0
+    const inline = inlinePages({
+      home, reach: () => OVER_SSH, fetchFile: async () => new Response(null),
+      readRemote: async () => {
+        most = Math.max(most, ++now)
+        await new Promise(resolve => setTimeout(resolve, 5))
+        now--
+        return { ok: true, text: '<h1>far</h1>' }
+      }
+    })
+    const asked = await Promise.all(Array.from({ length: 16 }, () => inline.ask(wrote(page), page)))
+    expect(most).toBe(READS_PER_HOST)
+    expect(asked.every(outcome => outcome.ok)).toBe(true)
   })
 
   it("says why a far page didn't come", async () => {
