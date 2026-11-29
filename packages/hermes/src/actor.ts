@@ -1,6 +1,6 @@
 import type { Outcome, Refusal } from './domain/command'
 import { emptyTracked, reduce, sessionOf, type BridgeRequest, type Fence, type Gate, type HistoryPage, type LocalAction, type SessionInput, type Tracked } from './domain/reduce'
-import type { AdmissionId, Attachment, InputId, OutboxEntry, RequestId, Session, SessionContent, SessionId } from './domain/session'
+import { runsProcesses, type AdmissionId, type Attachment, type InputId, type OutboxEntry, type RequestId, type Session, type SessionContent, type SessionId } from './domain/session'
 import { Offline, RpcRefusal, type Calls, type Clock, type Method, type Requested, type RequestMethod, type Served } from './wire/link'
 import { hermesVersionOf } from './domain/about'
 import { parseApprovalMode, parseBusy, parseControl, parseProcesses, parseReplay, parseShown, parseSnapshot, parseStats } from './wire/parse'
@@ -240,7 +240,8 @@ export class SessionActor {
       // A message whose call died with the last socket. The same call again is a no-op for one Hermes took: its duplicate guards are keyed on the ids the call carries.
       for (const entry of this.tracked.content.outbox) if (entry.state.s === 'sending') void this.admit(entry)
       if (this.deps.watched()) this.readFacts()
-    } else if (after.at === 'live' && this.tracked.fence.heard.processes !== listed && this.deps.watched()) {
+    } else if (after.at === 'live' && this.tracked.fence.heard.processes !== listed && (this.deps.watched() || runsProcesses(this.tracked.content))) {
+      // An unwatched chat kept for a running process lists again too, so it is let go once the process ends.
       void this.readProcesses()
     }
   }

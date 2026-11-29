@@ -13,7 +13,7 @@ vi.mock('../src/renderer/store', () => ({
 
 import { live } from './support/live'
 const { Settings } = await import('../src/renderer/setup/Settings')
-const { Toasts } = await import('../src/renderer/chrome/Toasts')
+const { besidePage, Toasts } = await import('../src/renderer/chrome/Toasts')
 
 const ON: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
 const AT_REST: CardSetup = { at: 'form', live: live({ kind: 'local' }, 1), notice: null }
@@ -84,6 +84,12 @@ describe('the Sounds page', () => {
 })
 
 describe('the toasts', () => {
+  it('sit on the wider side a page in the preview leaves uncovered', () => {
+    expect(besidePage({ x: 734, y: 56, width: 446, height: 804 }, 1180), 'a page on the right').toEqual({ right: 462, width: 340 })
+    expect(besidePage({ x: 288, y: 0, width: 492, height: 860 }, 1180), 'a page on the left, the chat on the right').toEqual({ right: 16, width: 340 })
+    expect(besidePage({ x: 0, y: 0, width: 900, height: 860 }, 1180), 'a narrow uncovered strip').toEqual({ right: 16, width: 248 })
+  })
+
   it('draw each toast\'s title and words as a button that opens it, with its own Close, inside one status region', () => {
     topics.values = { toasts: [{ id: 1, title: 'Hermes finished', body: 'Done.', opens: null }, { id: 2, title: 'Scheduled job finished', body: '', opens: null }] }
     const html = renderToStaticMarkup(<Toasts />)

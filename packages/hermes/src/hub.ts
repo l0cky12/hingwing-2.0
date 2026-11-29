@@ -22,7 +22,7 @@ import type { RelayDesk } from './domain/relay'
 import type { ScreenView } from './domain/screen'
 import type { SkillLibrary } from './domain/skills'
 import { hermesVersionOf, type About } from './domain/about'
-import type { AttachmentId, BranchId, Link, Session, SessionContent, SessionId, Sidebar } from './domain/session'
+import { runsProcesses, type AttachmentId, type BranchId, type Link, type Session, type SessionContent, type SessionId, type Sidebar } from './domain/session'
 import { slashLineOf, type SlashCatalog } from './domain/slash'
 import { groupBook } from './groups'
 import { jobList } from './jobs'
@@ -512,7 +512,8 @@ export function openHermes(options: HermesOptions): Hermes {
   const wanted = (id: SessionId): boolean => {
     if (watchers.has(id) || list.running.has(id)) return true
     const session = actors.get(id)?.session
-    return session !== undefined && (session.run.state === 'running' || session.outbox.length > 0 || session.requests.length > 0 || session.sides.some(side => side.state.s === 'running'))
+    // A chat with a process still running is kept, so the end Hermes tells of reaches its notice.
+    return session !== undefined && (session.run.state === 'running' || session.outbox.length > 0 || session.requests.length > 0 || session.sides.some(side => side.state.s === 'running') || runsProcesses(session))
   }
 
   const retain = () => {

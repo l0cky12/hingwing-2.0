@@ -13,10 +13,11 @@ const CUE_NOTES: { readonly [C in Cue]: readonly Note[] } = {
 
 let audio: AudioContext | null = null
 
-export function playCue(cue: Cue): void {
+/** `after`: seconds to wait first. */
+export function playCue(cue: Cue, after = 0): void {
   audio ??= new AudioContext()
   const out = audio
-  const start = out.currentTime + 0.01
+  const start = out.currentTime + 0.01 + after
   for (const { hz, wave, at, rings, level } of CUE_NOTES[cue]) {
     const note = out.createOscillator()
     const gain = out.createGain()
@@ -32,14 +33,20 @@ export function playCue(cue: Cue): void {
   }
 }
 
-/** Plays the picked cue each time main's count rises. The count a window first reads is old news, so it plays nothing. */
+const APART = 0.35
+const PLAYED_AT_ONCE = 3
+
+/**
+ * Plays the picked cue once for each rise of main's count, a little apart when one update carries several. The count a window first
+ * reads is old news, so it plays nothing.
+ */
 export function CuePlayer(): null {
   const count = useTopic('cue')
   const cue = useTopic('sounds')?.cue ?? 'chime'
   const heard = useRef<number | null>(null)
   useEffect(() => {
     if (count === undefined) return
-    if (heard.current !== null && count > heard.current) playCue(cue)
+    if (heard.current !== null) for (let at = 0; at < Math.min(count - heard.current, PLAYED_AT_ONCE); at++) playCue(cue, at * APART)
     heard.current = count
   }, [count, cue])
   return null

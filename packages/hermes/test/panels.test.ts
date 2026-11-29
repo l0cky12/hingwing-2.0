@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Outcome } from '../src/domain/command'
 import { emptyTracked, reduce, type SessionEvent, type SessionInput, type Snapshot, type Tracked } from '../src/domain/reduce'
-import type { BackgroundProcess, CheckpointId, Generation, HelperId, ProcessId, SessionControl, TurnId } from '../src/domain/session'
+import { runsProcesses, type BackgroundProcess, type CheckpointId, type Generation, type HelperId, type ProcessId, type SessionControl, type TurnId } from '../src/domain/session'
 import { settle } from '../src/testing/clock'
 import { parseEvent, parseRows } from '../src/wire/parse'
 import { EPOCH, ID, refusal, stage, started } from './support/actor'
@@ -40,6 +40,17 @@ describe('the processes', () => {
     expect(calls.some(call => call.method === 'process.list')).toBe(false)
     event(ended(null))
     expect(calls.filter(call => call.method === 'process.list')).toHaveLength(1)
+  })
+
+  it('are read again for a chat no window watches while Hermes last listed one running, and not once none runs', async () => {
+    const { actor, calls, answer, event, unwatch } = await stage({ watched: true })
+    await answer('process.list', { processes: [BUILD] })
+    unwatch()
+    event({ type: 'processes.ended', text: 'Background Process Terminated: npm run build' }, null)
+    await answer('process.list', { processes: [BUILT] })
+    expect(runsProcesses(actor.session)).toBe(false)
+    event({ type: 'processes.changed' }, null)
+    expect(calls.map(call => call.method)).not.toContain('process.list')
   })
 
   it('are not read for a chat no window watches', async () => {

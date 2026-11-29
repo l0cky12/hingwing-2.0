@@ -131,6 +131,9 @@ export interface SessionContent {
 /** How many ends Hermes told of, and the newest: its title and this client's clock when it came off the socket. */
 export interface ProcessEnds { readonly count: number; readonly last: { readonly text: string; readonly at: number } | null }
 
+/** Whether Hermes last listed a process of the chat as still running. */
+export const runsProcesses = ({ processes }: Pick<SessionContent, 'processes'>): boolean => processes?.some(process => process.state.s === 'running') ?? false
+
 /** A process the agent started to run in the background (`terminal(background=true)`). Times are Unix ms on Hermes's clock. */
 export interface BackgroundProcess {
   readonly id: ProcessId

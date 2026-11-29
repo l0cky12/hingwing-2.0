@@ -80,6 +80,17 @@ describe('retention', () => {
     expect(opened.detaches()).toEqual([{ method: 'session.detach', params: { session_id: SESSION, subscription_id: 'subscription-1' } }])
   })
 
+  it('keeps a session attached while Hermes last listed one of its processes running, so its end still reaches a notice', async () => {
+    const running = { session_id: 'proc_1', command: 'npm run build', status: 'running', started_epoch: 1_795_251_600 }
+    const opened = open({ ...ERRAND, header: { ...ERRAND.header, reads: { 'process.list': { processes: [running] } } } })
+    const unwatch = opened.watch()
+    await opened.clock.advance(0)
+    expect(opened.seen.at(-1)?.processes).toMatchObject([{ state: { s: 'running' } }])
+    unwatch()
+    await opened.clock.advance(RETAIN_MS * 2)
+    expect(opened.detaches()).toEqual([])
+  })
+
   it("shows a released session's content at once when it is watched again, then brings it up to date", async () => {
     const opened = open()
     const unwatch = opened.watch()
