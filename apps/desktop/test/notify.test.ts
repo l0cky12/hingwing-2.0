@@ -74,6 +74,18 @@ describe('noticeOf', () => {
     expect(noticeOf(running, endingAs({ kind: 'stopped' }))).toMatchObject({ title: 'Hermes finished' })
   })
 
+  it('tells of a background task for a turn the end of a background process started, as the canonical route does', () => {
+    const woken = (text: string, outcome: Outcome = { kind: 'complete' }): Session => {
+      const last = ended.history.at(-1)!
+      return { ...ended, history: [...ended.history.slice(0, -1), { ...last, outcome, request: { text, inputId: null, rowId: null, attachments: [] } } as SettledTurn] }
+    }
+    expect(noticeOf(running, woken('Background Process Failed (exit 2): npm test'))).toMatchObject({
+      kind: 'process', title: 'Background task finished', body: 'Background Process Failed (exit 2): npm test', opens: STORY
+    })
+    expect(noticeOf(running, woken('Is Background Process Finished a title?'))).toMatchObject({ kind: 'reply' })
+    expect(noticeOf(running, woken('Background Process Finished: npm test', { kind: 'failed', message: 'boom', code: null, retryable: false }))).toMatchObject({ kind: 'failed' })
+  })
+
   it('stays quiet for a turn that ended while Highwing was away', () => {
     expect(noticeOf(running, endingAs({ kind: 'lost' }))).toBeNull()
   })

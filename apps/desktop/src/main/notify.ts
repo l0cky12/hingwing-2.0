@@ -1,5 +1,5 @@
 import type { Feed, Hermes } from '@highwing/hermes'
-import { shownChat, type HermesRequest, type Job, type PromptItem, type Session, type SessionId, type SettledTurn } from '@highwing/hermes/domain'
+import { isProcessEndTitle, shownChat, type HermesRequest, type Job, type PromptItem, type Session, type SessionId, type SettledTurn } from '@highwing/hermes/domain'
 import { failureWords } from '@highwing/thread'
 import { appendFile } from 'node:fs/promises'
 import type { Cue, NoticeKind, Notices, Sounds, Toast } from '../ipc-contract'
@@ -48,6 +48,7 @@ export interface NotifyDeps {
 
 const BODY_MAX = 140
 const DONE_BODY = 'Message complete.'
+const PROCESS_TITLE = 'Background task finished'
 const WAITING_BODY = 'Hermes is waiting for your response.'
 
 const clipped = (text: string) => text.slice(0, BODY_MAX)
@@ -64,6 +65,8 @@ const endOf = (turn: SettledTurn): Pick<News, 'kind' | 'title' | 'body'> | null 
     // Hermes Desktop says a stopped turn finished too: both end in its `message.complete`.
     case 'complete':
     case 'stopped':
+      // The canonical route tells of a background process's end by starting a turn whose request is the end's title.
+      if (turn.request !== null && isProcessEndTitle(turn.request.text)) return { kind: 'process', title: PROCESS_TITLE, body: clipped(turn.request.text) }
       return { kind: 'reply', title: 'Hermes finished', body: clipped(replyOf(turn) || DONE_BODY) }
     // What Hermes says between turns is no turn the user waited on.
     case 'lost':
@@ -105,7 +108,7 @@ export function asksOf(session: Session): readonly News[] {
 export function processNotice(before: Session, after: Session): News | null {
   const { count, last } = after.processEnds
   if (count <= before.processEnds.count || last === null) return null
-  return { kind: 'process', key: `${after.id} process ${count} ${last.at}`, opens: after.id, title: 'Background task finished', body: clipped(last.text) }
+  return { kind: 'process', key: `${after.id} process ${count} ${last.at}`, opens: after.id, title: PROCESS_TITLE, body: clipped(last.text) }
 }
 
 const CREDITS = 'credits.'

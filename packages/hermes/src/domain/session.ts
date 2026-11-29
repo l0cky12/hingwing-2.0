@@ -131,6 +131,14 @@ export interface SessionContent {
 /** How many ends Hermes told of, and the newest: its title and this client's clock when it came off the socket. */
 export interface ProcessEnds { readonly count: number; readonly last: { readonly text: string; readonly at: number } | null }
 
+const PROCESS_ENDED = /^(?:Background Process (?:Finished|Failed|Terminated|Lost)\b|\d+ Background Processes Finished$)/
+/**
+ * Whether `text` is Hermes's title for the end of background processes (tools/process_registry_notifications.py:439). The legacy
+ * route sends it as a `status.update`, and the canonical route as the `display_text` of the turn the end starts. A watch match, a
+ * subagent and a kanban task say other words.
+ */
+export const isProcessEndTitle = (text: string): boolean => PROCESS_ENDED.test(text)
+
 /** A process the agent started to run in the background (`terminal(background=true)`). Times are Unix ms on Hermes's clock. */
 export interface BackgroundProcess {
   readonly id: ProcessId
