@@ -1,8 +1,8 @@
-import type { CallHermes, Hermes } from '@highwing/hermes'
+import type { CallHermes, Feed, Hermes } from '@highwing/hermes'
 import { isTaskId, type BotId, type CommandOutcome, type Session, type SessionId } from '@highwing/hermes/domain'
 import {
   CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, PAGE_REFUSED, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseInlinePageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
-  type Accent, type AppTopic, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
+  type Accent, type AppTopic, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
   type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
 import { writeFile } from 'node:fs/promises'
@@ -15,6 +15,7 @@ import type { LibraryOwner } from './library'
 import type { PluginCatalog } from './plugin-catalog'
 import type { DraftStore } from './drafts'
 import { openablePath, type Opener } from './files'
+import type { ToastShelf } from './notify'
 import { stepsOf } from './preview-page'
 import type { ImageLoader } from './images'
 import type { InlinePages } from './inline-page'
@@ -58,8 +59,14 @@ const NEVER: Source = () => () => {}
 /** The pane's side of a window: its topic, its commands, and the files a window previews. */
 export type PreviewOwner = Pick<PreviewPane, 'preview' | 'show' | 'run'>
 type Shown<T> = Pick<PreferenceStore<T>, 'get' | 'subscribe' | 'set'>
-export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
-interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'> }
+export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
+/** What main shows of its notices inside the window, and the test alert Settings sends. */
+export interface Alerts {
+  readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss'>
+  readonly cue: Pick<Feed<number>, 'get' | 'subscribe'>
+  test(): void
+}
+interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts }
 
 /** A Hermes topic is bound to the connection that is live when the window asks. A window that sees a new epoch asks again. */
 const onHermes = (source: (hermes: Hermes, topic: Topic) => Source) => ({ owner }: Owners, topic: Topic): Source =>
@@ -78,6 +85,9 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   spellCheck: ({ preferences }) => current(preferences.spellCheck),
   snoozes: ({ preferences }) => current(preferences.snoozes),
   notices: ({ preferences }) => current(preferences.notices),
+  sounds: ({ preferences }) => current(preferences.sounds),
+  toasts: ({ alerts }) => current(alerts.toasts),
+  cue: ({ alerts }) => current(alerts.cue),
   onClose: ({ preferences }) => current(preferences.onClose),
   appearance: ({ preferences }) => current(preferences.appearance),
   intro: ({ intro }) => current(intro.intro),
@@ -187,10 +197,10 @@ export interface Pictures {
 export function serveWindows(
   owner: ConnectionOwner, ipc: IpcMainLike, isAppUrl: (url: string) => boolean, opener: Opener, images: ImageLoader, drafts: Pick<DraftStore, 'keep' | 'load'>,
   pane: PreviewOwner, pictures: Pictures, attaching: Attaching,
-  saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>
+  saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts
 ): { dispose(): void } {
   const windows = new Map<number, Map<number, Served>>()
-  const owners: Owners = { owner, pane, preferences, intro }
+  const owners: Owners = { owner, pane, preferences, intro, alerts }
   const files = fileActions(opener, pane)
   const trusted = ({ senderFrame }: IpcEvent) => senderFrame !== null && senderFrame.parent === null && isAppUrl(senderFrame.url)
   const servedLive = (served: Served | undefined) => served !== undefined && served.servedBy === owner.hermes
@@ -270,6 +280,18 @@ export function serveWindows(
     }
     if (command.do === 'setNotice') {
       preferences.notices.set({ ...preferences.notices.get(), [command.kind]: command.on })
+      return DONE
+    }
+    if (command.do === 'testNotice') {
+      alerts.test()
+      return DONE
+    }
+    if (command.do === 'dismissToast') {
+      alerts.toasts.dismiss(command.id)
+      return DONE
+    }
+    if (command.do === 'setSounds') {
+      preferences.sounds.set(command.sounds)
       return DONE
     }
     if (command.do === 'examples' || command.do === 'done') {

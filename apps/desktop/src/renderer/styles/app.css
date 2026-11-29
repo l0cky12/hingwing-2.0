@@ -1047,6 +1047,20 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 }
 .settings-layer { position: fixed; inset: 0; z-index: 10; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 32px; background: var(--scrim); backdrop-filter: blur(6px); }
 .settings-layer[hidden] { display: none; }
+/* Below the top bars of the chat and of Settings, so a toast never covers the composer or a Close button. */
+.toasts { position: fixed; top: 96px; right: 16px; z-index: 20; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 32px)); pointer-events: none; }
+.toast { display: flex; align-items: flex-start; gap: 4px; padding: 4px; border: 1px solid var(--rule); border-radius: var(--radius-md); background: var(--sheet); box-shadow: var(--shadow-2); pointer-events: auto; }
+.toast-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); text-align: left; }
+.toast-open:hover { background: var(--bots-hover); }
+.toast-title { font-weight: 600; }
+.toast-body { font-size: var(--text-sm); line-height: 1.45; color: var(--graphite); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.toast-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: 4px 4px 0 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--graphite); }
+.toast-close:hover { color: var(--ink); background: var(--bots-hover); }
+@media (forced-colors: active) {
+  .settings .card .row:has(> .control input[role="switch"]:disabled) :is(.label, .desc) { color: GrayText; }
+  .toast { border-color: CanvasText; }
+  .toast-open, .toast-close { color: ButtonText; }
+}
 .settings { display: grid; grid-template-columns: 288px minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr); grid-template-areas: "side bar" "side main"; width: min(1120px, 100%); height: min(800px, 100%); min-height: 0; overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--paper); box-shadow: var(--shadow-3); }
 .settings > .bar { grid-area: bar; }
 /* The page's screen-reader text is absolutely placed. Placed against the window, it would hang below a page taller than its pane and scroll the whole window. */
@@ -1085,8 +1099,8 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .settings-away[data-check="failed"] p { color: var(--caution); }
 .settings .group:not([hidden]) ~ .group { margin-top: 28px; }
 .settings .group > h3 { margin: 0 0 8px; font-size: var(--text-sm); font-weight: 700; color: var(--graphite); }
-.settings .shortcut-section:not([hidden]) ~ .shortcut-section { margin-top: 24px; }
-.settings .shortcut-section > :is(h3, h4) { margin: 0 0 8px; font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--graphite); }
+.settings .card-section:not([hidden]) ~ .card-section { margin-top: 24px; }
+.settings .card-section > :is(h3, h4) { margin: 0 0 8px; font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--graphite); }
 .settings .edit-foot .note + .btn { margin-left: auto; }
 .settings-none { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 24px; border: 1px dashed var(--rule); border-radius: var(--radius-md); text-align: center; }
 .settings-none p { max-width: 100%; margin: 0; color: var(--graphite); overflow-wrap: anywhere; }

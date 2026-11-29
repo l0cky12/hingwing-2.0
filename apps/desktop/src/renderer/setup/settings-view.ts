@@ -1,9 +1,10 @@
 import { FONT_ROLES, ROLE_ORDER, WRAP_LABELS, type FontRole } from '../../appearance'
+import { NOTICE_KINDS, type NoticeKind } from '../../ipc-contract'
 import { SHORTCUTS, WHEN, type ShortcutId } from '../shortcuts'
 
-export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'passwords' | 'permissions' | 'keys' | 'usage' | 'about'
+export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'sounds' | 'passwords' | 'permissions' | 'keys' | 'usage' | 'about'
 export type RowId =
-  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'send-key' | 'spell-check' | 'on-close' | 'notice-asks' | 'notice-replies' | 'notice-jobs' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule'
+  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'send-key' | 'spell-check' | 'on-close' | 'notice-enabled' | `notice-${NoticeKind}` | 'notice-test' | 'notice-toasts' | 'mute' | 'cue' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule'
   | `key:${ShortcutId}` | 'usage' | 'about-app' | 'about-hermes'
 
 export const PAGES: readonly { readonly id: Page; readonly label: string; readonly lede: string }[] = [
@@ -13,7 +14,8 @@ export const PAGES: readonly { readonly id: Page; readonly label: string; readon
   { id: 'chat', label: 'Chat', lede: 'What the open chat does with a message you send while its bot works.' },
   { id: 'composer', label: 'Composer', lede: 'How the message box sends and checks what you write.' },
   { id: 'window', label: 'Window', lede: 'What closing Highwing’s window does.' },
-  { id: 'notifications', label: 'Notifications', lede: 'Which desktop notifications Highwing shows.' },
+  { id: 'notifications', label: 'Notifications', lede: 'Which desktop alerts Highwing shows while it is in the background, and what it shows in its window while you use it.' },
+  { id: 'sounds', label: 'Sounds', lede: 'The sound Highwing plays when a bot finishes, and whether it plays any.' },
   { id: 'passwords', label: 'Password managers', lede: 'The 1Password and Bitwarden logins each bot can use.' },
   { id: 'permissions', label: 'Permissions', lede: 'How Hermes asks before it runs a command, and which commands it always runs or never runs.' },
   { id: 'keys', label: 'Keyboard shortcuts', lede: 'Each shortcut, grouped by what it acts on, and where in Highwing it works.' },
@@ -24,6 +26,23 @@ export const PAGES: readonly { readonly id: Page; readonly label: string; readon
 const SHORTCUT = 'keys keyboard shortcut hotkey'
 const CTRL = 'ctrl control cmd command ⌘'
 const NOTICE = 'notification notify alert desktop'
+const SOUND = 'sound audio noise'
+
+/** The switch of each kind of desktop alert, as Settings names it. */
+export const NOTICE_ROWS: { readonly [K in NoticeKind]: { readonly label: string; readonly desc: string; readonly words: string } } = {
+  approval: { label: 'Approval needed', desc: 'When a bot asks before it runs a command.', words: 'approve permission command ask' },
+  input: { label: 'Input needed', desc: 'When a bot asks you a question, or for a password or a key.', words: 'question answer clarify secret password ask' },
+  reply: { label: 'Response ready', desc: 'When a bot finishes its reply.', words: 'reply answer done finished complete message' },
+  failed: { label: 'Turn failed', desc: 'When a bot’s turn ends in an error.', words: 'error failure fail broken' },
+  process: { label: 'Background task finished', desc: 'When a command a bot left running ends.', words: 'process command terminal job done finished' },
+  job: { label: 'Scheduled job finished', desc: 'When a scheduled job runs.', words: 'cron schedule routine' },
+  credits: { label: 'Credit alerts', desc: 'When Hermes warns about your credits or a usage limit.', words: 'credit billing balance top up limit quota usage' }
+}
+
+const noticeRows: readonly Row[] = NOTICE_KINDS.map(kind => {
+  const { label, desc, words } = NOTICE_ROWS[kind]
+  return { id: `notice-${kind}` as const, page: 'notifications' as const, searchText: `${label}. ${desc} Desktop alerts. ${words} ${NOTICE}` }
+})
 
 interface Row {
   readonly id: RowId
@@ -69,9 +88,12 @@ export const ROWS: readonly Row[] = [
   { id: 'send-key', page: 'composer', searchText: `Send with Ctrl+Enter. Enter adds a new line. When off, Enter sends and Shift+Enter adds a line. send key message newline line break ${CTRL}` },
   { id: 'spell-check', page: 'composer', searchText: 'Check spelling. Underline misspelled words and suggest fixes. spell check spellcheck spelling dictionary typo' },
   { id: 'on-close', page: 'window', searchText: 'When the window closes. Quit, Keep in the tray. Quit leaves Highwing. Keep in the tray leaves it running. close exit background' },
-  { id: 'notice-asks', page: 'notifications', searchText: `Approvals and questions. When a bot waits on you in a chat you aren’t looking at. ${NOTICE}` },
-  { id: 'notice-replies', page: 'notifications', searchText: `Finished replies. When a reply ends in a chat you aren’t looking at. ${NOTICE}` },
-  { id: 'notice-jobs', page: 'notifications', searchText: `Scheduled jobs. When a scheduled job finishes. cron ${NOTICE}` },
+  { id: 'notice-enabled', page: 'notifications', searchText: `Enable notifications. Off silences every desktop alert below. Desktop alerts. master all mute silence off disable ${NOTICE}` },
+  ...noticeRows,
+  { id: 'notice-test', page: 'notifications', searchText: `Send test notification. Desktop alerts show only while Highwing is in the background. try check permission system focus assist do not disturb ${NOTICE}` },
+  { id: 'notice-toasts', page: 'notifications', searchText: `In-app notifications. Show notifications inside Highwing. A toast inside the window when another chat finishes, fails or needs you while Highwing has focus. toast popup banner in app ${NOTICE}` },
+  { id: 'mute', page: 'sounds', searchText: `Mute interface sounds. Silences the completion sound and the sound of desktop alerts. Previews still play. mute silence quiet volume ${SOUND} ${NOTICE}` },
+  { id: 'cue', page: 'sounds', searchText: `Completion sound. Plays when a bot’s turn finishes. Chime, Bell, Blip. Preview. done finished reply chime ding ${SOUND}` },
   { id: 'passwords', page: 'passwords', searchText: 'Password managers. 1Password, Bitwarden. Bot. Each bot keeps its own password managers. unlock lock vault secret login master password token' },
   { id: 'permissions', page: 'permissions', searchText: 'Commands are approved on the composer. approval approve Manual, Smart, Off. YOLO' },
   { id: 'allowed', page: 'permissions', searchText: 'Always allowed. Hermes runs a command that matches one of these without asking. Each is a command, or a pattern such as podman *, or a kind of command Hermes flagged when you chose Always allow. allow allowlist always allow remove rule command_allowlist' },

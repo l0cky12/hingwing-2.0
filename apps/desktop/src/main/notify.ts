@@ -2,12 +2,13 @@ import type { Feed, Hermes } from '@highwing/hermes'
 import { shownChat, type HermesRequest, type Job, type PromptItem, type Session, type SessionId, type SettledTurn } from '@highwing/hermes/domain'
 import { failureWords } from '@highwing/thread'
 import { appendFile } from 'node:fs/promises'
-import type { NoticeKind, Notices } from '../ipc-contract'
+import type { Cue, NoticeKind, Notices, Sounds, Toast } from '../ipc-contract'
 import { introInFront, type Intro } from '../intro'
-import type { ConnectionOwner } from './connection'
+import { feed, type ConnectionOwner } from './connection'
 
 export interface Notice {
-  readonly kind: NoticeKind
+  /** `test`: the one Settings sends to try the desktop's notifications. */
+  readonly kind: NoticeKind | 'test'
   /** Names what the notice is about, so it is shown once: a chat's request or turn, or a job's run. */
   readonly key: string
   /** The chat a click opens. null: Hermes names none, so a click only raises the window. */
@@ -15,16 +16,34 @@ export interface Notice {
   readonly title: string
   readonly body: string
 }
+type News = Notice & { readonly kind: NoticeKind }
 
 export interface Notifier {
   show(notice: Notice, onClick: () => void): void
 }
 
+/** Where a notice goes at its first sight. */
+export type Route = 'toast' | 'alert' | 'none'
+
+/**
+ * A notice about what is on screen goes nowhere. A focused window shows the rest as toasts, and the desktop alerts while
+ * Highwing is in the background, so the two never show one notice twice.
+ */
+export function routeOf(kind: NoticeKind, { onScreen, focused, notices }: { readonly onScreen: boolean; readonly focused: boolean; readonly notices: Notices }): Route {
+  if (onScreen) return 'none'
+  if (focused) return notices.toasts ? 'toast' : 'none'
+  return notices.enabled && notices[kind] ? 'alert' : 'none'
+}
+
 export interface NotifyDeps {
   readonly notifier: Notifier
+  readonly toasts: Pick<ToastShelf, 'add' | 'clear'>
   focused(): boolean
   raise(): void
-  kinds(): Notices
+  notices(): Notices
+  sounds(): Sounds
+  /** Plays the completion cue in every window. */
+  cue(cue: Cue): void
 }
 
 const BODY_MAX = 140
@@ -38,14 +57,14 @@ const replyOf = (turn: SettledTurn): string => {
   return tail.flatMap(item => (item.kind === 'text' ? [item.markdown] : [])).join('\n\n').trim()
 }
 
-const wordsOf = (turn: SettledTurn): Pick<Notice, 'title' | 'body'> | null => {
+const endOf = (turn: SettledTurn): Pick<News, 'kind' | 'title' | 'body'> | null => {
   switch (turn.outcome.kind) {
     case 'failed':
-      return { title: 'Turn failed', body: failureWords(turn.outcome) }
+      return { kind: 'failed', title: 'Turn failed', body: failureWords(turn.outcome) }
     // Hermes Desktop says a stopped turn finished too: both end in its `message.complete`.
     case 'complete':
     case 'stopped':
-      return { title: 'Hermes finished', body: clipped(replyOf(turn) || DONE_BODY) }
+      return { kind: 'reply', title: 'Hermes finished', body: clipped(replyOf(turn) || DONE_BODY) }
     // What Hermes says between turns is no turn the user waited on.
     case 'lost':
     case 'interlude':
@@ -53,12 +72,12 @@ const wordsOf = (turn: SettledTurn): Pick<Notice, 'title' | 'body'> | null => {
   }
 }
 
-export function noticeOf(before: Session, after: Session): Notice | null {
+export function noticeOf(before: Session, after: Session): News | null {
   if (before.sync.state !== 'live' || after.sync.state !== 'live' || before.run.state !== 'running') return null
   const ended = after.history.at(-1)
   if (ended?.id !== before.run.turn.id) return null
-  const words = wordsOf(ended)
-  return words === null ? null : { kind: 'replies', key: `${after.id} ${ended.id}`, opens: after.id, ...words }
+  const end = endOf(ended)
+  return end === null ? null : { key: `${after.id} ${ended.id}`, opens: after.id, ...end }
 }
 
 const promptWords = ({ ask }: PromptItem): Pick<Notice, 'title' | 'body'> =>
@@ -71,23 +90,40 @@ const requestWords = ({ ask }: HermesRequest): Pick<Notice, 'title' | 'body'> =>
 }
 
 /** Everything the chat waits on the user for now: the running turn's approvals and questions, and Hermes's requests. */
-export function asksOf(session: Session): readonly Notice[] {
+export function asksOf(session: Session): readonly News[] {
   const prompts = session.run.state === 'running'
     ? session.run.turn.items.flatMap(item => (item.kind === 'prompt' && item.state.s === 'waiting' ? [item] : []))
     : []
   return [
-    ...prompts.map(item => ({ kind: 'asks' as const, key: `${session.id} ${item.id}`, opens: session.id, ...promptWords(item) })),
+    ...prompts.map((item): News => ({ kind: item.ask.kind === 'approval' ? 'approval' : 'input', key: `${session.id} ${item.id}`, opens: session.id, ...promptWords(item) })),
     ...session.requests.filter(request => request.state.s === 'waiting')
-      .map(request => ({ kind: 'asks' as const, key: `${session.id} ${request.id}`, opens: session.id, ...requestWords(request) }))
+      .map((request): News => ({ kind: 'input', key: `${session.id} ${request.id}`, opens: session.id, ...requestWords(request) }))
   ]
 }
 
+/** One notice for the background processes that ended since `before`, in the words Hermes gave the newest end. */
+export function processNotice(before: Session, after: Session): News | null {
+  const { count, last } = after.processEnds
+  if (count <= before.processEnds.count || last === null) return null
+  return { kind: 'process', key: `${after.id} process ${count} ${last.at}`, opens: after.id, title: 'Background task finished', body: clipped(last.text) }
+}
+
+const CREDITS = 'credits.'
+
+/** The credit notices Hermes shows in the chat now, each as it was heard live: a low balance, a paused account, a limit reached. */
+export function creditsOf(session: Session): readonly News[] {
+  const items = [...(session.run.state === 'running' ? session.run.turn.items : []), ...session.interlude]
+  return items.flatMap(item => (item.kind === 'status' && item.what === 'notice' && item.key.startsWith(CREDITS) && item.state === 'shown' && item.seenAt !== null
+    ? [{ kind: 'credits' as const, key: `${session.id} ${item.key} ${item.seenAt}`, opens: session.id, title: 'Credit alert', body: clipped(item.text) }]
+    : []))
+}
+
 /** A notice for each job that ran since `before`. A first list (`before` null) is where runs are counted from, so it has none. */
-export function jobNotices(before: readonly Job[] | null, after: readonly Job[]): readonly Notice[] {
+export function jobNotices(before: readonly Job[] | null, after: readonly Job[]): readonly News[] {
   if (before === null) return []
   const ran = new Map(before.map(job => [job.id, job.ranAt]))
   return after.flatMap(job => (job.ranAt === null || ran.get(job.id) === job.ranAt ? [] : [{
-    kind: 'jobs' as const,
+    kind: 'job' as const,
     key: `${job.id} ${job.ranAt}`,
     opens: null,
     title: job.failed ? 'Scheduled job failed' : 'Scheduled job finished',
@@ -96,9 +132,9 @@ export function jobNotices(before: readonly Job[] | null, after: readonly Job[])
 }
 
 /**
- * Shows each notice once, at its first sight, and only when its kind is on and its chat is not on screen: shown in a
- * focused window, with no Settings, setup screen or first-run intro over it. A notice first seen on screen is not shown later, and one of a kind switched off is not shown when it
- * is switched on.
+ * Shows each notice once, at its first sight, where `routeOf` sends it. A chat is on screen when it is shown in a focused window, with no
+ * Settings, setup screen or first-run intro over it. A notice first seen on screen is not shown later, and one of a kind switched off is
+ * not shown when it is switched on. Every finished reply plays the completion cue, wherever it is.
  */
 export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>, intro: Feed<Intro>, deps: NotifyDeps): () => void {
   const told = new Set<string>()
@@ -109,10 +145,14 @@ export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>,
       return deps.focused() && (setup.at === 'chat' || setup.at === 'pinned') && !introInFront(setup, intro.get()) && shownChat(hermes.open.get())?.sessionId === id
     }
 
-    const tell = (notice: Notice) => {
+    const tell = (notice: News) => {
       if (told.has(notice.key)) return
       told.add(notice.key)
-      if (!deps.kinds()[notice.kind] || (notice.opens !== null && onScreen(notice.opens))) return
+      const sounds = deps.sounds()
+      if (notice.kind === 'reply' && !sounds.muted) deps.cue(sounds.cue)
+      const route = routeOf(notice.kind, { onScreen: notice.opens !== null && onScreen(notice.opens), focused: deps.focused(), notices: deps.notices() })
+      if (route === 'toast') deps.toasts.add(notice)
+      if (route !== 'alert') return
       deps.notifier.show(notice, () => {
         deps.raise()
         // A chat of a connection that was replaced is not this Hermes's to open.
@@ -123,9 +163,8 @@ export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>,
     }
 
     const stopChanges = hermes.changes((session, previous) => {
-      for (const notice of asksOf(session)) tell(notice)
-      const ended = noticeOf(previous, session)
-      if (ended !== null) tell(ended)
+      for (const notice of [...asksOf(session), ...creditsOf(session)]) tell(notice)
+      for (const notice of [noticeOf(previous, session), processNotice(previous, session)]) if (notice !== null) tell(notice)
     })
     let jobs = hermes.jobs.get()
     const stopJobs = hermes.jobs.subscribe(next => {
@@ -144,6 +183,8 @@ export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>,
   const unsubscribe = owner.setup.subscribe(() => {
     if (owner.hermes === hermes) return
     stop()
+    // A toast's chat belongs to the connection that was replaced.
+    deps.toasts.clear()
     hermes = owner.hermes
     stop = hermes === null ? () => {} : serve(hermes)
   })
@@ -153,9 +194,54 @@ export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>,
   }
 }
 
+const TEST_NOTICE: Notice = { kind: 'test', key: 'test', opens: null, title: 'Test notification', body: 'Highwing can show notifications on this desktop.' }
+
+/** One desktop alert straight to the desktop, whatever the switches say and wherever the user is looking. */
+export function testNotice({ notifier, raise }: Pick<NotifyDeps, 'notifier' | 'raise'>): void {
+  notifier.show(TEST_NOTICE, raise)
+}
+
+const TOAST_MS = 6_000
+const TOASTS_KEPT = 3
+
+export interface ToastShelf extends Feed<readonly Toast[]> {
+  add(notice: Pick<Toast, 'kind' | 'title' | 'body' | 'opens'>): void
+  dismiss(id: number): void
+  clear(): void
+}
+
+/** The toasts a window shows. Each goes after a few seconds, and the oldest goes first when there are too many. */
+export function toastShelf(): ToastShelf {
+  const shown = feed<readonly Toast[]>([])
+  const timers = new Map<number, ReturnType<typeof setTimeout>>()
+  let next = 1
+  const keep = (toasts: readonly Toast[]) => {
+    for (const [id, timer] of timers) {
+      if (toasts.some(toast => toast.id === id)) continue
+      clearTimeout(timer)
+      timers.delete(id)
+    }
+    shown.set(toasts)
+  }
+  const dismiss = (id: number) => {
+    if (timers.has(id)) keep(shown.get().filter(toast => toast.id !== id))
+  }
+  return {
+    get: shown.get,
+    subscribe: shown.subscribe,
+    add({ kind, title, body, opens }) {
+      const id = next++
+      timers.set(id, setTimeout(() => dismiss(id), TOAST_MS))
+      keep([...shown.get(), { id, kind, title, body, opens }].slice(-TOASTS_KEPT))
+    },
+    dismiss,
+    clear: () => keep([])
+  }
+}
+
 const NOTICES_HELD = 16
 
-export function desktopNotifier(Notification: typeof Electron.Notification): Notifier {
+export function desktopNotifier(Notification: typeof Electron.Notification, muted: () => boolean): Notifier {
   // A notification nothing holds can be garbage-collected while on screen, and its click then reaches nobody.
   // `close` is not a release point: Windows fires it on a timeout while the notice stays clickable in Action
   // Center, and it is not guaranteed at all, so the newest few are kept instead.
@@ -163,7 +249,7 @@ export function desktopNotifier(Notification: typeof Electron.Notification): Not
   return {
     show({ title, body }, onClick) {
       if (!Notification.isSupported()) return
-      const shown = new Notification({ title, body })
+      const shown = new Notification({ title, body, silent: muted() })
       held.push(shown)
       if (held.length > NOTICES_HELD) held.shift()
       shown.on('click', () => {
@@ -179,3 +265,6 @@ export function desktopNotifier(Notification: typeof Electron.Notification): Not
 export function recordingNotifier(logFile: string): Notifier {
   return { show: ({ kind, key, opens, title, body }) => void appendFile(logFile, `${JSON.stringify({ kind, key, opens, title, body })}\n`) }
 }
+
+/** Records each completion cue beside the notices, since a verify run cannot hear it. */
+export const recordingCue = (logFile: string) => (cue: Cue): void => void appendFile(logFile, `${JSON.stringify({ kind: 'cue', cue })}\n`)

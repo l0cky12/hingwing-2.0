@@ -42,7 +42,7 @@ beforeEach(() => {
   seen.segmented = []
 })
 
-const PAGE_ORDER = ['Connection', 'Models', 'Appearance', 'Chat', 'Composer', 'Window', 'Notifications', 'Password managers', 'Permissions', 'Keyboard shortcuts', 'Usage', 'About']
+const PAGE_ORDER = ['Connection', 'Models', 'Appearance', 'Chat', 'Composer', 'Window', 'Notifications', 'Sounds', 'Password managers', 'Permissions', 'Keyboard shortcuts', 'Usage', 'About']
 const cardsOf = (html: string) => Array.from(html.matchAll(/<section class="group"([^>]*)>/g), ([, attributes], at) => `${PAGE_ORDER[at]}${attributes!.includes(' hidden=""') ? ' (hidden)' : ''}`)
 const titleId = (html: string) => /<h2 id="([^"]*)"/.exec(html)![1]
 
@@ -59,7 +59,7 @@ describe('Settings', () => {
 
   it('groups the Keyboard shortcuts page into one titled card per section, each shortcut once, with where it works', () => {
     const html = render('system')
-    expect(Array.from(html.matchAll(/<section class="shortcut-section"[^>]*><h3[^>]*>([^<]*)<\/h3>/g), ([, name]) => name)).toEqual([...SECTIONS])
+    expect(Array.from(html.matchAll(/<section class="card-section"[^>]*aria-labelledby="[^"]*-keys-\d+"><h3[^>]*>([^<]*)<\/h3>/g), ([, name]) => name)).toEqual([...SECTIONS])
     for (const { label, when } of SHORTCUTS) {
       expect(html.split(`<p class="label">${label}</p><p class="desc">${WHEN[when]}</p>`)).toHaveLength(2)
     }

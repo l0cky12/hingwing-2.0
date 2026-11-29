@@ -22,15 +22,15 @@ const CRON: NonNullable<Fixture['header']['cron']> = {
   runs: [{ after_ms: 0, job_id: 'digest', last_run_at: '2026-11-26T08:00:00', last_status: 'ok' }]
 }
 const FIXTURE: Fixture = { ...ERRAND, header: { ...ERRAND.header, profiles: ROSTER, cron: CRON } }
-const ON: Notices = { asks: true, replies: true, jobs: true }
+const ON: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
 
 const closers: (() => unknown)[] = []
 afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close()
 })
 
-/** Main's notifications for a Hermes on the scripted gateway, reached over a real socket, with the window focused on whatever `open` shows. */
-function served(fixture: Fixture, kinds: Notices = ON) {
+/** Main's notifications for a Hermes on the scripted gateway, reached over a real socket, with Highwing in the background. */
+function served(fixture: Fixture, notices: Notices = ON) {
   const dial = scriptedDialer(fixture, { transport: 'loopback' })
   const hermes = openHermes({ call: noCall, dial, client: { name: 'highwing-test', version: '0.0.0' } })
   const shown: { notice: Notice; click: () => void }[] = []
@@ -38,7 +38,10 @@ function served(fixture: Fixture, kinds: Notices = ON) {
   const setup = { get: (): Setup => ({ at: 'pinned' }), subscribe: () => () => {} }
   const owner = { setup, hermes: hermes as Hermes | null, run: ((command: Command) => hermes.run(command)) as ConnectionOwner['run'] }
   const intro = { get: (): Intro => OFF, subscribe: () => () => {} }
-  const stop = notify(owner, intro, { notifier: { show: (notice, click) => shown.push({ notice, click }) }, focused: () => true, raise: () => void raised++, kinds: () => kinds })
+  const stop = notify(owner, intro, {
+    notifier: { show: (notice, click) => shown.push({ notice, click }) }, toasts: { add: () => {}, clear: () => {} },
+    focused: () => false, raise: () => void raised++, notices: () => notices, sounds: () => ({ muted: false, cue: 'chime' }), cue: () => {}
+  })
   closers.push(() => hermes.close(), stop)
   return { hermes, shown, raised: () => raised }
 }
@@ -49,7 +52,7 @@ const CONNECTING = { timeout: 10_000 }
 const shownNow = (hermes: Hermes) => shownChat(hermes.open.get())?.sessionId ?? null
 
 describe('notifications from a Hermes on the scripted gateway', { timeout: 30_000 }, () => {
-  it('notifies an approval and the turn end in a chat that is not on screen, and a scheduled run, each once', async () => {
+  it('notifies an approval, the turn end and a scheduled run, each once', async () => {
     const { hermes, shown, raised } = served(FIXTURE)
     await expect.poll(() => hermes.bots.get().state, CONNECTING).toBe('listed')
     await hermes.run({ do: 'open', ref: { kind: 'bot', bot: RESEARCH } })
@@ -62,21 +65,21 @@ describe('notifications from a Hermes on the scripted gateway', { timeout: 30_00
     await expect.poll(() => shown.map(({ notice }) => notice.title)).toEqual(['Scheduled job finished', 'Approval needed', 'Hermes finished'])
 
     const byKind = (kind: Notice['kind']) => shown.find(({ notice }) => notice.kind === kind)!
-    expect(byKind('asks').notice).toMatchObject({ key: `${STORY} ${PROMPT}`, opens: STORY })
-    expect(byKind('replies').notice).toMatchObject({ opens: STORY, body: expect.stringMatching(/^Done\. I created/) })
-    expect(byKind('jobs').notice).toEqual({ kind: 'jobs', key: 'digest 2026-11-26T08:00:00', opens: null, title: 'Scheduled job finished', body: 'Morning digest' })
+    expect(byKind('approval').notice).toMatchObject({ key: `${STORY} ${PROMPT}`, opens: STORY })
+    expect(byKind('reply').notice).toMatchObject({ opens: STORY, body: expect.stringMatching(/^Done\. I created/) })
+    expect(byKind('job').notice).toEqual({ kind: 'job', key: 'digest 2026-11-26T08:00:00', opens: null, title: 'Scheduled job finished', body: 'Morning digest' })
 
-    byKind('asks').click()
+    byKind('approval').click()
     await expect.poll(() => shownNow(hermes)).toBe(STORY)
     expect(raised()).toBe(1)
-    byKind('jobs').click()
+    byKind('job').click()
     expect(raised()).toBe(2)
     expect(shownNow(hermes), "a job's click opens no chat").toBe(STORY)
     expect(shown).toHaveLength(3)
   })
 
   it('shows nothing of a kind switched off', async () => {
-    const { hermes, shown } = served(FIXTURE, { asks: false, replies: false, jobs: false })
+    const { hermes, shown } = served(FIXTURE, { ...ON, approval: false, reply: false, job: false })
     await expect.poll(() => hermes.bots.get().state, CONNECTING).toBe('listed')
     await hermes.run({ do: 'open', ref: { kind: 'bot', bot: RESEARCH } })
     await expect.poll(() => shownNow(hermes)).toBe(RESEARCH_CHAT)

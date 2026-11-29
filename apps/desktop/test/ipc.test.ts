@@ -8,7 +8,7 @@ import { fixtureCall, loadFixture, play, RuleBook } from '@highwing/hermes/testi
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APPEARANCE, type Appearance } from '../src/appearance'
 import { DUE, EXAMPLES, nextIntro, OFF, type Intro, type IntroEvent } from '../src/intro'
-import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type Mode, type Notices, type OnClose, type PaneLayout, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
+import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type Mode, type Notices, type OnClose, type PaneLayout, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
 import { feed, ownConnection, pinnedConnection, type ConnectionOwner } from '../src/main/connection'
 import { live as liveAt, savedAt } from './support/live'
 import type { Opener } from '../src/main/files'
@@ -525,8 +525,16 @@ describe('validators', () => {
     ['a theme pick that names no theme', { do: 'setTheme' }],
     ['an accent Highwing does not have', { do: 'setAccent', accent: 'teal' }],
     ['an accent pick that names no accent', { do: 'setAccent' }],
-    ['a notice switch of a kind Highwing does not have', { do: 'setNotice', kind: 'sounds', on: false }],
-    ['a notice switch that says neither on nor off', { do: 'setNotice', kind: 'asks', on: 'no' }],
+    ['a notice switch of a kind Highwing does not have', { do: 'setNotice', kind: 'plugins', on: false }],
+    ['a notice switch of the first file\'s groups', { do: 'setNotice', kind: 'asks', on: false }],
+    ['a notice switch that says neither on nor off', { do: 'setNotice', kind: 'reply', on: 'no' }],
+    ['a closed toast that names no toast', { do: 'dismissToast' }],
+    ['a closed toast named by words', { do: 'dismissToast', id: '3' }],
+    ['a closed toast named by a fraction', { do: 'dismissToast', id: 1.5 }],
+    ['a sounds pick of a cue Highwing does not have', { do: 'setSounds', sounds: { muted: false, cue: 'gong' } }],
+    ['a sounds pick that says neither muted nor not', { do: 'setSounds', sounds: { muted: 'no', cue: 'bell' } }],
+    ['a sounds pick with more than sounds', { do: 'setSounds', sounds: { muted: false, cue: 'bell', volume: 11 } }],
+    ['a sounds pick that names no sounds', { do: 'setSounds' }],
     ['a sidebar width Highwing does not have', { do: 'setSidebarWidth', width: 'narrow' }],
     ['a sidebar width pick that names no width', { do: 'setSidebarWidth' }],
     ['a send key Highwing does not have', { do: 'setSendKey', sendKey: 'altEnter' }],
@@ -615,8 +623,14 @@ describe('validators', () => {
     expect(parseCommand({ do: 'setAccent', accent, extra: 1 })).toEqual({ do: 'setAccent', accent })
   })
 
-  it('keep a notice switch', () => {
-    expect(parseCommand({ do: 'setNotice', kind: 'jobs', on: false, extra: 1 })).toEqual({ do: 'setNotice', kind: 'jobs', on: false })
+  it.each(['enabled', 'toasts', 'approval', 'input', 'reply', 'failed', 'process', 'job', 'credits'] as const)('keep a switch of %s', kind => {
+    expect(parseCommand({ do: 'setNotice', kind, on: false, extra: 1 })).toEqual({ do: 'setNotice', kind, on: false })
+  })
+
+  it('keep a test notification, a closed toast and a sounds pick, and nothing else they carry', () => {
+    expect(parseCommand({ do: 'testNotice', extra: 1 })).toEqual({ do: 'testNotice' })
+    expect(parseCommand({ do: 'dismissToast', id: 3, extra: 1 })).toEqual({ do: 'dismissToast', id: 3 })
+    expect(parseCommand({ do: 'setSounds', sounds: { muted: true, cue: 'bell' }, extra: 1 })).toEqual({ do: 'setSounds', sounds: { muted: true, cue: 'bell' } })
   })
 
   it.each(['full', 'compact'] satisfies SidebarWidth[])('keep a pick of the %s sidebar', width => {
@@ -660,11 +674,11 @@ describe('validators', () => {
     expect(Object.keys(validators).sort()).toEqual([
       'accountUsage', 'addToolServer', 'answer', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkTarget', 'checkpointDiff',
       'checkpoints', 'closePreview', 'completePath', 'compress', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
-      'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
+      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
-      'takeControl', 'taskModels', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
 })
@@ -816,7 +830,12 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const showWork = feed<ShowWork>('all')
   const spellCheck = feed(true)
   const snoozes = feed<Snoozes>({})
-  const notices = feed<Notices>({ asks: true, replies: true, jobs: true })
+  const notices = feed<Notices>({ enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true })
+  const sounds = feed<Sounds>({ muted: false, cue: 'chime' })
+  const toasts = feed<readonly Toast[]>([{ id: 4, kind: 'reply', title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }])
+  const dismissed: number[] = []
+  const cue = feed(0)
+  let tests = 0
   const intro = feed<Intro>(OFF)
   const onClose = feed<OnClose>('quit')
   const appearance = feed<Appearance>(DEFAULT_APPEARANCE)
@@ -827,10 +846,11 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     (ownerOf ?? (held => pinnedConnection(held, call, HEARD, NO_FILES)))(hermes), ipc, url => url.startsWith('app://'), opener, { load: async (request, context) => (loaded.push({ request, context }), { ok: false }) },
     { keep: draft => void kept.push(draft), load: async () => stored }, pane,
     { pick: async (bot, live) => (picked.push(bot), lives.push(live), { ok: true, value: 'cancelled' }), choose: async () => (picked.push('chosen'), { ok: true, value: PICTURE }) },
-    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, onClose, appearance },
+    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, onClose, appearance },
     { intro, apply: async (event: IntroEvent) => intro.set(nextIntro(intro.get(), event)) },
     { read: async () => ({ ok: true, value: CATALOG }) },
-    { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) }
+    { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
+    { toasts: { ...toasts, dismiss: id => void dismissed.push(id) }, cue, test: () => void tests++ }
   )
   const setCatalog = (next: SlashCatalog) => {
     catalog = next
@@ -850,7 +870,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, onClose, appearance, intro
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, onClose, appearance, intro, dismissed, tests: () => tests
   }
 }
 
@@ -894,7 +914,7 @@ describe('serveWindows', () => {
 
   it('serves every app topic a full value from its own feed, and nothing for a name that is no topic', () => {
     const { listeners, pushes, event } = harness()
-    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, snoozes: {}, notices: { asks: true, replies: true, jobs: true }, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
+    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, kind: 'reply', title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
     const watch = listeners.get(CHANNEL.watch)!
     Object.keys(served).forEach((name, id) => watch(event(), id, name))
     expect(pushes).toEqual(Object.entries(served).map(([name, full]) => ({ topic: name, rev: 1, full })))
@@ -1083,7 +1103,7 @@ describe('serveWindows', () => {
 
   it('refuses a chat command a window sent for a connection that is no longer live, and passes setup, pane, mode, theme, accent, send key, show-work and spell-check commands whatever it sent', async () => {
     let owner: ConnectionOwner | undefined
-    const { handlers, event, commands, toPane, mode, theme, accent, notices, sendKey, showWork, spellCheck } = harness(hermes => (owner = switchable(hermes)))
+    const { handlers, event, commands, toPane, mode, theme, accent, notices, sounds, sendKey, showWork, spellCheck, dismissed, tests } = harness(hermes => (owner = switchable(hermes)))
     const run = handlers.get(CHANNEL.run)!
     const pick = { do: 'open', ref: { kind: 'chat', sessionId: 'box-0001' } }
     await expect(run(event(), { do: 'editTarget' }, 1)).resolves.toEqual({ ok: true, value: undefined })
@@ -1101,7 +1121,10 @@ describe('serveWindows', () => {
     await expect(run(event(), { do: 'pluginCatalog' }, 1), 'the catalog comes from the web, whichever Hermes is live').resolves.toEqual({ ok: true, value: CATALOG })
     await expect(run(event(), { do: 'setMode', mode: 'bots' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setTheme', theme: 'light' }, 1)).resolves.toEqual({ ok: true, value: undefined })
-    await expect(run(event(), { do: 'setNotice', kind: 'replies', on: false }, 1)).resolves.toEqual({ ok: true, value: undefined })
+    await expect(run(event(), { do: 'setNotice', kind: 'reply', on: false }, 1)).resolves.toEqual({ ok: true, value: undefined })
+    await expect(run(event(), { do: 'setSounds', sounds: { muted: true, cue: 'blip' } }, 1)).resolves.toEqual({ ok: true, value: undefined })
+    await expect(run(event(), { do: 'testNotice' }, 1)).resolves.toEqual({ ok: true, value: undefined })
+    await expect(run(event(), { do: 'dismissToast', id: 4 }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setSendKey', sendKey: 'modEnter' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setShowWork', showWork: 'actions' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setSpellCheck', spellCheck: false }, 1)).resolves.toEqual({ ok: true, value: undefined })
@@ -1110,7 +1133,10 @@ describe('serveWindows', () => {
     expect(mode.get()).toBe('bots')
     expect(theme.get()).toBe('light')
     expect(accent.get()).toBe('olive')
-    expect(notices.get(), 'one switch turns off one kind').toEqual({ asks: true, replies: false, jobs: true })
+    expect(notices.get(), 'one switch turns off one kind').toEqual({ ...{ enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, reply: false })
+    expect(sounds.get()).toEqual({ muted: true, cue: 'blip' })
+    expect(tests(), 'one test notification').toBe(1)
+    expect(dismissed).toEqual([4])
     expect(sendKey.get()).toBe('modEnter')
     expect(showWork.get()).toBe('actions')
     expect(spellCheck.get()).toBe(false)
