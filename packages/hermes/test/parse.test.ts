@@ -903,8 +903,23 @@ describe('what Hermes says, parsed', () => {
     expect(said('status.update', { kind: 'goal', text: 'Goal met.' })).toEqual({ type: 'status', about: 'goal', text: 'Goal met.' })
     expect(said('status.update', { kind: 'warn', text: 'Memory is off.' })).toEqual({ type: 'status', about: 'warning', text: 'Memory is off.' })
     expect(said('status.update', { kind: 'lifecycle', text: 'Retrying.' })).toEqual({ type: 'status', about: 'other', text: 'Retrying.' })
-    expect(said('status.update', { kind: 'process', text: 'npm test finished.' })).toEqual({ type: 'processes.changed' })
+    expect(said('status.update', { kind: 'process', text: '[IMPORTANT: npm test printed ERROR]' })).toEqual({ type: 'processes.changed' })
     expect(said('agent.print', { text: '\u001b[2mSubagent done.\u001b[0m' })).toEqual({ type: 'status', about: 'print', text: 'Subagent done.' })
+  })
+
+  it('reads the titles Hermes gives a background process\'s end as ends, and every other process line as a change to the list', () => {
+    const ends = [
+      'Background Process Finished: npm test', 'Background Process Failed (exit 2): npm run build', 'Background Process Terminated: sleep 60',
+      'Background Process Lost: ./serve', 'Background Process Finished', '3 Background Processes Finished'
+    ]
+    for (const text of ends) expect(said('status.update', { kind: 'process', text })).toEqual({ type: 'processes.ended', text })
+    expect(said('status.update', { kind: 'process', text: '\u001b[1mBackground Process Finished: make\u001b[0m' })).toEqual({ type: 'processes.ended', text: 'Background Process Finished: make' })
+    const others = [
+      '[IMPORTANT: Background process proc_1 matched "ready"]', 'Background Process Output after 5m: npm run dev', 'Subagent Task Completed: write the notes',
+      'Kanban task t_1 moved to done', '3 Background Processes Finished early', ''
+    ]
+    for (const text of others) expect(said('status.update', { kind: 'process', text })).toEqual({ type: 'processes.changed' })
+    expect(said('status.update', { kind: 'process' })).toEqual({ type: 'processes.changed' })
   })
 
   it('keys a notice by its key, then its id, then its words, and keeps a time to live only for a ttl notice', () => {

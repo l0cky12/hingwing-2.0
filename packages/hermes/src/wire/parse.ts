@@ -441,8 +441,11 @@ export const SHOWN: { readonly [type: string]: Shown } = {
   'status.update': payload => {
     const p = fields<StatusUpdatePayload>(payload)
     const kind = p.str('kind')
-    // A process ended or matched a watch (tui_gateway/session_notifications.py:613,723). Its words repeat what the list says.
-    if (kind === 'process') return { type: 'processes.changed' }
+    // A process ended or matched a watch, or a kanban task moved (tui_gateway/session_notifications.py:613,723).
+    if (kind === 'process') {
+      const text = stripAnsi(p.optStr('text') ?? '')
+      return PROCESS_ENDED.test(text) ? { type: 'processes.ended', text } : { type: 'processes.changed' }
+    }
     return { type: 'status', about: STATUS_ABOUT[kind] ?? 'other', text: stripAnsi(p.str('text')) }
   },
   'agent.print': payload => ({ type: 'status', about: 'print', text: stripAnsi(fields<AgentPrintPayload>(payload).str('text')) }),
@@ -539,6 +542,8 @@ export const UNSHOWN: ReadonlySet<string> = new Set([
  * is `goal` (`gateway/run_goals.py:238-246`). `warn` is `_emit_warning`.
  */
 const STATUS_ABOUT: { readonly [kind: string]: StatusAbout } = { compacting: 'compacting', compacted: 'compacted', goal: 'goal', warn: 'warning' }
+/** The titles Hermes gives the end of background processes (tools/process_registry_notifications.py:439). A watch match, a subagent and a kanban task say other words. */
+const PROCESS_ENDED = /^(?:Background Process (?:Finished|Failed|Terminated|Lost)\b|\d+ Background Processes Finished$)/
 
 const NOTICE_LEVELS: readonly string[] = ['info', 'warn', 'error', 'success'] satisfies ShownNotice['level'][]
 

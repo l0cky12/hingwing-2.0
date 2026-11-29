@@ -8,7 +8,7 @@ import { queueOf, type Admission } from './queue'
 import { accepted, answering, closed, failed, opened, reconciled, type Change, type CloseWhy, type Held } from './requests'
 import type {
   AdmissionId, Ask, Attachment, BackgroundProcess, Began, FileDiff, Generation, HelperEnd, HelperId, HelperItem, InputId, Item, Json, Link, MoaItem, ModelRef,
-  OpenTurn, OutboxEntry, Outcome, PlanEntry, PlanItem, PromptId, PromptItem, PromptReply, QueuedMessage, Reaction, ReasoningItem, RecordedReply, Request, RequestAsk,
+  OpenTurn, OutboxEntry, Outcome, PlanEntry, PlanItem, ProcessEnds, PromptId, PromptItem, PromptReply, QueuedMessage, Reaction, ReasoningItem, RecordedReply, Request, RequestAsk,
   RequestId, Run, Session, SessionContent, SessionControl, SessionId, SessionModel, SessionUsage, SettledTurn, SideId, SideTask, StatusAbout, StatusItem, Sync,
   TextItem, Tokens, Told, ToolId,
   ToolItem, ToolResult, Tuning, TurnId
@@ -68,8 +68,10 @@ export type SessionEvent =
   | { readonly type: 'connect'; readonly card: CardRequest; readonly settled: CloseWhy | null }
   /** The chat's goal, loop and heartbeat now, which Hermes publishes on every change. */
   | { readonly type: 'control'; readonly control: SessionControl }
-  /** A background process ended or matched what the agent watches for, so the list Hermes last gave is old. */
+  /** A background process matched what the agent watches for, or something else moved, so the list Hermes last gave is old. */
   | { readonly type: 'processes.changed' }
+  /** Background processes ended, which also makes the list old. `text`: Hermes's title for the end, such as `Background Process Finished: npm test`. */
+  | { readonly type: 'processes.ended'; readonly text: string }
   | {
       readonly type: 'meta'
       readonly title?: string
@@ -322,7 +324,7 @@ export function emptyTracked(id: SessionId): Tracked {
   return {
     content: {
       id, title: '', cwd: null, history: [], earlier: 'none', run: IDLE, interlude: [], requests: [], queue: [], outbox: [], model: NO_MODEL, usage: NO_USAGE, tuning: UNTUNED,
-      sides: [], processes: null, control: null, rewound: {}
+      sides: [], processes: null, processEnds: NO_PROCESS_ENDS, control: null, rewound: {}
     },
     gate: { at: 'detached', why: 'new', cursor: null },
     fence: {
@@ -542,6 +544,7 @@ function seed(state: Tracked, snapshot: Snapshot, page: HistoryPage): Tracked {
       tuning: patch(content.tuning, snapshot.tuning),
       sides: content.sides.map(side => (side.state.s === 'running' ? { ...side, state: LOST_SIDE } : anchored(side))),
       processes: content.processes,
+      processEnds: NO_PROCESS_ENDS,
       control: content.control,
       rewound: content.rewound
     },
@@ -820,6 +823,7 @@ function act(state: Tracked, action: LocalAction): Tracked {
 }
 
 const IDLE: Run = { state: 'idle' }
+const NO_PROCESS_ENDS: ProcessEnds = { count: 0, last: null }
 const NO_MODEL: SessionModel = { current: null, next: null, ask: null }
 const NO_USAGE: SessionUsage = { totals: null, context: null }
 const ZERO_TOKENS: Tokens = { input: 0, output: 0, reasoning: 0 }
@@ -969,6 +973,12 @@ function fold(given: Tracked, { stamp, seenAt }: Pick<StampedEvent, 'stamp' | 's
       return heard({ ...state, content: patch(state.content, { control: same(state.content.control, event.control) }) }, 'control')
     case 'processes.changed':
       return heard(state, 'processes')
+    case 'processes.ended': {
+      const listed = heard(state, 'processes')
+      if (seenAt === null) return listed
+      const { processEnds } = listed.content
+      return { ...listed, content: { ...listed.content, processEnds: { count: processEnds.count + 1, last: { text: event.text, at: seenAt } } } }
+    }
     case 'meta': {
       const named: Tracked = event.model === undefined ? state : { ...state, content: patch(state.content, { model: modelFrom(state.content.model, event.model) }) }
       const moved: Tracked = event.cwd === undefined ? named : { ...named, content: patch(named.content, { cwd: event.cwd }) }

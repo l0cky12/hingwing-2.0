@@ -353,6 +353,19 @@ describe('the panel through attaches and turns', () => {
     expect([seeded.content.processes, seeded.content.control]).toEqual([[LISTED], CONTROL])
   })
 
+  it('counts the ends of background processes heard live, with the newest one\'s title, and drops them on a rebuild', () => {
+    const heard = (seq: number, text: string, seenAt: number | null) => ({ in: 'event', frame: { stamp: { epoch: EPOCH, seq, generation: null }, event: { type: 'processes.ended', text }, seenAt } }) as const
+    const ended = feed(live(), heard(1, 'Background Process Finished: npm test', 1_000), heard(2, 'Background Process Failed (exit 2): make', 2_000))
+    expect(ended.content.processEnds).toEqual({ count: 2, last: { text: 'Background Process Failed (exit 2): make', at: 2_000 } })
+    expect(ended.fence.heard.processes, 'an end makes the list old too').toBe(2)
+    const replayed = reduce(ended, heard(3, 'Background Process Finished: ls', null))
+    expect(replayed.content.processEnds, 'a replayed end is not news').toBe(ended.content.processEnds)
+    expect(replayed.fence.heard.processes).toBe(3)
+    const rebuilt = feed(ended, { in: 'local', action: { did: 'rewritten' } })
+    const seeded = reduce(rebuilt, { in: 'attached', attempt: 2, replay: null, snapshot: { ...SNAPSHOT, subscriptionId: 'sub-2', history: { turns: [], unfinished: null, older: null } } })
+    expect(seeded.content.processEnds).toEqual({ count: 0, last: null })
+  })
+
   it('names the stored row of a live turn\'s answer, which takes this client\'s reaction, and changes nothing for a row no turn answered with', () => {
     const settled = feed(live(), at(1, { type: 'turn.started', turnId: 't1' as TurnId, admissionId: null, requestText: 'Hi' }), at(2, ended(7)))
     expect(settled.content.history[0]?.reply).toEqual({ rowId: 7, reactions: [] })
