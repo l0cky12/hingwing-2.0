@@ -38,6 +38,7 @@ import { deriveSidebar, sessionList } from './sidebar'
 import { readVersions } from './versions'
 import { connect, systemClock, type CallHermes, type Clock, type Dialer } from './wire/link'
 import { NOTHING_TO_SHOW, runSessionCommand, type BranchPin, type Hub } from './session-commands'
+import { speechToText } from './wire/transcribe'
 import { parseCatalog, parseEvent, parseServerRequest, type ParsedEvent } from './wire/parse'
 
 export type { Command, Outcome, Refusal, ResultOf } from './domain/command'
@@ -713,6 +714,7 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'controlRoutine') return controlRoutine(conn, command.bot, command.routine, command.action)
     if (command.do === 'botPicture') return botPicture(conn, command.bot)
     if (command.do === 'canGeneratePicture') return canGeneratePicture(conn)
+    if (command.do === 'speechToText') return { ok: true, value: await speechToText(conn, command.bot) }
     if (command.do === 'generatePicture') return generatePicture(conn, command.prompt)
     if (command.do === 'pets') return listPets(conn)
     if (command.do === 'petPicture') return petPicture(conn, command.slug, command.url)

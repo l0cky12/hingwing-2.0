@@ -217,6 +217,8 @@ export interface Fixture {
     readonly media?: Readonly<Record<string, string>>
     /** What Hermes's speech upload answers: `text` heard (default empty) after `delay_ms` (default 0), or a failure with `error` in its words. Absent: a Hermes with no speech-to-text. */
     readonly transcribe?: Oneshot
+    /** What `voice.toggle`'s status says of speech-to-text, for every profile: true set up, false not. Absent: a Hermes without the call. */
+    readonly speechToText?: boolean
     /** The app's limits on an attachment, in bytes, lower than Hermes's own so a run can stage a file over one. Either may be absent. */
     readonly attachLimits?: { readonly image?: number; readonly file?: number }
     /** profile -> the chats it has beside its Bot Chat, before the story starts. Not for the home profile, whose list is `list`. */
@@ -842,8 +844,9 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   const taskModelsWrong = taskModels === undefined ? null : taskModelsProblem(taskModels)
   if (taskModelsWrong !== null) return taskModelsWrong
   if (files !== undefined && !isFarFiles(files)) return '"files" must map an absolute path to the text of the file'
-  const { media, transcribe } = value
+  const { media, transcribe, speechToText } = value
   if (transcribe !== undefined && !isOneshot(transcribe)) return '"transcribe" must be { text?, error?, delay_ms? }'
+  if (speechToText !== undefined && typeof speechToText !== 'boolean') return '"speechToText" must be true or false'
   if (media !== undefined && !(isObject(media) && Object.values(media).every(bytes => typeof bytes === 'string'))) return '"media" must map a url or path to base64 bytes'
   const { attachLimits } = value
   const limit = (bytes: unknown) => bytes === undefined || (Number.isSafeInteger(bytes) && (bytes as number) > 0)
@@ -923,7 +926,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(listOnly === undefined ? {} : { listOnly }),
     ...(reach === undefined ? {} : { reach }), ...(homeBotChat === undefined ? {} : { homeBotChat }),
     ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(deleteBots === undefined ? {} : { deleteBots }), ...(deleteBotsMs === undefined ? {} : { deleteBotsMs }), ...(taskModels === undefined ? {} : { taskModels: taskModels as TaskModelsHeader }), ...(files === undefined ? {} : { files }),
-    ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(transcribe === undefined ? {} : { transcribe }),
+    ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(transcribe === undefined ? {} : { transcribe }), ...(speechToText === undefined ? {} : { speechToText }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),
     ...(relay === undefined ? {} : { relay: relay as { readonly [profile: string]: RelayScript } }),

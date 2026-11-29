@@ -410,6 +410,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
           slot={slotOf(chat)}
           sessionId={id}
           cwd={session?.cwd ?? null}
+          hermes={hermes}
           inputRef={composer}
           autoFocus={chat.kind === 'branch' || (chat.kind === 'new' && chat.sessionId === null)}
           seed={chat.kind === 'branch' ? chat.text : ''}
