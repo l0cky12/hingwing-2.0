@@ -229,7 +229,8 @@ main { overflow-y: auto; scrollbar-gutter: stable both-edges; scrollbar-width: t
 .request {
   width: fit-content; margin: 0 0 22px auto; padding: 7px 14px;
   background: var(--surface-user); border-radius: var(--radius-lg);
-  font: var(--prompt-size)/1.5 var(--prompt-font); max-width: min(var(--request-measure), 100% - 112px); white-space: pre-wrap; position: relative;
+  font: var(--prompt-size)/1.5 var(--prompt-font); max-width: min(var(--request-measure), 100% - var(--request-acts) + max(0px, (100cqw - 100% - 56px) / 2)); white-space: pre-wrap; position: relative;
+  --request-acts: 162px;
 }
 .request > .quoted { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 2px 0 6px; padding-left: 10px; border-left: 2px solid var(--edge); color: var(--graphite); font-size: var(--text-md); }
 
@@ -537,8 +538,8 @@ button.file-open:hover { color: var(--signal); text-decoration: underline; text-
 .versions > button { padding: 1px 7px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--sheet); color: var(--ink); }
 .versions > button:hover:not(:disabled) { background: var(--paper); }
 .versions > span { padding: 0 4px; }
-.request:has(.versions) { max-width: min(var(--request-measure), 100% - 196px); }
-.request:has(.versions ~ .versions) { max-width: min(var(--request-measure), 100% - 280px); }
+.request:has(.versions) { --request-acts: 246px; }
+.request:has(.versions ~ .versions) { --request-acts: 330px; }
 .versions + .versions { margin-left: 6px; }
 .versions-end { margin: 22px 0 0 var(--col); }
 .turn-actions { display: flex; align-items: center; gap: 6px; margin: 10px 0 0 var(--col); }
