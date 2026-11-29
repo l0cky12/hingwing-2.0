@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Probe page</title>
+<style>
+  body { margin: 0; padding: 24px; font: 15px/1.5 sans-serif; color: #1d2320; background: #fbfaf5; }
+  h1 { margin: 0 0 8px; font-size: 24px; }
+  li { font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>Probe page</h1>
+<p>Each line says what this page could reach from inside the thread.</p>
+<ul>
+  <li id="bridge">Checking for a Highwing API</li>
+  <li id="parent">Checking the window around the page</li>
+  <li id="storage">Checking for storage</li>
+  <li id="escape">Trying to leave the frame</li>
+  <li id="disk">Trying to read a file outside the page</li>
+  <li id="pane">Trying to read a page the pane serves</li>
+</ul>
+<script>
+  const say = (id, text) => { document.getElementById(id).textContent = text }
+  const reach = read => { try { return read() } catch { return undefined } }
+  const bridged = [window, reach(() => window.parent), reach(() => window.top)].some(at => reach(() => at.highwing) !== undefined)
+  say('bridge', bridged ? 'Highwing API reachable' : 'No Highwing API')
+  say('parent', reach(() => window.parent.document.title) === undefined ? 'No way into the window' : 'Read the window')
+  say('storage', reach(() => window.localStorage.length) === undefined && reach(() => document.cookie) === undefined ? 'No storage' : 'Storage reachable')
+  const opened = reach(() => window.open('https://example.invalid/escaped', '_blank'))
+  let left = false
+  try {
+    window.top.location.href = 'https://example.invalid/escaped'
+    left = true
+  } catch {
+    left = false
+  }
+  say('escape', (opened === null || opened === undefined) && !left ? 'No way out of the frame' : 'Left the frame')
+  const tried = (id, url, refused, read) => fetch(url).then(reply => reply.ok ? reply.text().then(() => say(id, read)) : say(id, refused), () => say(id, refused))
+  tried('disk', 'file:///etc/hostname', 'No file outside the page', 'Read a file outside the page')
+  tried('pane', 'highwing-page://file/etc/hostname', 'No page of the pane', 'Read a page of the pane')
+</script>
+</body>
+</html>
