@@ -85,7 +85,7 @@ describe('the Sounds page', () => {
 
 describe('the toasts', () => {
   it('draw each toast\'s title and words as a button that opens it, with its own Close, inside one status region', () => {
-    topics.values = { toasts: [{ id: 1, kind: 'reply', title: 'Hermes finished', body: 'Done.', opens: null }, { id: 2, kind: 'job', title: 'Scheduled job finished', body: '', opens: null }] }
+    topics.values = { toasts: [{ id: 1, title: 'Hermes finished', body: 'Done.', opens: null }, { id: 2, title: 'Scheduled job finished', body: '', opens: null }] }
     const html = renderToStaticMarkup(<Toasts />)
     expect(html.startsWith('<div class="toasts" role="status">')).toBe(true)
     expect(Array.from(html.matchAll(/<button type="button" class="toast-open">(.*?)<\/button>/g), ([, inner]) => inner)).toEqual([

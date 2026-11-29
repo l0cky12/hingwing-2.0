@@ -291,7 +291,7 @@ export function serveWindows(
       return DONE
     }
     if (command.do === 'setSounds') {
-      preferences.sounds.set(command.sounds)
+      preferences.sounds.set({ ...preferences.sounds.get(), ...command.sounds })
       return DONE
     }
     if (command.do === 'examples' || command.do === 'done') {

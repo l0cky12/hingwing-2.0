@@ -16,7 +16,8 @@ import type {
 
 /** A gateway event in domain terms. `wire/parse.ts` builds these. Field names are ours, not the wire's. */
 export type SessionEvent =
-  | { readonly type: 'turn.started'; readonly turnId: TurnId | null; readonly admissionId: string | null; readonly requestText: string | null }
+  /** `processEnd`: the title of the background process end that started the turn, from its `process_complete` card. */
+  | { readonly type: 'turn.started'; readonly turnId: TurnId | null; readonly admissionId: string | null; readonly requestText: string | null; readonly processEnd?: string }
   | { readonly type: 'text.delta'; readonly text: string; readonly at: TextCursor | null }
   | { readonly type: 'text.sealed'; readonly text: string | null } // segment boundary; text replaces the segment when given
   | { readonly type: 'thinking' }
@@ -822,6 +823,14 @@ function act(state: Tracked, action: LocalAction): Tracked {
   }
 }
 
+/** One more end of a background process, counted only when heard live, and the process list is old. */
+function processEnded(state: Tracked, text: string, seenAt: number | null): Tracked {
+  const listed = heard(state, 'processes')
+  if (seenAt === null) return listed
+  const { processEnds } = listed.content
+  return { ...listed, content: { ...listed.content, processEnds: { count: processEnds.count + 1, last: { text, at: seenAt } } } }
+}
+
 const IDLE: Run = { state: 'idle' }
 const NO_PROCESS_ENDS: ProcessEnds = { count: 0, last: null }
 const NO_MODEL: SessionModel = { current: null, next: null, ask: null }
@@ -863,7 +872,8 @@ function fold(given: Tracked, { stamp, seenAt }: Pick<StampedEvent, 'stamp' | 's
       // Hermes says the turn started before it lists the row as started (gateway/session_authority.py:1237-1240), and the row is no longer waiting.
       const { queue } = opened.content
       const waiting = queue.filter(row => row.admissionId !== event.admissionId)
-      return waiting.length === queue.length ? opened : { ...opened, content: { ...opened.content, queue: waiting } }
+      const dequeued = waiting.length === queue.length ? opened : { ...opened, content: { ...opened.content, queue: waiting } }
+      return event.processEnd === undefined ? dequeued : processEnded(dequeued, event.processEnd, seenAt)
     }
     case 'text.delta': {
       const open = ensureRun(state, stamp.generation, seenAt)
@@ -973,12 +983,8 @@ function fold(given: Tracked, { stamp, seenAt }: Pick<StampedEvent, 'stamp' | 's
       return heard({ ...state, content: patch(state.content, { control: same(state.content.control, event.control) }) }, 'control')
     case 'processes.changed':
       return heard(state, 'processes')
-    case 'processes.ended': {
-      const listed = heard(state, 'processes')
-      if (seenAt === null) return listed
-      const { processEnds } = listed.content
-      return { ...listed, content: { ...listed.content, processEnds: { count: processEnds.count + 1, last: { text: event.text, at: seenAt } } } }
-    }
+    case 'processes.ended':
+      return processEnded(state, event.text, seenAt)
     case 'meta': {
       const named: Tracked = event.model === undefined ? state : { ...state, content: patch(state.content, { model: modelFrom(state.content.model, event.model) }) }
       const moved: Tracked = event.cwd === undefined ? named : { ...named, content: patch(named.content, { cwd: event.cwd }) }

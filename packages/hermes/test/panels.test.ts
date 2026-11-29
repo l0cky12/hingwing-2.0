@@ -360,6 +360,11 @@ describe('the panel through attaches and turns', () => {
     expect(ended.fence.heard.processes, 'an end makes the list old too').toBe(2)
     const replayed = reduce(ended, heard(3, 'Background Process Finished: ls', null))
     expect(replayed.content.processEnds, 'a replayed end is not news').toBe(ended.content.processEnds)
+    const woke = (seq: number, generation: number, seenAt: number | null) =>
+      ({ in: 'event', frame: { stamp: { epoch: EPOCH, seq, generation: generation as Generation }, event: { type: 'turn.started', turnId: `w${generation}` as TurnId, admissionId: null, requestText: 'Background Process Finished: make', processEnd: 'Background Process Finished: make' }, seenAt } }) as const
+    const woken = reduce(ended, woke(5, 7, 3_000))
+    expect(woken.content.processEnds, 'the turn a process end starts counts it at its start').toEqual({ count: 3, last: { text: 'Background Process Finished: make', at: 3_000 } })
+    expect(reduce(ended, woke(5, 7, null)).content.processEnds, 'a replayed start is not news').toBe(ended.content.processEnds)
     expect(replayed.fence.heard.processes).toBe(3)
     const rebuilt = feed(ended, { in: 'local', action: { did: 'rewritten' } })
     const seeded = reduce(rebuilt, { in: 'attached', attempt: 2, replay: null, snapshot: { ...SNAPSHOT, subscriptionId: 'sub-2', history: { turns: [], unfinished: null, older: null } } })

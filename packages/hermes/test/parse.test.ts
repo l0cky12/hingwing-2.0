@@ -907,6 +907,13 @@ describe('what Hermes says, parsed', () => {
     expect(said('agent.print', { text: '\u001b[2mSubagent done.\u001b[0m' })).toEqual({ type: 'status', about: 'print', text: 'Subagent done.' })
   })
 
+  it('reads a message.start that carries a process_complete card as a turn a background process\'s end started', () => {
+    expect(said('message.start', { display_kind: 'process_complete', display_text: 'Background Process Failed (exit ?)', text: '[IMPORTANT: Background process proc_1 exited]' }))
+      .toEqual({ type: 'turn.started', turnId: null, admissionId: null, requestText: 'Background Process Failed (exit ?)', processEnd: 'Background Process Failed (exit ?)' })
+    expect(said('message.start', { display_kind: 'async_result', display_text: 'Subagent Task Completed' })).not.toHaveProperty('processEnd')
+    expect(said('message.start', { display_text: 'Background Process Finished: npm test' }), 'a title with no card is no end').not.toHaveProperty('processEnd')
+  })
+
   it('reads the titles Hermes gives a background process\'s end as ends, and every other process line as a change to the list', () => {
     const ends = [
       'Background Process Finished: npm test', 'Background Process Failed (exit 2): npm run build', 'Background Process Terminated: sleep 60',

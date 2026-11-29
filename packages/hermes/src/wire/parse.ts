@@ -10,7 +10,7 @@ import type { PaneAsk } from '../domain/pane'
 import type { Admission } from '../domain/queue'
 import type { CardRequest, HelperUpdate, HistoryPage, PickOutcome, Replay, Said as SaidTuning, ServerRequest, SessionEvent, ShownNotice, Snapshot, StampedEvent, Stamp } from '../domain/reduce'
 import type { CloseWhy } from '../domain/requests'
-import { APPROVAL_MODES, EFFORTS, isProcessEndTitle, type ApprovalMode } from '../domain/session'
+import { APPROVAL_MODES, EFFORTS, type ApprovalMode } from '../domain/session'
 import type {
   AdmissionId, Answer, Ask, BackgroundProcess, Began, BusyMode, CheckpointId, ConnectTarget, FileDiff, Generation, Goal, GoalPart, GoalVerdict, GoalWait, Heartbeat, HelperEnd,
   HelperId, InputId, Item, Json, Loop, ModelId, ModelOption, ModelRef, Outcome, PlanEntry, ProcessId, PromptId, Question, Reaction, RequestId, SessionControl, SessionId,
@@ -350,7 +350,8 @@ export const SHOWN: { readonly [type: string]: Shown } = {
       type: 'turn.started',
       turnId: turnId ? turnId as TurnId : null,
       admissionId: fields<CanonicalReplayEvent>(envelope).optStr('admission_id'),
-      requestText: p.optStr('display_text')
+      requestText: p.optStr('display_text'),
+      ...processEndOf(p.optStr('display_kind'), p.optStr('display_text'))
     }
   },
   /** `text: null` closes the text before a tool round. `segment` + `offset` (UTF-16) place a chunk (`gateway/run_turn_runner.py:263-275`). */
@@ -444,7 +445,7 @@ export const SHOWN: { readonly [type: string]: Shown } = {
     // A process ended or matched a watch, or a kanban task moved (tui_gateway/session_notifications.py:613,723).
     if (kind === 'process') {
       const text = stripAnsi(p.optStr('text') ?? '')
-      return isProcessEndTitle(text) ? { type: 'processes.ended', text } : { type: 'processes.changed' }
+      return PROCESS_ENDED.test(text) ? { type: 'processes.ended', text } : { type: 'processes.changed' }
     }
     return { type: 'status', about: STATUS_ABOUT[kind] ?? 'other', text: stripAnsi(p.str('text')) }
   },
@@ -542,6 +543,11 @@ export const UNSHOWN: ReadonlySet<string> = new Set([
  * is `goal` (`gateway/run_goals.py:238-246`). `warn` is `_emit_warning`.
  */
 const STATUS_ABOUT: { readonly [kind: string]: StatusAbout } = { compacting: 'compacting', compacted: 'compacted', goal: 'goal', warn: 'warning' }
+/** The titles Hermes gives the end of background processes (tools/process_registry_notifications.py:439). A watch match, a subagent and a kanban task say other words. */
+const PROCESS_ENDED = /^(?:Background Process (?:Finished|Failed|Terminated|Lost)\b|\d+ Background Processes Finished$)/
+/** The canonical route starts a turn for a process's end, and its `message.start` carries the end's card (gateway/session_automation.py:394-406). */
+const processEndOf = (kind: string | null | undefined, text: string | null | undefined): { readonly processEnd?: string } =>
+  kind === 'process_complete' && typeof text === 'string' && text.trim() !== '' ? { processEnd: text } : {}
 
 const NOTICE_LEVELS: readonly string[] = ['info', 'warn', 'error', 'success'] satisfies ShownNotice['level'][]
 

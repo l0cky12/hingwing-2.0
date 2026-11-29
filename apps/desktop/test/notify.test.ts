@@ -74,16 +74,10 @@ describe('noticeOf', () => {
     expect(noticeOf(running, endingAs({ kind: 'stopped' }))).toMatchObject({ title: 'Hermes finished' })
   })
 
-  it('tells of a background task for a turn the end of a background process started, as the canonical route does', () => {
-    const woken = (text: string, outcome: Outcome = { kind: 'complete' }): Session => {
-      const last = ended.history.at(-1)!
-      return { ...ended, history: [...ended.history.slice(0, -1), { ...last, outcome, request: { text, inputId: null, rowId: null, attachments: [] } } as SettledTurn] }
-    }
-    expect(noticeOf(running, woken('Background Process Failed (exit 2): npm test'))).toMatchObject({
-      kind: 'process', title: 'Background task finished', body: 'Background Process Failed (exit 2): npm test', opens: STORY
-    })
-    expect(noticeOf(running, woken('Is Background Process Finished a title?'))).toMatchObject({ kind: 'reply' })
-    expect(noticeOf(running, woken('Background Process Finished: npm test', { kind: 'failed', message: 'boom', code: null, retryable: false }))).toMatchObject({ kind: 'failed' })
+  it('reads a reply to a message the user typed as a reply, whatever the message says', () => {
+    const last = ended.history.at(-1)!
+    const typed: Session = { ...ended, history: [...ended.history.slice(0, -1), { ...last, request: { text: 'Background Process Finished: npm test', inputId: null, rowId: null, attachments: [] } } as SettledTurn] }
+    expect(noticeOf(running, typed)).toMatchObject({ kind: 'reply', title: 'Hermes finished' })
   })
 
   it('stays quiet for a turn that ended while Highwing was away', () => {
@@ -138,7 +132,7 @@ const LOUD: Sounds = { muted: false, cue: 'chime' }
 
 function observe(hermes: Hermes, focused = false, notices: Notices = ON, at: Intro = OFF, sounds: Sounds = LOUD) {
   const shown: { notice: Notice; click: () => void }[] = []
-  const toasts: Pick<Toast, 'kind' | 'title' | 'body' | 'opens'>[] = []
+  const toasts: Pick<Toast, 'title' | 'body' | 'opens'>[] = []
   const cues: string[] = []
   const raise = vi.fn()
   const setup = changing<Setup>({ at: 'pinned' })
@@ -521,7 +515,7 @@ describe('testNotice', () => {
 
 describe('toastShelf', () => {
   afterEach(() => vi.useRealTimers())
-  const toast = (title: string) => ({ kind: 'reply' as const, title, body: '', opens: null })
+  const toast = (title: string) => ({ title, body: '', opens: null })
 
   it('keeps the newest three, drops each after six seconds, and drops one the user closed', () => {
     vi.useFakeTimers()

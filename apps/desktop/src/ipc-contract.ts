@@ -168,17 +168,21 @@ export const isNotices = (raw: unknown): raw is Notices =>
   isObject(raw) && Object.keys(raw).length === NOTICE_SWITCHES.length && NOTICE_SWITCHES.every(kind => typeof raw[kind] === 'boolean')
 
 /** A notification inside the window, shown while it has focus. `opens`: the chat a click opens, or null for one Hermes names none for. */
-export interface Toast { readonly id: number; readonly kind: NoticeKind; readonly title: string; readonly body: string; readonly opens: SessionId | null }
+export interface Toast { readonly id: number; readonly title: string; readonly body: string; readonly opens: SessionId | null }
 
 /** The completion sounds. Highwing makes each itself, so none is a file. */
 export const CUES = ['chime', 'bell', 'blip'] as const
 export type Cue = typeof CUES[number]
 /** `muted` silences the completion cue and the sound of desktop alerts. Previews still play. Owned by Electron main and kept on disk. */
 export interface Sounds { readonly muted: boolean; readonly cue: Cue }
-export type SoundsCommand = { readonly do: 'setSounds'; readonly sounds: Sounds }
+/** Names only what changed, so a pick never carries back a value the window had not heard was changed. */
+export type SoundsCommand = { readonly do: 'setSounds'; readonly sounds: Partial<Sounds> }
 export const isCue = (raw: unknown): raw is Cue => CUES.includes(raw as Cue)
 export const isSounds = (raw: unknown): raw is Sounds =>
   isObject(raw) && Object.keys(raw).length === 2 && typeof raw.muted === 'boolean' && isCue(raw.cue)
+const isSoundsChange = (raw: unknown): raw is Partial<Sounds> =>
+  isObject(raw) && Object.keys(raw).length > 0 && Object.keys(raw).every(key => key === 'muted' || key === 'cue')
+  && (raw.muted === undefined || typeof raw.muted === 'boolean') && (raw.cue === undefined || isCue(raw.cue))
 
 export type AppearanceCommand = { readonly do: 'setAppearance'; readonly appearance: Appearance }
 
@@ -985,7 +989,7 @@ export const validators: Validators = {
   setNotice: raw => (isNoticeSwitch(raw.kind) && typeof raw.on === 'boolean' ? { do: 'setNotice', kind: raw.kind, on: raw.on } : null),
   testNotice: () => ({ do: 'testNotice' }),
   dismissToast: raw => (Number.isSafeInteger(raw.id) ? { do: 'dismissToast', id: raw.id as number } : null),
-  setSounds: raw => (isSounds(raw.sounds) ? { do: 'setSounds', sounds: { muted: raw.sounds.muted, cue: raw.sounds.cue } } : null),
+  setSounds: raw => (isSoundsChange(raw.sounds) ? { do: 'setSounds', sounds: { ...(raw.sounds.muted === undefined ? {} : { muted: raw.sounds.muted }), ...(raw.sounds.cue === undefined ? {} : { cue: raw.sounds.cue }) } } : null),
   setAppearance: raw => (isAppearance(raw.appearance) ? { do: 'setAppearance', appearance: raw.appearance } : null)
 }
 

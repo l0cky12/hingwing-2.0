@@ -535,6 +535,7 @@ describe('validators', () => {
     ['a sounds pick that says neither muted nor not', { do: 'setSounds', sounds: { muted: 'no', cue: 'bell' } }],
     ['a sounds pick with more than sounds', { do: 'setSounds', sounds: { muted: false, cue: 'bell', volume: 11 } }],
     ['a sounds pick that names no sounds', { do: 'setSounds' }],
+    ['a sounds pick that changes nothing', { do: 'setSounds', sounds: {} }],
     ['a sidebar width Highwing does not have', { do: 'setSidebarWidth', width: 'narrow' }],
     ['a sidebar width pick that names no width', { do: 'setSidebarWidth' }],
     ['a send key Highwing does not have', { do: 'setSendKey', sendKey: 'altEnter' }],
@@ -631,6 +632,7 @@ describe('validators', () => {
     expect(parseCommand({ do: 'testNotice', extra: 1 })).toEqual({ do: 'testNotice' })
     expect(parseCommand({ do: 'dismissToast', id: 3, extra: 1 })).toEqual({ do: 'dismissToast', id: 3 })
     expect(parseCommand({ do: 'setSounds', sounds: { muted: true, cue: 'bell' }, extra: 1 })).toEqual({ do: 'setSounds', sounds: { muted: true, cue: 'bell' } })
+    expect(parseCommand({ do: 'setSounds', sounds: { cue: 'bell' } })).toEqual({ do: 'setSounds', sounds: { cue: 'bell' } })
   })
 
   it.each(['full', 'compact'] satisfies SidebarWidth[])('keep a pick of the %s sidebar', width => {
@@ -832,7 +834,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const snoozes = feed<Snoozes>({})
   const notices = feed<Notices>({ enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true })
   const sounds = feed<Sounds>({ muted: false, cue: 'chime' })
-  const toasts = feed<readonly Toast[]>([{ id: 4, kind: 'reply', title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }])
+  const toasts = feed<readonly Toast[]>([{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }])
   const dismissed: number[] = []
   const cue = feed(0)
   let tests = 0
@@ -914,7 +916,7 @@ describe('serveWindows', () => {
 
   it('serves every app topic a full value from its own feed, and nothing for a name that is no topic', () => {
     const { listeners, pushes, event } = harness()
-    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, kind: 'reply', title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
+    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
     const watch = listeners.get(CHANNEL.watch)!
     Object.keys(served).forEach((name, id) => watch(event(), id, name))
     expect(pushes).toEqual(Object.entries(served).map(([name, full]) => ({ topic: name, rev: 1, full })))
@@ -1122,7 +1124,8 @@ describe('serveWindows', () => {
     await expect(run(event(), { do: 'setMode', mode: 'bots' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setTheme', theme: 'light' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setNotice', kind: 'reply', on: false }, 1)).resolves.toEqual({ ok: true, value: undefined })
-    await expect(run(event(), { do: 'setSounds', sounds: { muted: true, cue: 'blip' } }, 1)).resolves.toEqual({ ok: true, value: undefined })
+    await expect(run(event(), { do: 'setSounds', sounds: { muted: true } }, 1)).resolves.toEqual({ ok: true, value: undefined })
+    await expect(run(event(), { do: 'setSounds', sounds: { cue: 'blip' } }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'testNotice' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'dismissToast', id: 4 }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setSendKey', sendKey: 'modEnter' }, 1)).resolves.toEqual({ ok: true, value: undefined })
@@ -1134,7 +1137,7 @@ describe('serveWindows', () => {
     expect(theme.get()).toBe('light')
     expect(accent.get()).toBe('olive')
     expect(notices.get(), 'one switch turns off one kind').toEqual({ ...{ enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, reply: false })
-    expect(sounds.get()).toEqual({ muted: true, cue: 'blip' })
+    expect(sounds.get(), 'a cue pick keeps the mute the pick before it set').toEqual({ muted: true, cue: 'blip' })
     expect(tests(), 'one test notification').toBe(1)
     expect(dismissed).toEqual([4])
     expect(sendKey.get()).toBe('modEnter')

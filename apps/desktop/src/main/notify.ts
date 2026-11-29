@@ -1,5 +1,5 @@
 import type { Feed, Hermes } from '@highwing/hermes'
-import { isProcessEndTitle, shownChat, type HermesRequest, type Job, type PromptItem, type Session, type SessionId, type SettledTurn } from '@highwing/hermes/domain'
+import { shownChat, type HermesRequest, type Job, type PromptItem, type Session, type SessionId, type SettledTurn } from '@highwing/hermes/domain'
 import { failureWords } from '@highwing/thread'
 import { appendFile } from 'node:fs/promises'
 import type { Cue, NoticeKind, Notices, Sounds, Toast } from '../ipc-contract'
@@ -65,8 +65,6 @@ const endOf = (turn: SettledTurn): Pick<News, 'kind' | 'title' | 'body'> | null 
     // Hermes Desktop says a stopped turn finished too: both end in its `message.complete`.
     case 'complete':
     case 'stopped':
-      // The canonical route tells of a background process's end by starting a turn whose request is the end's title.
-      if (turn.request !== null && isProcessEndTitle(turn.request.text)) return { kind: 'process', title: PROCESS_TITLE, body: clipped(turn.request.text) }
       return { kind: 'reply', title: 'Hermes finished', body: clipped(replyOf(turn) || DONE_BODY) }
     // What Hermes says between turns is no turn the user waited on.
     case 'lost':
@@ -208,7 +206,7 @@ const TOAST_MS = 6_000
 const TOASTS_KEPT = 3
 
 export interface ToastShelf extends Feed<readonly Toast[]> {
-  add(notice: Pick<Toast, 'kind' | 'title' | 'body' | 'opens'>): void
+  add(notice: Pick<Toast, 'title' | 'body' | 'opens'>): void
   dismiss(id: number): void
   clear(): void
 }
@@ -232,10 +230,10 @@ export function toastShelf(): ToastShelf {
   return {
     get: shown.get,
     subscribe: shown.subscribe,
-    add({ kind, title, body, opens }) {
+    add({ title, body, opens }) {
       const id = next++
       timers.set(id, setTimeout(() => dismiss(id), TOAST_MS))
-      keep([...shown.get(), { id, kind, title, body, opens }].slice(-TOASTS_KEPT))
+      keep([...shown.get(), { id, title, body, opens }].slice(-TOASTS_KEPT))
     },
     dismiss,
     clear: () => keep([])

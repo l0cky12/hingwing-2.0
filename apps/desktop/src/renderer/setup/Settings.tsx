@@ -187,7 +187,7 @@ function NoticeCards({ off, Heading }: { readonly off: (row: RowId) => boolean; 
 function SoundRows({ off }: { readonly off: (row: RowId) => boolean }) {
   const ids = useId()
   const sounds = useTopic('sounds')
-  const pick = (next: Partial<Sounds>) => sounds !== undefined && void run({ do: 'setSounds', sounds: { ...sounds, ...next } })
+  const pick = (next: Partial<Sounds>) => void run({ do: 'setSounds', sounds: next })
   const cue = sounds?.cue ?? 'chime'
   return (
     <>
