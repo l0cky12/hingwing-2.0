@@ -209,20 +209,21 @@ const STEPS = {
   pinned: {
     arity: 0,
     run: async ctx => {
-      const m = await ctx.page.evaluate(() => {
+      const m = await ctx.page.evaluate(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         const scroller = document.querySelector('#scroll')
         const footer = document.querySelector('footer')
         if (!scroller || !footer) return null
         const rows = scroller.querySelectorAll('.request, .thread > *, .turn.pending > *, .relay-reply > *')
-        const last = rows[rows.length - 1] ?? scroller
         const view = scroller.getBoundingClientRect()
-        const row = last.getBoundingClientRect()
+        const viewBottom = view.bottom - (parseFloat(getComputedStyle(scroller).scrollPaddingBlockEnd) || 0)
+        const row = rows.length > 0 ? rows[rows.length - 1].getBoundingClientRect() : { top: view.top, bottom: viewBottom }
         return {
           fromEnd: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
           rowTop: row.top,
           rowBottom: row.bottom,
           viewTop: view.top,
-          viewBottom: view.bottom,
+          viewBottom,
           footerTop: footer.getBoundingClientRect().top
         }
       })
@@ -1277,7 +1278,8 @@ async function checkInView(ctx, role, name) {
       const { overflowX, overflowY } = getComputedStyle(parent)
       if (/(auto|scroll|hidden|clip)/.test(overflowX + overflowY)) {
         const rect = parent.getBoundingClientRect()
-        const found = outside({ top: rect.top + parent.clientTop, bottom: rect.top + parent.clientTop + parent.clientHeight, left: rect.left + parent.clientLeft, right: rect.left + parent.clientLeft + parent.clientWidth }, `<${parent.localName}${parent.id ? `#${parent.id}` : ''}>`)
+        const under = parseFloat(getComputedStyle(parent).scrollPaddingBlockEnd) || 0
+        const found = outside({ top: rect.top + parent.clientTop, bottom: rect.top + parent.clientTop + parent.clientHeight - under, left: rect.left + parent.clientLeft, right: rect.left + parent.clientLeft + parent.clientWidth }, `<${parent.localName}${parent.id ? `#${parent.id}` : ''}>`)
         if (found) return found
       }
     }
