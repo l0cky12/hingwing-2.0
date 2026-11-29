@@ -1,6 +1,7 @@
 import type { Reaction } from '@highwing/hermes/domain'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ICON, PopupMenu, type PopupItem } from '../chrome/PopupMenu'
+import { Icon, type IconName } from '../chrome/icons'
+import { PopupMenu, type PopupItem } from '../chrome/PopupMenu'
 import { anchorAt } from '../chrome/popup-menu'
 import { CopyIcon } from './Copy'
 import { Reactions } from './Reactions'
@@ -17,17 +18,15 @@ export interface MessageActs {
   readonly branch?: Act
 }
 
-const Svg = ({ children }: { readonly children: ReactNode }) => <svg {...ICON}>{children}</svg>
-
-function ActButton({ name, icon, act }: { readonly name: string; readonly icon: ReactNode; readonly act: Act }) {
-  return <button type="button" className="copy icon" aria-label={name} title={name} disabled={act.disabled} onClick={act.run}>{icon}</button>
+function ActButton({ name, icon, act }: { readonly name: string; readonly icon: IconName; readonly act: Act }) {
+  return <button type="button" className="act" aria-label={name} disabled={act.disabled} onClick={act.run}><Icon name={icon} /></button>
 }
 
 const ICON_ROW: readonly ((acts: MessageActs) => ReactNode)[] = [
   ({ copy }) => copy && <CopyIcon key="copy" {...copy} />,
-  ({ reply }) => reply && <ActButton key="reply" name="Reply" act={reply} icon={<Svg><path d="m9 17-5-5 5-5" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" /></Svg>} />,
-  ({ edit }) => edit && <ActButton key="edit" name="Edit message" act={edit} icon={<Svg><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></Svg>} />,
-  ({ regenerate }) => regenerate && <ActButton key="regenerate" name="Regenerate" act={regenerate} icon={<Svg><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></Svg>} />,
+  ({ reply }) => reply && <ActButton key="reply" name="Reply" act={reply} icon="reply" />,
+  ({ edit }) => edit && <ActButton key="edit" name="Edit message" act={edit} icon="edit" />,
+  ({ regenerate }) => regenerate && <ActButton key="regenerate" name="Regenerate" act={regenerate} icon="regenerate" />,
   ({ react }) => react && <Reactions key="react" {...react} />
 ]
 
@@ -53,10 +52,10 @@ function More({ items }: { readonly items: readonly { readonly label: string; re
   return (
     <>
       <button
-        ref={toggle} type="button" className="copy icon" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={open}
+        ref={toggle} type="button" className="act" aria-label="More actions" aria-haspopup="menu" aria-expanded={open}
         disabled={enabled.length === 0} onClick={() => setOpen(!open)}
       >
-        <Svg><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></Svg>
+        <Icon name="more" />
       </button>
       {open && (
         <PopupMenu

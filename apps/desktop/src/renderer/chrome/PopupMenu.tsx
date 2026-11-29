@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { ICON } from './icons'
 import { keyMove, placeMenu, placeSubmenu, type Anchor } from './popup-menu'
-
-export const ICON = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
 
 export interface PopupItem<A extends string> {
   readonly id: A

@@ -528,14 +528,32 @@ button.file-open:hover { color: var(--signal); text-decoration: underline; text-
 }
 :hover > .copy, :has(:focus-visible) > .copy, .copy.shown { opacity: 1; }
 .step > .copy { top: 4px; }
-.request > .actions { position: absolute; right: calc(100% + 8px); top: 5px; display: flex; gap: 6px; }
-.request > .actions::before { content: ""; position: absolute; left: 100%; top: 0; bottom: 0; width: 9px; }
-.actions .copy { position: static; }
-.acts { display: inline-flex; align-items: center; gap: 6px; }
-.copy.icon { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; }
-.copy.icon:disabled { opacity: 0; color: var(--graphite); }
-:is(.request:is(:hover, :has(:focus-visible)), :is(.thread, .prose, .relay-reply):hover ~ .turn-actions, .turn-actions:is(:hover, :has(:focus-visible)), .acts:has([aria-expanded="true"])) .copy.icon { opacity: 1; }
-:is(.request:hover, :is(.thread, .prose, .relay-reply):hover ~ .turn-actions, .turn-actions:hover) .copy.icon:disabled { opacity: .45; }
+.request > .actions { position: absolute; right: calc(100% + 6px); bottom: 0; display: flex; align-items: flex-end; gap: 6px; }
+.request > .actions::before { content: ""; position: absolute; left: 100%; top: 0; bottom: 0; width: 6px; }
+.acts {
+  position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 2px; background: var(--sheet); border: 1px solid var(--rule);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-1); opacity: 0; transition: opacity var(--duration-fast) ease;
+}
+:is(.request:is(:hover, :has(:focus-visible)), :is(.thread, .prose, .relay-reply):hover ~ .turn-actions, .turn-actions:is(:hover, :has(:focus-visible))) .acts,
+.acts:has([aria-expanded="true"], .shown) { opacity: 1; }
+.act {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 6px;
+  border: 0; border-radius: var(--radius-xs); background: none; color: var(--graphite); font: 500 var(--text-xs)/1 var(--sans);
+}
+.act:hover:not(:disabled), .act[aria-expanded="true"] { background: var(--paper); color: var(--ink); }
+.act:active:not(:disabled) { background: color-mix(in srgb, var(--ink) 10%, var(--paper)); color: var(--ink); }
+.act:focus-visible { outline-offset: -2px; }
+.act:disabled { opacity: .45; }
+.act.on { background: var(--signal-soft); color: var(--signal); }
+.act.shown { color: var(--ink); }
+.act::after {
+  content: attr(aria-label); position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; z-index: 3; padding: 3px 7px;
+  border-radius: var(--radius-xs); background: var(--ink); color: var(--sheet); font: 500 var(--text-xs)/1.4 var(--sans); white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity var(--duration-fast) ease;
+}
+.act:hover::after { opacity: 1; transition-delay: calc(var(--duration-fast) * 2.5); }
+.act:focus-visible::after { opacity: 1; }
+.act[aria-expanded="true"]::after { opacity: 0; }
 .versions { display: inline-flex; align-items: center; gap: 2px; color: var(--graphite); font: 500 var(--text-xs)/1.5 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; }
 .versions > button { padding: 1px 7px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--sheet); color: var(--ink); }
 .versions > button:hover:not(:disabled) { background: var(--paper); }
@@ -544,11 +562,10 @@ button.file-open:hover { color: var(--signal); text-decoration: underline; text-
 .request:has(.versions ~ .versions) { --request-acts: 330px; }
 .versions + .versions { margin-left: 6px; }
 .versions-end { margin: 22px 0 0 var(--col); }
-.turn-actions { display: flex; align-items: center; gap: 6px; margin: 10px 0 0 var(--col); }
-.turn-actions .copy { position: static; }
+.turn-actions { display: flex; align-items: center; gap: 6px; margin: 8px 0 0 var(--col); }
 .side-row > .turn-actions { margin-left: 0; }
-.react { position: relative; }
-.react-pick { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 2; display: flex; gap: 2px; padding: 4px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
+.react { position: static; }
+.react-pick { position: absolute; left: -1px; bottom: calc(100% + 6px); z-index: 2; display: flex; gap: 2px; padding: 4px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
 .react-pick button, .reaction { padding: 1px 7px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; font: var(--text-lg)/1.5 var(--sans); }
 .react-pick button:hover { background: var(--paper); }
 .react-pick button[aria-pressed="true"], .reaction { border-color: var(--rule); background: var(--signal-soft); }
@@ -1309,6 +1326,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; }
   .jump, .jump.shown { transition: none; }
+  .acts, .act::after { transition: none; }
 }
 /* The card's popovers are placed against it, so the toolbar reads the chat screen's width rather than holding a container of its own. */
 @container (max-width: 640px) {
@@ -1358,6 +1376,10 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 }
 
 @media (forced-colors: active) {
+  .acts { border-color: CanvasText; }
+  .act:is(:hover:not(:disabled), [aria-expanded="true"]) { outline: 1px solid Highlight; outline-offset: -1px; }
+  .act.on { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .act::after { border: 1px solid CanvasText; }
   .thread > *::after { width: 0; border-left: 2px solid CanvasText; }
   .request, .thread > :is(.prose, .said-by), .relay-reply { outline: 1px solid CanvasText; outline-offset: -1px; }
   .thread > .approval:not(.answered):not(:first-child)::after { top: -1px; }

@@ -5,9 +5,9 @@ import { chatLink } from '../../chat-link'
 import type { Snoozes } from '../../ipc-contract'
 import { baseName } from '../chat/FilePath'
 import { useWakeAt } from '../chat/wake'
-import { MENU_ICONS } from '../chrome/menu-icons'
+import { ICON, Icon } from '../chrome/icons'
 import { anchorAt, isMenuKey, type Opener } from '../chrome/popup-menu'
-import { ICON, PopupMenu, type PopupItem } from '../chrome/PopupMenu'
+import { PopupMenu, type PopupItem } from '../chrome/PopupMenu'
 import { slotOf, sweepDrafts, useChatDrafts } from '../composer/drafts'
 import { RemoveDialog } from '../composer/RemoveDialog'
 import { run, useTopic } from '../store'
@@ -24,18 +24,18 @@ const DELETE_DETAIL = 'Hermes deletes this chat and its messages, and can’t br
 
 const FILE = 'M14 3H6v18h12V7zM14 3v4h4'
 const ICONS: { readonly [A in RowAction]: ReactNode } = {
-  pin: MENU_ICONS.pin,
-  unpin: MENU_ICONS.unpin,
+  pin: <Icon name="pin" />,
+  unpin: <Icon name="unpin" />,
   snooze: <svg {...ICON}><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3" /></svg>,
   wake: <svg {...ICON}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>,
-  rename: MENU_ICONS.edit,
+  rename: <Icon name="edit" />,
   retitle: <svg {...ICON}><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16v4M17 18h4" /></svg>,
   'export-md': <svg {...ICON}><path d={FILE} /><path d="M9 13h6M9 17h6" /></svg>,
   'export-json': <svg {...ICON}><path d="M8 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1" /></svg>,
   'export-html': <svg {...ICON}><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg>,
   link: <svg {...ICON}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>,
   archive: <svg {...ICON}><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" /></svg>,
-  delete: MENU_ICONS.delete
+  delete: <Icon name="delete" />
 }
 
 /** The time now, read again every half minute and the moment the next snooze runs out. */
