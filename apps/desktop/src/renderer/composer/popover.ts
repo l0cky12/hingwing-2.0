@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { inFront } from '../shortcuts'
 
-/** Settings hides the chat and keeps it mounted, so a popover left open there leaves Escape to Settings. */
+/** Settings covers the chat and keeps it mounted, so a popover left open there leaves Escape to Settings. */
 export const isEscapeFor = (event: KeyboardEvent, anchor: RefObject<HTMLElement | null>): boolean =>
-  event.key === 'Escape' && anchor.current?.checkVisibility() === true
+  event.key === 'Escape' && inFront(anchor.current)
 
 export function usePopover(enabled: boolean) {
   const [open, setOpen] = useState(false)

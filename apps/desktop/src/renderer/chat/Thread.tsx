@@ -7,7 +7,7 @@ import { AnswerBox, AskCard, type RequestAnswer } from './Asks'
 import { Command } from './Copy'
 import type { ShowWork } from '../../ipc-contract'
 import { isShortcut } from '../keys'
-import { modalOpen } from '../shortcuts'
+import { inFront, modalOpen } from '../shortcuts'
 import { openSettingsOn } from '../setup/settings-page'
 import { Helper, Moa, Notice, Plan, Reasoning, type HelperControls } from './Helpers'
 import { FIND_OPEN, FindBar, reveal, useFindMarks, type FindState } from './Find'
@@ -547,7 +547,7 @@ export function Thread({ view, relays, sides, onAnswer, onAskAgain, onAnswerRequ
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isShortcut(event, 'find') || modalOpen() || transcript.current?.checkVisibility() !== true) return
+      if (!isShortcut(event, 'find') || modalOpen() || !inFront(transcript.current)) return
       event.preventDefault()
       if (findInput.current === null) setFind(FIND_OPEN)
       else {
@@ -606,7 +606,7 @@ export function Thread({ view, relays, sides, onAnswer, onAskAgain, onAnswerRequ
   useEffect(() => {
     if (!finding) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || transcript.current?.checkVisibility() !== true) return
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !inFront(transcript.current)) return
       event.preventDefault()
       close.current()
     }

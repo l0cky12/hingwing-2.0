@@ -95,3 +95,6 @@ export function botBeside<T>(order: readonly T[], current: T | null, by: -1 | 1,
 
 /** While a modal dialog is open it owns the keyboard, and Escape is its own. */
 export const modalOpen = (): boolean => document.querySelector('dialog:modal') !== null
+
+/** Shown, and not under Settings, which keeps the window drawn and inert beneath it. A key the element listens for means nothing there. */
+export const inFront = (element: Element | null | undefined): boolean => element?.checkVisibility() === true && element.closest('[inert]') === null
