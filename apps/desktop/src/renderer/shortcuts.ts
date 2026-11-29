@@ -2,10 +2,17 @@ export type ShortcutId =
   | 'palette' | 'newChat' | 'details' | 'find' | 'sheet' | 'bot' | 'previousBot' | 'nextBot' | 'cycleBot' | 'cycleBotBack'
   | 'back' | 'forward' | 'focusComposer' | 'addSelection' | 'newGroup' | 'settings' | 'apps' | 'tasks' | 'compactSidebar' | 'send' | 'dictate' | 'zoomIn' | 'zoomOut' | 'zoomReset'
 
+/** What a shortcut acts on, in the order the sheet and Settings list them. */
+export const SECTIONS = ['Go to', 'Composer', 'Chat', 'Sidebar and panels', 'Windows', 'Zoom'] as const
+export type Section = (typeof SECTIONS)[number]
+
+/** Where a shortcut works, as the sheet and Settings word it. */
+export const WHEN = { anywhere: 'Anywhere', chat: 'In a chat', botChat: 'In a bot chat', messageBox: 'In the message box', botMessageBox: 'In a bot chat’s message box', botMode: 'In bot mode', outsideSettings: 'Outside Settings' } as const
+export type When = keyof typeof WHEN
+
 export interface Shortcut {
   readonly id: ShortcutId
-  /** The sheet's heading. */
-  readonly group: 'Go to' | 'Chat' | 'Window'
+  readonly section: Section
   readonly label: string
   /** `command` is Ctrl on Linux and Windows and Cmd on macOS. `ctrl` is Ctrl everywhere. `ctrlAlt` is Ctrl and Alt together. */
   readonly mod: 'command' | 'ctrl' | 'alt' | 'ctrlAlt'
@@ -14,13 +21,13 @@ export interface Shortcut {
   readonly keys: readonly string[]
   /** The key cap the sheet draws after the modifiers. */
   readonly shown: string
-  readonly onlyIn: string | null
+  readonly when: When
   /** The keys on macOS when they differ, as where Option+letter types a character. */
   readonly mac: Pick<Shortcut, 'mod' | 'shift' | 'keys' | 'shown'> | null
 }
 
-const row = (id: ShortcutId, group: Shortcut['group'], label: string, mod: Shortcut['mod'], keys: string, shown: string, more: { shift?: boolean | 'any'; onlyIn?: string; mac?: Shortcut['mac'] } = {}): Shortcut =>
-  ({ id, group, label, mod, shift: more.shift ?? false, keys: keys.split(' '), shown, onlyIn: more.onlyIn ?? null, mac: more.mac ?? null })
+const row = (id: ShortcutId, section: Section, label: string, mod: Shortcut['mod'], keys: string, shown: string, more: { shift?: boolean | 'any'; when?: When; mac?: Shortcut['mac'] } = {}): Shortcut =>
+  ({ id, section, label, mod, shift: more.shift ?? false, keys: keys.split(' '), shown, when: more.when ?? 'anywhere', mac: more.mac ?? null })
 
 export const SHORTCUTS: readonly Shortcut[] = [
   row('palette', 'Go to', 'Command palette', 'command', 'k', 'K'),
@@ -31,22 +38,22 @@ export const SHORTCUTS: readonly Shortcut[] = [
   row('cycleBotBack', 'Go to', 'Previous bot, wrapping', 'ctrl', 'Tab', 'Tab', { shift: true }),
   row('back', 'Go to', 'Back to the chat before', 'command', '[', '['),
   row('forward', 'Go to', 'Forward to the chat after', 'command', ']', ']'),
-  row('newChat', 'Chat', 'New chat', 'command', 'n', 'N', { onlyIn: 'In a chat' }),
-  row('newGroup', 'Chat', 'New group chat', 'command', 'n', 'N', { shift: true, onlyIn: 'In bot mode' }),
-  row('details', 'Chat', 'Bot details', 'ctrlAlt', 'b', 'B', { onlyIn: 'In a bot chat', mac: { mod: 'command', shift: true, keys: ['i'], shown: 'I' } }),
-  row('find', 'Chat', 'Find in chat', 'command', 'f', 'F', { onlyIn: 'In a chat' }),
-  row('send', 'Chat', 'Send the message, even when Enter adds a line', 'command', 'Enter', 'Enter', { onlyIn: 'In the message box' }),
-  row('dictate', 'Chat', 'Start or stop dictation, or hold to talk', 'command', 'd', 'D', { onlyIn: 'In the message box' }),
-  row('focusComposer', 'Chat', 'Focus the message box', 'command', 'i', 'I'),
-  row('addSelection', 'Chat', 'Quote the selected text in the message box', 'command', 'l', 'L'),
-  row('settings', 'Window', 'Settings', 'command', ',', ','),
-  row('apps', 'Window', 'Connectors', 'command', 'm', 'M', { shift: true }),
-  row('tasks', 'Window', 'Tasks', 'command', 't', 'T', { shift: true }),
-  row('compactSidebar', 'Window', 'Compact sidebar', 'command', 'b', 'B', { onlyIn: 'In bot mode' }),
-  row('zoomIn', 'Window', 'Zoom in', 'command', '= +', '=', { shift: 'any' }),
-  row('zoomOut', 'Window', 'Zoom out', 'command', '-', '-'),
-  row('zoomReset', 'Window', 'Actual size', 'command', '0', '0'),
-  row('sheet', 'Window', 'Keyboard shortcuts', 'command', '/', '/')
+  row('focusComposer', 'Composer', 'Focus the message box', 'command', 'i', 'I', { when: 'chat' }),
+  row('addSelection', 'Composer', 'Quote the selected text in the message box', 'command', 'l', 'L', { when: 'chat' }),
+  row('send', 'Composer', 'Send the message, even when Enter adds a line', 'command', 'Enter', 'Enter', { when: 'messageBox' }),
+  row('dictate', 'Composer', 'Start or stop dictation, or hold to talk', 'command', 'd', 'D', { when: 'botMessageBox' }),
+  row('newChat', 'Chat', 'New chat', 'command', 'n', 'N', { when: 'chat' }),
+  row('newGroup', 'Chat', 'New group chat', 'command', 'n', 'N', { shift: true, when: 'botMode' }),
+  row('find', 'Chat', 'Find in chat', 'command', 'f', 'F', { when: 'chat' }),
+  row('details', 'Sidebar and panels', 'Bot details', 'ctrlAlt', 'b', 'B', { when: 'botChat', mac: { mod: 'command', shift: true, keys: ['i'], shown: 'I' } }),
+  row('compactSidebar', 'Sidebar and panels', 'Compact sidebar', 'command', 'b', 'B', { when: 'botMode' }),
+  row('settings', 'Windows', 'Settings', 'command', ',', ',', { when: 'outsideSettings' }),
+  row('apps', 'Windows', 'Connectors', 'command', 'm', 'M', { shift: true, when: 'outsideSettings' }),
+  row('tasks', 'Windows', 'Tasks', 'command', 't', 'T', { shift: true, when: 'outsideSettings' }),
+  row('sheet', 'Windows', 'Keyboard shortcuts', 'command', '/', '/'),
+  row('zoomIn', 'Zoom', 'Zoom in', 'command', '= +', '=', { shift: 'any' }),
+  row('zoomOut', 'Zoom', 'Zoom out', 'command', '-', '-'),
+  row('zoomReset', 'Zoom', 'Actual size', 'command', '0', '0')
 ]
 
 type Press = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>

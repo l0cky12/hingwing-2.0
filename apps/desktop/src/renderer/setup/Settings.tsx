@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import type { Accent, Mode, NoticeKind, OnClose, ShowWork, Theme } from '../../ipc-contract'
 import { accentTone, toneOfBot } from '../chrome/accent'
 import { COMMAND_KEY, MAC } from '../keys'
-import { capsOf, SHORTCUTS } from '../shortcuts'
+import { capsOf, SECTIONS, SHORTCUTS, WHEN } from '../shortcuts'
 import { run, useTopic } from '../store'
 import { AppearanceRows } from './AppearanceRows'
 import { Bubble, ConnectionCard, line, People, Segmented, Server, type Look, type Segment } from './ConnectionCard'
@@ -14,7 +14,7 @@ import { PasswordManagers } from './PasswordManagers'
 import { CommandRulesCard } from './Permissions'
 import type { CardSetup } from './screens'
 import { takeOpeningPage } from './settings-page'
-import { PAGES, settingsViewOf, whereOf, type Check, type Page, type RowId } from './settings-view'
+import { PAGES, settingsViewOf, type Check, type Page, type RowId } from './settings-view'
 import { UNREPORTED, usageNeedsRead, usageView, type UsageAsk, type UsageView } from './usage-view'
 
 const Chip = () => <svg {...line(16, 1.8)}><rect x="6" y="6" width="12" height="12" rx="2.5" /><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5" /></svg>
@@ -227,13 +227,12 @@ function About({ off }: { readonly off: (row: RowId) => boolean }) {
   )
 }
 
-export function Settings({ setup, mode, theme, accent, onRequestClose, onShowShortcuts }: {
+export function Settings({ setup, mode, theme, accent, onRequestClose }: {
   readonly setup: CardSetup
   readonly mode: Mode
   readonly theme: Theme
   readonly accent: Accent
   readonly onRequestClose: () => void
-  readonly onShowShortcuts: () => void
 }) {
   const saving = setup.at === 'checking' && setup.step === 'save'
   const link = useTopic('link')
@@ -321,25 +320,23 @@ export function Settings({ setup, mode, theme, accent, onRequestClose, onShowSho
         {!(off('allowed') && off('denied') && off('add-rule')) && <CommandRulesCard off={off} />}
       </div>
     ),
-    keys: (
-      <div className="card rows">
-        <div className="row" hidden={off('shortcuts')}>
-          <div className="text">
-            <p className="label">All shortcuts</p>
-            <p className="desc">Every shortcut Highwing has, grouped by what it does.</p>
+    keys: SECTIONS.map((section, at) => {
+      const rows = SHORTCUTS.filter(shortcut => shortcut.section === section)
+      const Heading = view.titlesPages ? 'h4' : 'h3'
+      return (
+        <section key={section} className="shortcut-section" hidden={rows.every(({ id }) => off(`key:${id}`))} aria-labelledby={`${ids}-keys-${at}`}>
+          <Heading id={`${ids}-keys-${at}`}>{section}</Heading>
+          <div className="card rows">
+            {rows.map(shortcut => (
+              <div key={shortcut.id} className="row" hidden={off(`key:${shortcut.id}`)}>
+                <div className="text"><p className="label">{shortcut.label}</p><p className="desc">{WHEN[shortcut.when]}</p></div>
+                <div className="control keys">{capsOf(shortcut, MAC).map(cap => <kbd key={cap}>{cap}</kbd>)}</div>
+              </div>
+            ))}
           </div>
-          <div className="control">
-            <button type="button" className="btn" aria-keyshortcuts={MAC ? 'Meta+/' : 'Control+/'} onClick={onShowShortcuts}>Show all</button>
-          </div>
-        </div>
-        {SHORTCUTS.map(shortcut => (
-          <div key={shortcut.id} className="row" hidden={off(`key:${shortcut.id}`)}>
-            <div className="text"><p className="label">{shortcut.label}</p><p className="desc">{whereOf(shortcut)}</p></div>
-            <div className="control keys">{capsOf(shortcut, MAC).map(cap => <kbd key={cap}>{cap}</kbd>)}</div>
-          </div>
-        ))}
-      </div>
-    ),
+        </section>
+      )
+    }),
     usage: shown('usage') && <Usage />,
     about: <About off={off} />
   }

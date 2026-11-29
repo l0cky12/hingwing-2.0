@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Accent, ShowWork, Theme, WindowCommand } from '../src/ipc-contract'
 import type { CardSetup } from '../src/renderer/setup/screens'
+import { SECTIONS, SHORTCUTS, WHEN } from '../src/renderer/shortcuts'
 
 interface Shown { readonly labelledBy: string; readonly value: string; readonly onPick: (value: string) => void }
 const seen = vi.hoisted(() => ({ commands: [] as unknown[], segmented: [] as Shown[] }))
@@ -29,7 +30,7 @@ const { Settings } = await import('../src/renderer/setup/Settings')
 
 const HOST: Target = { kind: 'local' }
 const AT_REST: CardSetup = { at: 'form', live: live(HOST, 1), notice: null }
-const render = (theme: Theme, accent: Accent = 'bot') => renderToStaticMarkup(<Settings setup={AT_REST} mode="bots" theme={theme} accent={accent} onRequestClose={() => {}} onShowShortcuts={() => {}} />)
+const render = (theme: Theme, accent: Accent = 'bot') => renderToStaticMarkup(<Settings setup={AT_REST} mode="bots" theme={theme} accent={accent} onRequestClose={() => {}} />)
 const labelOf = (html: string, id: string) => new RegExp(`id="${id}"[^>]*>([^<]*)<`).exec(html)?.[1]
 const groupOf = (html: string, look: string, labelledBy: string) =>
   new RegExp(`<div class="${look}" role="radiogroup" aria-labelledby="${labelledBy}" aria-describedby="${labelledBy}-desc">(.*?)</div>`).exec(html)![1]!
@@ -42,7 +43,7 @@ beforeEach(() => {
 })
 
 const PAGE_ORDER = ['Connection', 'Models', 'Appearance', 'Chat', 'Composer', 'Window', 'Notifications', 'Password managers', 'Permissions', 'Keyboard shortcuts', 'Usage', 'About']
-const cardsOf = (html: string) => Array.from(html.matchAll(/<section([^>]*)>/g), ([, attributes], at) => `${PAGE_ORDER[at]}${attributes!.includes(' hidden=""') ? ' (hidden)' : ''}`)
+const cardsOf = (html: string) => Array.from(html.matchAll(/<section class="group"([^>]*)>/g), ([, attributes], at) => `${PAGE_ORDER[at]}${attributes!.includes(' hidden=""') ? ' (hidden)' : ''}`)
 const titleId = (html: string) => /<h2 id="([^"]*)"/.exec(html)![1]
 
 describe('Settings', () => {
@@ -53,14 +54,16 @@ describe('Settings', () => {
       .toEqual(PAGE_ORDER.map((label, at) => (at === 0 ? `${label} (current)` : label)))
     expect(/<h2[^>]*>([^<]*)<\/h2><p>([^<]*)<\/p>/.exec(html)!.slice(1)).toEqual(['Connection', 'The Hermes this app talks to, and how it reaches it.'])
     expect(cardsOf(html)).toEqual(PAGE_ORDER.map((label, at) => (at === 0 ? label : `${label} (hidden)`)))
-    expect(Array.from(html.matchAll(/<section[^>]*aria-labelledby="([^"]*)"/g), ([, id]) => id)).toEqual(Array(PAGE_ORDER.length).fill(titleId(html)))
+    expect(Array.from(html.matchAll(/<section class="group"[^>]*aria-labelledby="([^"]*)"/g), ([, id]) => id)).toEqual(Array(PAGE_ORDER.length).fill(titleId(html)))
   })
 
-  it('keeps Show all, which opens the shortcut sheet, on the Keyboard shortcuts page with a row for each shortcut', () => {
+  it('groups the Keyboard shortcuts page into one titled card per section, each shortcut once, with where it works', () => {
     const html = render('system')
-    expect(html).toMatch(/aria-keyshortcuts="(Control|Meta)\+\/"[^>]*>Show all</)
-    expect(html).toContain('<p class="label">Command palette</p><p class="desc">Works anywhere in Highwing.</p>')
-    expect(html).toContain('<p class="label">Find in chat</p><p class="desc">Works in a chat.</p>')
+    expect(Array.from(html.matchAll(/<section class="shortcut-section"[^>]*><h3[^>]*>([^<]*)<\/h3>/g), ([, name]) => name)).toEqual([...SECTIONS])
+    for (const { label, when } of SHORTCUTS) {
+      expect(html.split(`<p class="label">${label}</p><p class="desc">${WHEN[when]}</p>`)).toHaveLength(2)
+    }
+    expect(html).not.toContain('Show all')
   })
 })
 
