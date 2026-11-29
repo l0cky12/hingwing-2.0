@@ -48,7 +48,7 @@ function Reset({ label, onReset }: { readonly label: string; readonly onReset: (
   return <button type="button" className="reset" aria-label={label} title={label} onClick={onReset}><Undo /></button>
 }
 
-function RowText({ id, label, desc, reset }: { readonly id: string; readonly label: string; readonly desc: string; readonly reset: (() => void) | null }) {
+export function RowText({ id, label, desc, reset }: { readonly id: string; readonly label: string; readonly desc: string; readonly reset: (() => void) | null }) {
   return (
     <div className="text">
       <p className="label"><span id={id}>{label}</span>{reset !== null && <Reset label={`Reset ${label.toLowerCase()}`} onReset={reset} />}</p>

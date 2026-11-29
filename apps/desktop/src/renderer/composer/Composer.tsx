@@ -4,9 +4,9 @@ import { MAX_ATTACHMENTS, type StageResult } from '../../ipc-contract'
 import { Avatar } from '../bots/Avatar'
 import { botIn } from '../bots/roster-view'
 import { Chips } from '../chat/Attachments'
-import { COMMAND_KEY, isShortcut, SEND_KEY_LABEL, sendsMessage } from '../keys'
+import { COMMAND_KEY, isShortcut, OPPOSITE_KEY, SEND_KEY_LABEL, sendsMessage, sendsOpposite } from '../keys'
 import { useTopic } from '../store'
-import { busyHint, type Plan } from './busy'
+import { busyHint, oppositeOf, type Plan } from './busy'
 import { inserted, pressOf } from './dictation'
 import { Microphone, unsetWords, useDictation, useSpeechToText } from './Dictate'
 import { attachTo, detach, draftSent, moveAttachment, moveDraft, quoteInto, seedDraft, stagingFor, useAttachments, useDraft, useQuote, useStaging, writeDraft, type DraftSlot } from './drafts'
@@ -395,6 +395,11 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
       cancelEdit()
       return
     }
+    if (picksMode && sendsOpposite(event, sendKey)) {
+      event.preventDefault()
+      if (!blocked && draft.trim() !== '') void deliver(oppositeOf(busy))
+      return
+    }
     if (!sendsMessage(event, sendKey)) return
     event.preventDefault()
     void submit()
@@ -417,6 +422,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
   return (
     <footer className={dragging && canAttach ? 'composer dragging' : 'composer'} onKeyDown={onFooterKeyDown}>
       {above}
+      {stack}
       {menu.open && (
         <div className="slash-anchor">
           <div className="slash-menu" role="listbox" id={MENU_ID} aria-label={menu.label}>
@@ -433,7 +439,6 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
           {cwd !== null && menu.sections.some(section => section.label === 'Files') && <p className="slash-folder">in {cwd}</p>}
         </div>
       )}
-      {stack}
       {editing !== null && (
         <div className="editing">
           <span>{editing.kind === 'gone' ? editing.why : EDITING_WORDS[editing.kind]}</span>
@@ -487,7 +492,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
             </button>
             {picksMode && (
               <SendMenu
-                key={`send-${sessionId}`} chat={busy} disabled={blocked || draft.trim() === ''} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)}
+                key={`send-${sessionId}`} chat={busy} opposite={OPPOSITE_KEY[sendKey]} disabled={blocked || draft.trim() === ''} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)}
                 onFocusIn={held => { inMenu.current = held }}
               />
             )}

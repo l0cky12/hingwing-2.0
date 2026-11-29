@@ -1,6 +1,6 @@
 /**
  * Runs the fake Hermes machine for a verify run: `tsx scripts/fake-host.ts <scenario> <fixture> [hold]`.
- * It prints one JSON line naming the bin directory of the fake tools, then serves until it is killed.
+ * It prints one JSON line naming the bin directory of the fake tools, then serves until SIGTERM or SIGINT, which remove that directory.
  * The gateway behind it plays `fixture` at its recorded pace, and appends each frame it is sent, masked, to the file
  * `HIGHWING_FIXTURE_CALLS` names. A fixture with `files` also serves Hermes's download route on the gateway's HTTP listener.
  */
@@ -26,3 +26,5 @@ const gateway = new ScriptedGateway(loadFixture(fixture), {
 })
 const host = await fakeHost(scenario as ScenarioName, await loopback(gateway, systemClock), hold === undefined ? {} : { holdAt: hold as Hold })
 console.log(JSON.stringify({ bin: host.bin, host: FAKE_HOST }))
+const stop = () => void host.close().then(() => process.exit(0))
+process.once('SIGTERM', stop).once('SIGINT', stop)

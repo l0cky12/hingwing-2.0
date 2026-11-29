@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -1711,7 +1712,10 @@ function startFakeHost(scenario, fixture, holdAt, scratch, calls) {
     let text = ''
     child.stdout.on('data', chunk => {
       text += chunk
-      if (text.includes('\n')) resolve({ child, bin: JSON.parse(text).bin })
+      if (!text.includes('\n')) return
+      const { bin } = JSON.parse(text)
+      writeFileSync(join(scratch, 'host-bin'), bin)
+      resolve({ child, bin })
     })
     child.on('exit', code => fail(`the fake host exited with code ${code} before the run ended`))
   })
@@ -2113,7 +2117,14 @@ async function run(argv) {
         log(ctx, `FAILED: ${failed.message}`)
       }
       host.child.removeAllListeners('exit')
-      host.child.kill()
+      const exited = new Promise(done => host.child.once('exit', () => done(true)))
+      host.child.kill('SIGTERM')
+      if (!(await Promise.race([exited, new Promise(done => setTimeout(() => done(false), QUIT_MS))]))) host.child.kill('SIGKILL')
+      if (existsSync(host.bin) && !failed) {
+        failed = new Error(`the fake host was stopped and left its bin folder ${host.bin}`)
+        log(ctx, `FAILED: ${failed.message}`)
+      }
+      removeFakeHostBin(scratch)
       rmSync(join(scratch, 'host-pid'), { force: true })
     }
   }
@@ -2172,6 +2183,15 @@ function compare(argv) {
   }
 }
 
+/** Removes the bin folder the run's fake host recorded. The host removes it itself on SIGTERM, but not when it is killed outright. */
+function removeFakeHostBin(scratch) {
+  const record = join(scratch, 'host-bin')
+  if (!existsSync(record)) return
+  const bin = readFileSync(record, 'utf8')
+  if (dirname(bin) === tmpdir() && basename(bin).startsWith('highwing-fake-host-')) rmSync(bin, { recursive: true, force: true })
+  rmSync(record, { force: true })
+}
+
 function cleanup(argv) {
   const { options } = parseOptions(argv, { run: 'value', all: 'flag' })
   if (!options.run && !options.all) fail('cleanup --run <run> or cleanup --all')
@@ -2184,6 +2204,7 @@ function cleanup(argv) {
       if (alive(pid)) process.kill(pid, 'SIGKILL')
       console.log(`stopped ${runId} pid ${pid}`)
     }
+    removeFakeHostBin(scratch)
     if (!resolve(scratch).startsWith(`${SCRATCH_ROOT}/`)) fail(`refusing to remove ${scratch}`)
     rmSync(scratch, { recursive: true, force: true })
     if (resolve(PACKAGED_ROOT, runId).startsWith(`${PACKAGED_ROOT}/`)) rmSync(join(PACKAGED_ROOT, runId), { recursive: true, force: true })

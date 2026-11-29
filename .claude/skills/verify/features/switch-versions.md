@@ -4,7 +4,7 @@ A message that was tried more than once shows "2 / 3" on its line, between "Prev
 
 ## Sub-features
 
-- `versions-switcher` puts the group "Versions" on the request the tries part at: "Previous version", the text "1 / 3" and "Next version". It is always shown, where the action row (Copy, the pencil and More) waits for the pointer. Previous is disabled on the first version and Next on the last.
+- `versions-switcher` puts the group "Versions" on the request the tries part at: "Previous version", the text "1 / 3" and "Next version". It is always shown, where the action row (Copy, Reply, the pencil and More) waits for the pointer. Previous is disabled on the first version and Next on the last.
 - `versions-press` opens the chat of the version beside the shown one. The Chats list and the heading name it, the same request is in view, and the text counts on.
 - `versions-fresh` shows the same switcher in a user-data folder that has never run, so nothing came from local storage.
 - `versions-end` shows the switcher after the last turn of a chat that a branch just made, and a second switcher in the chat it was branched from, at the message the new chat has not sent yet.
@@ -38,5 +38,5 @@ Preconditions:
 - "Branch from here" keeps the message and its reply in the new chat, so the new chat parts from the original at the message after it. Branching at the second message makes a version of the third.
 - The versions are read when a chat opens. A message sent in a chat a branch just made leaves that chat's switcher after its last turn until the chat is opened again.
 - The launch chat asks for its own versions too, so `called projects.tree '{}'` counts one call more than the chat under test made. Name the profile in the assertion.
-- A request with a switcher keeps 196px beside it, 84px more than the 112px the three actions take, and one with two switchers keeps 280px.
+- A request with a switcher keeps 196px beside it, 84px more than the 112px the four actions take, and one with two switchers keeps 280px.
 - Hermes previews a project's three newest chats unless `preview_limit` asks for more, and the gateway does the same. A family whose chats are not all among the newest three shows only with the `preview_limit` Highwing sends.

@@ -1,15 +1,16 @@
 import { FONT_ROLES, ROLE_ORDER, WRAP_LABELS, type FontRole } from '../../appearance'
 import { SHORTCUTS, type Shortcut, type ShortcutId } from '../shortcuts'
 
-export type Page = 'connection' | 'models' | 'appearance' | 'composer' | 'window' | 'notifications' | 'passwords' | 'permissions' | 'keys' | 'usage' | 'about'
+export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'passwords' | 'permissions' | 'keys' | 'usage' | 'about'
 export type RowId =
-  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'send-key' | 'spell-check' | 'on-close' | 'notice-asks' | 'notice-replies' | 'notice-jobs' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule'
+  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'send-key' | 'spell-check' | 'on-close' | 'notice-asks' | 'notice-replies' | 'notice-jobs' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule'
   | 'shortcuts' | `key:${ShortcutId}` | 'usage' | 'about-app' | 'about-hermes'
 
 export const PAGES: readonly { readonly id: Page; readonly label: string; readonly lede: string }[] = [
   { id: 'connection', label: 'Connection', lede: 'The Hermes this app talks to, and how it reaches it.' },
   { id: 'models', label: 'Models', lede: 'The model each bot starts new chats on, the one Hermes switches to when that one fails, and the models its side tasks use.' },
   { id: 'appearance', label: 'Appearance', lede: 'How Highwing looks, how its text reads, and what its sidebar shows.' },
+  { id: 'chat', label: 'Chat', lede: 'What the open chat does with a message you send while its bot works.' },
   { id: 'composer', label: 'Composer', lede: 'How the message box sends and checks what you write.' },
   { id: 'window', label: 'Window', lede: 'What closing Highwing’s window does.' },
   { id: 'notifications', label: 'Notifications', lede: 'Which desktop notifications Highwing shows.' },
@@ -67,6 +68,7 @@ export const ROWS: readonly Row[] = [
   { id: 'contrast', page: 'appearance', searchText: 'Contrast. Make secondary text and dividing lines stronger or softer. readable accessibility' },
   { id: 'math', page: 'appearance', searchText: 'Render math. Typeset formulas such as $x^2$ in replies. When off, replies show the formula as written. math latex tex katex formula equation' },
   { id: 'motion', page: 'appearance', searchText: 'Animations. How long menus fade and markers pulse. 0 turns animations off. animation motion speed transition reduce' },
+  { id: 'follow-up', page: 'chat', searchText: `Follow-up behavior. Queue, Steer, Interrupt. Queue waits for the turn to end. Steer is read after the current step. Interrupt stops the step to read it. Changes the open chat only. Press Enter with Ctrl to do the opposite for one message. busy follow up followup while working running turn redirect correct ${CTRL}` },
   { id: 'send-key', page: 'composer', searchText: `Send with Ctrl+Enter. Enter adds a new line. When off, Enter sends and Shift+Enter adds a line. send key message newline line break ${CTRL}` },
   { id: 'spell-check', page: 'composer', searchText: 'Check spelling. Underline misspelled words and suggest fixes. spell check spellcheck spelling dictionary typo' },
   { id: 'on-close', page: 'window', searchText: 'When the window closes. Quit, Keep in the tray. Quit leaves Highwing. Keep in the tray leaves it running. close exit background' },

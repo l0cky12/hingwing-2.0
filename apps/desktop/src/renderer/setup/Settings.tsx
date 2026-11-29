@@ -8,6 +8,7 @@ import { capsOf, SHORTCUTS } from '../shortcuts'
 import { run, useTopic } from '../store'
 import { AppearanceRows } from './AppearanceRows'
 import { Bubble, ConnectionCard, line, People, Segmented, Server, type Look, type Segment } from './ConnectionCard'
+import { FollowUpRow } from './FollowUps'
 import { Models } from './Models'
 import { PasswordManagers } from './PasswordManagers'
 import { CommandRulesCard } from './Permissions'
@@ -34,7 +35,7 @@ const Wrench = () => <svg {...line(15, 1.9)}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l
 const List = () => <svg {...line(15, 1.9)}><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg>
 
 const PAGE_ICONS: { readonly [P in Page]: () => ReactNode } = {
-  connection: () => <Server size={16} width={1.8} />, models: Chip, appearance: Contrast, composer: Pen, window: WindowIcon, notifications: Bell, passwords: Key, permissions: Shield,
+  connection: () => <Server size={16} width={1.8} />, models: Chip, appearance: Contrast, chat: Bubble, composer: Pen, window: WindowIcon, notifications: Bell, passwords: Key, permissions: Shield,
   keys: Keyboard, usage: Gauge, about: Info
 }
 
@@ -302,6 +303,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose, onShowSho
         <AppearanceRows off={off} />
       </div>
     ),
+    chat: <div className="card rows"><FollowUpRow off={off} /></div>,
     composer: <div className="card rows"><ComposerRows off={off} /></div>,
     window: (
       <div className="card rows">

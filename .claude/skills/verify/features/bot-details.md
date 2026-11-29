@@ -2,7 +2,7 @@
 
 A bot's chat shows the bot in the top bar's heading as a pill with its face and name, between "Hermes" and the chat's title. The pill is a button named `Details for <bot>`, so the heading's name stays `Hermes <bot> · <chat>`. A click, Enter or Space on it opens the details panel. Ctrl+Alt+B opens it too, or Cmd+Shift+I on macOS, while the bar is shown and no other dialog is open. A group chat, and a chat whose bot the roster does not list, show the heading as plain text with no pill.
 
-The panel is the Edit… dialog of [Edit a bot](./edit-a-bot.md) drawn as a sheet at the window's right edge: the same `profiles.describe` read, the same fields, the same checks and the same refusals in words. Escape or Cancel closes it and gives focus back to whatever had it. When Hermes refuses `profiles.describe`, the panel names the bot and shows Hermes's words with a Close button. The panel's tab row holds Details, [Routines](./routines.md), [Memory](./memory-tab.md) and [Library](./library.md). Details is selected when the panel opens.
+The panel is the Edit… dialog of [Edit a bot](./edit-a-bot.md) drawn as a sheet at the window's right edge: the same `profiles.describe` read, the same fields, the same checks and the same refusals in words. Escape or Cancel closes it and gives focus back to whatever had it. When Hermes refuses `profiles.describe`, the panel names the bot and shows Hermes's words with a Close button. The panel's tab row holds Details, [Routines](./routines.md), [Memory](./memory-tab.md) and [Library](./library.md). Details is selected when the panel opens. A "New bot…" button after the tab row opens the New bot form of [Create a bot](./create-a-bot.md) over the panel, and is disabled while Save runs.
 
 ## Sub-features
 

@@ -1,6 +1,6 @@
 # Connectors
 
-A small grid-plus button named Connectors sits at the right of the sidebar's foot, beside the Hermes row, in bot mode, chat mode and the compact bots column. It, or Ctrl+Shift+M (Cmd+Shift+M on a Mac), opens the Connectors screen in place of the chat, as Tasks does, and the sidebar stays. The screen belongs to the open chat's bot, which "Configuring:" names at the top right. Five tabs sit at the top left, each with a count once Hermes answers: Skills, Plugins, Connectors, Tools and Templates, with Connectors chosen. The Left and Right arrows move between the five tabs and wrap at either end. Escape, Close or Ctrl+Shift+M again go back to the chat and put focus back where it was. Opening another bot or chat from the sidebar closes the screen.
+A small grid-plus button named Connectors sits in the sidebar's foot, between the Hermes row and the "Switch to …" mode toggle, in bot mode, chat mode and the compact bots column. It, or Ctrl+Shift+M (Cmd+Shift+M on a Mac), opens the Connectors screen in place of the chat, as Tasks does, and the sidebar stays. The screen belongs to the open chat's bot, which "Configuring:" names at the top right. Five tabs sit at the top left, each with a count once Hermes answers: Skills, Plugins, Connectors, Tools and Templates, with Connectors chosen. The Left and Right arrows move between the five tabs and wrap at either end. Escape, Close or Ctrl+Shift+M again go back to the chat and put focus back where it was. Opening another bot or chat from the sidebar closes the screen.
 
 The Connectors tab has a search field ("Search N connectors") that narrows the cards by name, an "Add your own" button that opens the add-a-tool-server form [Tool servers](./tool-servers.md) covers, and All, Added and Available filters that count the cards the search leaves. Under them, an Added section and an Available section, each with its count, lay their cards out two to a row, and one to a row in a narrow window. Added holds every app with an account, whatever its standing, and every tool server. Available holds every app with no account, Recommended first. An app card shows "App · <category>", its description, and Connected, Needs sign-in again, Disconnected or Available. Connect and Reconnect open the sign-in page in the browser, the card says Connecting…, and Open sign-in again opens that same page if the wait stalls. The card then shows the new standing and moves to its section. Remove drops an account. A tool server card shows "MCP · Custom" or "MCP · Plugin", its address or command, and its state.
 
@@ -23,6 +23,7 @@ The Templates tab always shows 3, and the header hides "Configuring:" there, bec
 - `cx-old-tools` shows a Hermes with no toolset routes: the read-only list and why it has no switches.
 - `cx-plugin-switch` turns a plugin on and off, and shows the restart note.
 - `cx-old-switches` shows a Hermes that lists plugins but can't switch them.
+- `cx-logos` draws each app's logo from its one allowed host, and the letter for a logo elsewhere.
 - `cx-old-hermes` shows a Hermes with none of the calls.
 - `cx-plugin-install` searches the catalog, installs mem0, and has pomodoro's install refused.
 - `cx-plugin-art` shows the catalog's art on Added and Available cards, and the letter where art is off GitHub, an SVG or missing.
@@ -31,7 +32,7 @@ The Templates tab always shows 3, and the header hides "Configuring:" there, bec
 
 ## How to get to it (user POV)
 
-- Click the grid-plus Connectors button at the bottom right of the Bots or Chats column. Its tooltip names the shortcut.
+- Click the grid-plus Connectors button at the foot of the Bots or Chats column, beside the Hermes row. Its tooltip names the shortcut.
 - Press Ctrl+Shift+M. It does nothing while a dialog or Settings is open, and the first-run screen has no such shortcut.
 - Settings' Keyboard shortcuts page lists the shortcut as Connectors.
 

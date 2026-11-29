@@ -9,7 +9,7 @@ import type {
 } from '../src/wire/contract.generated'
 import { GATEWAY_EVENT_TYPES } from '../src/wire/contract.generated'
 import {
-  FOR_WINDOW, parseBranched, parseContextBreakdown, parseEvent, parseGroupList, parseGroupMade, parseGroupPage, parseGroupState, parseGroupSupport, parseInlineDiff, parseJobs, parseUserChats, parseModelMenu, parseModelReceipt, parsePathMatches,
+  FOR_WINDOW, parseBranched, parseContextBreakdown, parseEvent, parseGroupList, parseGroupMade, parseGroupPage, parseGroupState, parseGroupSupport, parseInlineDiff, parseJobs, parseUserChats, parseModelMenu, parseModelReceipt, parsePathMatches, parseProcesses,
   parseReplay, parseRows, parseServerRequest, parseShown, parseSnapshot, parseStats, parseToolResult, parseTranscript, SHOWN, UNSHOWN, DISPLAY_EVENTS
 } from '../src/wire/parse'
 
@@ -1117,5 +1117,28 @@ describe('parseJobs', () => {
   it('leaves out a row with no id, and reads a failed list as no list at all', () => {
     expect(parseJobs({ jobs: [{ name: 'Nameless' }, 'digest'] as never })).toEqual([])
     expect(parseJobs({ success: false, error: 'cron is off' })).toBeNull()
+  })
+})
+
+describe('parseProcesses', () => {
+  const ID = 'e8ceb5e238a0'
+  const line = (kind: string, said: string, id = ID) => `__HERMES_${kind}_${id}__${said}__HERMES_${kind}_${id}__`
+  const tailOf = (output_tail: string) => parseProcesses({ processes: [{ session_id: 'proc_1', command: 'sleep 45 && echo SLEEP-DONE', status: 'exited', output_tail }] })[0]?.tail
+
+  it('leaves out the lines Hermes\'s shell wrapper prints around a command, with the newline it put before each', () => {
+    expect(tailOf(`SLEEP-DONE\n\n${line('PIPE', '0')}\n\n${line('CWD', '/home/liam')}\n`)).toBe('SLEEP-DONE\n')
+    expect(tailOf(`no newline\n${line('PIPE', '0 1')}\n\n${line('CWD', '/tmp/a dir ')}\n`)).toBe('no newline')
+    expect(tailOf(`\n${line('CWDFB', '/home/liam')}\nran from home\n`)).toBe('ran from home\n')
+  })
+
+  it('keeps text that only looks like those lines, as the command printed it', () => {
+    const kept = [
+      `say ${line('CWD', '/tmp')}\n`,
+      `__HERMES_PIPE_${ID}__\n`,
+      `__HERMES_PIPE_${ID}__0__HERMES_CWD_${ID}__\n`,
+      `${line('PIPE', '0', 'abcdefabcdef')}__HERMES_PIPE_${ID}__\n`,
+      `${line('CWD', '/tmp', 'not-hex')}\n`
+    ]
+    expect(kept.map(tailOf)).toEqual(kept)
   })
 })

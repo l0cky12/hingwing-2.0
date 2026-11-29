@@ -1,6 +1,6 @@
 # Replay a fixture
 
-With `HIGHWING_FIXTURE` set, the app plays a recorded Hermes gateway through the real client and opens its window on the fixture's chat. The errand fixture waits for the user's message, runs four tools, asks for approval before `rm`, and ends Done. At recorded timing the whole story lasts about 2.6 s, plus however long the approval waits.
+With `HIGHWING_FIXTURE` set, the app plays a recorded Hermes gateway through the real client and opens its window on the fixture's chat. The errand fixture waits for the user's message, runs four tools, asks for approval before `rm`, and ends Done. At recorded timing the whole story lasts about 1.1 s, plus however long the approval waits. The replay does not play the recorded 1.5 s approval wait.
 
 ## Sub-features
 

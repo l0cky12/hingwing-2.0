@@ -1,6 +1,6 @@
 # Branch a chat
 
-The user points at one of their sent messages, chooses "Branch from here", and gets a new chat that holds the conversation through that message's reply. It opens at once with the message's text in its box, focused with the caret at the end, so the user can change it and send. That text is the new chat's draft, so it stays with the chat across a switch, and the Chats list marks the row "Draft". The chat they branched from stays as it was, and its row stays in the Chats list. Hermes titles the new chat next in the lineage ("Notes heading #2"). The choice sits in the More menu ("More actions", ⋯) of the message's action row, after "Copy request" and "Edit message", on every sent message that has a stored row. While a branch cannot start, that is while a turn runs, while a message waits to be sent, and while the chat is not live, More is disabled. A Hermes that cannot branch is refused in words under the composer, and the open chat does not change.
+The user points at one of their sent messages, chooses "Branch from here", and gets a new chat that holds the conversation through that message's reply. It opens at once with the message's text in its box, focused with the caret at the end, so the user can change it and send. That text is the new chat's draft, so it stays with the chat across a switch, and the Chats list marks the row "Draft". The chat they branched from stays as it was, and its row stays in the Chats list. Hermes titles the new chat next in the lineage ("Notes heading #2"). The choice sits in the More menu ("More actions", ⋯) of the message's action row, after "Copy request", "Reply" and "Edit message", on every sent message that has a stored row. While a branch cannot start, that is while a turn runs, while a message waits to be sent, and while the chat is not live, More is disabled. A Hermes that cannot branch is refused in words under the composer, and the open chat does not change.
 
 ## Sub-features
 
@@ -36,7 +36,7 @@ Preconditions:
 
 - The branch fixtures have no steps, so a message sent in the original chat would fail the story. Send in the new chat instead: its gateway answers `default: <text>`.
 - More shows on hover or focus, as Copy and the pencil do. The ARIA snapshot lists it, and lists the menu item only while the menu is open.
-- The three actions hang in the margin beside a request, and the request keeps 112px for them. With less, the actions run past the thread and the default 1180px window shows a horizontal scrollbar in a shot.
+- The four actions hang in the margin beside a request, and the request keeps 112px for them. With less, the actions run past the thread and the default 1180px window shows a horizontal scrollbar in a shot.
 - The gateway does not read the row beyond checking that the chat has it. Assert the cut with `called ... "through_message_id":4`.
 - The window keeps the key it minted for a message until Hermes answers, so a click after a dropped connection sends the same request and gets the same chat. An answer, whether a success or a refusal, makes the next click mint a new key.
 - The scripted gateway forgets a branched chat when its run ends. A second run with the same name loses the new chat, and the draft sweep then deletes its draft, as it does for any chat that is gone.

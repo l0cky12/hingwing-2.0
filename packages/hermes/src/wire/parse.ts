@@ -754,9 +754,17 @@ function processOf(row: unknown): BackgroundProcess {
       ? { s: 'exited', code: p.optNum('exit_code'), why: p.optStr('completion_reason') || null, at: unixMs(p.optNum('exited_at')) }
       : { s: 'running' },
     startedAt: unixMs(p.optNum('started_epoch')),
-    tail: stripAnsi(p.optStr('output_tail') ?? '')
+    tail: stripAnsi(p.optStr('output_tail') ?? '').replace(WRAPPER_LINE, '')
   }
 }
+
+/**
+ * A line Hermes's shell wrapper prints around each command, with the newline it puts before it: the pipeline's
+ * statuses, the folder it ended in, or the folder it fell back to. Hermes cuts them from a command's result
+ * (tools/environments/base_session_env.py `_split_cwd_marker`) but not from a background process's output.
+ * Only a whole line holding a pair of one kind and one id is the wrapper's; text that merely looks like one stays.
+ */
+const WRAPPER_LINE = /(?:\n|^)__HERMES_(PIPE|CWD|CWDFB)_([0-9a-f]{12})__[^\n]*__HERMES_\1_\2__(?:\n|$)/g
 
 /** Hermes's seconds since the epoch, where 0 means never. */
 const unixMs = (seconds: number | null): number | null => (seconds === null || seconds <= 0 ? null : Math.round(seconds * 1000))

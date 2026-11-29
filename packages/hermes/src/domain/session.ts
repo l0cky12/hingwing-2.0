@@ -136,7 +136,7 @@ export interface BackgroundProcess {
     /** `why`: Hermes's word for how it ended, such as `killed`. */
     | { readonly s: 'exited'; readonly code: number | null; readonly why: string | null; readonly at: number | null }
   readonly startedAt: number | null
-  /** The end of its output when the list was read, ANSI-stripped. Hermes sends at most its last 32768 characters. */
+  /** The end of its output when the list was read, ANSI-stripped and without the lines Hermes's shell wrapper added. Hermes sends at most its last 32768 characters. */
   readonly tail: string
 }
 

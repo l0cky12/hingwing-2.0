@@ -8,6 +8,7 @@ Settings has an Appearance page whose first row, Theme, has the segments System,
 - `theme-live` follows the desktop from light to dark and back while a chat with code is open.
 - `theme-pick` picks Light over a dark desktop and Dark over a light one in Settings, and keeps Dark across a restart.
 - `theme-diagram` draws diagrams in the light palette, then again in the dark one after a switch, and back.
+- `theme-dialog` draws the new bot dialog in the dark palette, over a darker backdrop, with the ink faces in their graphite rim.
 - `theme-more` draws the dark palette with its own more-contrast graphite and rule.
 - `theme-forced` draws the dark palette under forced colors, which `forced-colors-check.mjs` checks as it does the light one.
 - `theme-unit` holds the rules in `apps/desktop/test/theme.test.ts`, `preferences.test.ts`, `ipc.test.ts` and `appearance.test.tsx`, not a run: every light color has a dark value, every text and surface pair holds 4.5:1 in each palette, the window's background is the page's paper, `theme.json` reads and writes like `mode.json`, and a pick sends `setTheme`.

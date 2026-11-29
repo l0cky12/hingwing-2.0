@@ -1,6 +1,6 @@
 # Offline banner
 
-When the link to Hermes is not online, a banner under the top bar says why. If the user can help, it carries a button: Retry when the link is blocked, Start Hermes when Hermes isn't running, or Sign in when the sign-in to a gateway address is missing or has ended. The thread stays on screen. A running turn's end turns graphite with "Paused while Highwing is disconnected." Send, Stop and the approval buttons are disabled, and the draft is kept. The banner goes when the link comes back.
+When the link to Hermes is not online, a banner under the top bar says why. If the user can help, it carries a button: Retry when the link is blocked, Start Hermes when Hermes isn't running, or Sign in when the sign-in to a gateway address is missing or has ended and an address is saved. With no address saved, that button is Retry. The thread stays on screen. A running turn's end turns graphite with "Paused while Highwing is disconnected." Send, "Send options", Stop and the approval buttons are disabled, and the draft is kept. The banner goes when the link comes back.
 
 ## Sub-features
 

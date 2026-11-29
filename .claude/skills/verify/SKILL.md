@@ -119,7 +119,7 @@ Ready means the first window has loaded. Use `wait window` as the first step.
 
 The window's content area is 1180x860, the size of the reference screenshots, unless `--size` or `--chat-only` changes it. `run` passes `--ozone-platform=x11`, `--force-device-scale-factor=1` and `--disable-gpu`, and removes `WAYLAND_DISPLAY`. Electron 45 would otherwise pick Wayland and open the window on the real compositor. `run` also checks that the X server on its display was started by its own `xvfb-run`. Plain `xvfb-run -a` gives two runs started together the same display, and the first teardown would then kill the other run.
 
-Teardown is part of `run`. The app is closed and then killed by PID if it is still alive, whether the steps passed or failed. A `--fake-host` run then fails if a fake tool the app started is still running, because the app must end its own ssh processes when it quits.
+Teardown is part of `run`. The app is closed and then killed by PID if it is still alive, whether the steps passed or failed. A `--fake-host` run then fails if a fake tool the app started is still running, because the app must end its own ssh processes when it quits. It stops the fake host with SIGTERM, which removes the host's `highwing-fake-host-*` folder in `/tmp`, and fails if that folder is still there.
 
 ## Doctor
 
@@ -270,7 +270,7 @@ Each run writes to `/tmp/highwing-verify/<run>/`:
 - `notices.jsonl` holds one JSON line for each desktop notification main would have shown.
 - `menus.jsonl` holds one JSON line for each context menu main would have shown.
 - `bus.log` holds what the run's own D-Bus session and the services it started printed (`--system-theme` runs).
-- `main.log` holds the Electron main process's stdout and stderr. `console.log` holds the renderer console and page errors. A run started with `HIGHWING_TIMING=1` in its environment writes one line to `main.log`, `highwing timing: window <ms>, link <ms>, bots <ms>`. Each number counts from when Node started in main, about 90 ms after the process on Linux. `window` is the first paint, `link` is the link first online, and `bots` is Hermes's first answer for the bots. A launch that never connects writes no line.
+- `main.log` holds the Electron main process's stdout and stderr. `console.log` holds the renderer console and page errors. A run started with `HIGHWING_TIMING=1` in its environment writes one line to `main.log`, `highwing timing: window <n> ms, link <n> ms, bots <n> ms`. Each number counts from when Node started in main, about 90 ms after the process on Linux. `window` is the first paint, `link` is the link first online, and `bots` is Hermes's first answer for the bots. A launch that never connects writes no line.
 - `failure.png` is the window when a step failed.
 - `video.webm` is the recording of a `--video` run.
 - `timings.jsonl` holds one JSON line for each `timed` step.
@@ -291,7 +291,7 @@ Proof standards:
 
 ## Cleanup
 
-`$H cleanup --run <name>` or `$H cleanup --all` kills only the PIDs this skill recorded in `/tmp/highwing-verify-scratch/<run>/pid`, `host-pid`, `second-pid`, `browser-pid` and `bus-pid`: the app, its fake host or fake Webapp, a second instance, the sign-in browser and the run's own D-Bus session. The portal services that bus started exit once it is gone. It then deletes that scratch directory, which holds the Electron user-data dir. It never touches `/tmp/highwing-verify/`. `--all` stops every recorded run, another checkout's included, so use it only when no other session is driving Highwing. Never kill Electron by process name, because the user may be running their own.
+`$H cleanup --run <name>` or `$H cleanup --all` kills only the PIDs this skill recorded in `/tmp/highwing-verify-scratch/<run>/pid`, `host-pid`, `second-pid`, `browser-pid` and `bus-pid`: the app, its fake host or fake Webapp, a second instance, the sign-in browser and the run's own D-Bus session. The portal services that bus started exit once it is gone. It then deletes the fake host's bin folder that the run recorded in `host-bin`, and that scratch directory, which holds the Electron user-data dir. It never touches `/tmp/highwing-verify/`. `--all` stops every recorded run, another checkout's included, so use it only when no other session is driving Highwing. Never kill Electron by process name, because the user may be running their own.
 
 ## Feature map
 

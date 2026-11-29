@@ -1,6 +1,6 @@
 # HTML previews in replies
 
-A fenced `html` block in a reply, in any case (`html`, `HTML`, `Html`), shows as a rendered page in a framed preview once its fence closes. While the fence is still open it is a plain code block with the caret in it, so a half-written page never draws. The frame is 280 px tall and as wide as the reading measure, white in both themes, and the page scrolls inside it. The block keeps the code sheet and its corner: the fence's language as written, **Preview** and **Source** toggle buttons, and **Copy**, which copies the source in both views. The source stays in the page, hidden, so Find counts it. The frame is an `iframe` with an empty `sandbox` and the source as its `srcdoc`, so the page runs no script, submits no form, opens no popup and has no origin.
+A fenced `html` block in a reply, in any case (`html`, `HTML`, `Html`), shows as a rendered page in a framed preview once its fence closes. While the fence is still open it is a plain code block with the caret in it, so a half-written page never draws. The frame is 280 px tall and as wide as the reading measure, white in both themes, and the page scrolls inside it. The block keeps the code sheet, with a header row above the frame: the fence's language as written, **Preview** and **Source** toggle buttons, and a "Copy code" icon, which copies the source in both views. The source stays in the page, hidden, so Find counts it. The frame is an `iframe` with an empty `sandbox` and the source as its `srcdoc`, so the page runs no script, submits no form, opens no popup and has no origin.
 
 ## Sub-features
 
@@ -28,4 +28,3 @@ Set `Q='/^Blocked script execution in .about:srcdoc./'` first, for the reason un
 
 - Chromium logs "Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed" for each `<script>` in a preview, once per time the frame loads. That is the sandbox working, so the recipes use `quiet-except` rather than `quiet`. Any other console error still fails them.
 - The page inside the frame is not in the ARIA tree or Playwright's text locators of the window, so `see` cannot find its words. Check the shot.
-- The toggle and Copy are at opacity 0 until hover or keyboard focus, like a code block's Copy. They are in the ARIA tree at rest.

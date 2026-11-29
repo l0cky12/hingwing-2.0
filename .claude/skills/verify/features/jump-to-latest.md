@@ -1,12 +1,12 @@
 # Jump to latest
 
-When you scroll up more than 80px from the bottom of a thread, a small round control appears at the bottom centre, just above the composer. It says nothing until something new arrives below. Then it reads "New steps below", or in the caution colour "Waiting for your OK" when Hermes is asking you to approve something and "Waiting for your answer" when it asks a question or for a value. Pressing it, or pressing End when the composer is empty, jumps to the live end and the thread follows new steps again. A thread you never scroll keeps following as before.
+When you scroll up more than 80px from the bottom of a thread, a small round control appears at the bottom centre, just above the composer. It says nothing until something new arrives below. Then it reads "New steps below", or in the caution colour "Waiting for your OK" when the turn asks you to approve something or asks a question, and "Waiting for your answer" when Hermes waits on a request, such as for a sudo password, a secret, a code or a batch of questions. Pressing it, or pressing End when the composer is empty, jumps to the live end and the thread follows new steps again. A thread you never scroll keeps following as before.
 
 ## Sub-features
 
 - `jump-show` shows the control only while the thread is more than 80px from the bottom. Within 60px of the bottom the thread follows new steps, and the control is hidden.
-- `jump-news` adds "New steps below" once the last turn gains a step, ends differently, a message is pending or a side question is answered, compared with the moment you left the bottom.
-- `jump-asking` replaces the words with "Waiting for your OK" while an approval is the live end, and "Waiting for your answer" while a question or request is.
+- `jump-news` adds "New steps below" once the last turn gains a step, ends differently, a message is pending that Hermes has not listed yet, or a side question is answered, compared with the moment you left the bottom. A message Hermes already queued sits over the message box and does not count as news.
+- `jump-asking` replaces the words with "Waiting for your OK" while an approval or a question is the live end, and "Waiting for your answer" while Hermes waits on a request, such as a sudo password or a batch of questions.
 - `jump-press` jumps instantly to the live end, turns following back on, and moves focus from the control to the composer so it is not lost.
 - `jump-keys` PageUp and PageDown scroll the thread by about seven eighths of its height, and End jumps. They act when focus is outside the thread (for example on Send) and not in a text field holding text. Inside the thread the browser already scrolls.
 - `jump-fade` fades in and out over 0.15 s, and with reduced motion appears and disappears at once. The hidden control is out of the ARIA tree and not focusable.
