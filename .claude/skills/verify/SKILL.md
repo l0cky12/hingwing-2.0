@@ -118,7 +118,7 @@ Ready means the first window has loaded. Use `wait window` as the first step.
 
 The window's content area is 1180x860, the size of the reference screenshots, unless `--size` or `--chat-only` changes it. `run` passes `--ozone-platform=x11`, `--force-device-scale-factor=1` and `--disable-gpu`, and removes `WAYLAND_DISPLAY`. Electron 45 would otherwise pick Wayland and open the window on the real compositor. `run` also checks that the X server on its display was started by its own `xvfb-run`. Plain `xvfb-run -a` gives two runs started together the same display, and the first teardown would then kill the other run.
 
-Teardown is part of `run`. The app is closed and then killed by PID if it is still alive, whether the steps passed or failed. A `--fake-host` run then fails if a fake tool the app started is still running, because the app must end its own ssh processes when it quits.
+Teardown is part of `run`. The app is closed and then killed by PID if it is still alive, whether the steps passed or failed. A `--fake-host` run then fails if a fake tool the app started is still running, because the app must end its own ssh processes when it quits. It stops the fake host with SIGTERM, which removes the host's `highwing-fake-host-*` folder in `/tmp`, and fails if that folder is still there.
 
 ## Doctor
 
@@ -290,7 +290,7 @@ Proof standards:
 
 ## Cleanup
 
-`$H cleanup --run <name>` or `$H cleanup --all` kills only the PIDs this skill recorded in `/tmp/highwing-verify-scratch/<run>/pid`, `host-pid`, `second-pid`, `browser-pid` and `bus-pid`: the app, its fake host or fake Webapp, a second instance, the sign-in browser and the run's own D-Bus session. The portal services that bus started exit once it is gone. It then deletes that scratch directory, which holds the Electron user-data dir. It never touches `/tmp/highwing-verify/`. `--all` stops every recorded run, another checkout's included, so use it only when no other session is driving Highwing. Never kill Electron by process name, because the user may be running their own.
+`$H cleanup --run <name>` or `$H cleanup --all` kills only the PIDs this skill recorded in `/tmp/highwing-verify-scratch/<run>/pid`, `host-pid`, `second-pid`, `browser-pid` and `bus-pid`: the app, its fake host or fake Webapp, a second instance, the sign-in browser and the run's own D-Bus session. The portal services that bus started exit once it is gone. It then deletes the fake host's bin folder that the run recorded in `host-bin`, and that scratch directory, which holds the Electron user-data dir. It never touches `/tmp/highwing-verify/`. `--all` stops every recorded run, another checkout's included, so use it only when no other session is driving Highwing. Never kill Electron by process name, because the user may be running their own.
 
 ## Feature map
 
