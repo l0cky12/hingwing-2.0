@@ -22,9 +22,12 @@ function ActButton({ name, icon, act }: { readonly name: string; readonly icon: 
   return <button type="button" className="act" aria-label={name} disabled={act.disabled} onClick={act.run}><Icon name={icon} /></button>
 }
 
-/** The tooltip sits beside its button, not inside it, so a press on the tooltip never reaches the button. */
+/**
+ * The tooltip sits beside its button, not inside it, so a press on the tooltip never reaches the button. CSS draws its
+ * words from `data-tip`, so selecting the thread or finding in it never picks them up.
+ */
 function Tip({ name, children }: { readonly name: string; readonly children: ReactNode }) {
-  return <span className="tipped">{children}<span className="tip" aria-hidden>{name}</span></span>
+  return <span className="tipped">{children}<span className="act-tip" data-tip={name} aria-hidden /></span>
 }
 
 const ICON_ROW: readonly ((acts: MessageActs) => ReactNode)[] = [
@@ -78,7 +81,7 @@ function More({ items }: { readonly items: readonly { readonly label: string; re
   )
 }
 
-/** Escape hides the tooltips until focus moves or the pointer leaves, whether focus is in the row or the pointer is over it. */
+/** Escape hides the tooltips until focus moves or the pointer comes back, whether focus is in the row or the pointer is over it. */
 function Toolbar({ children }: { readonly children: ReactNode }) {
   const [quiet, setQuiet] = useState(false)
   const [pointed, setPointed] = useState(false)
@@ -93,8 +96,8 @@ function Toolbar({ children }: { readonly children: ReactNode }) {
       className="acts" data-quiet={quiet || undefined}
       onKeyDown={event => { if (event.key === 'Escape') setQuiet(true) }}
       onFocus={() => setQuiet(false)}
-      onMouseEnter={() => setPointed(true)}
-      onMouseLeave={() => { setPointed(false); setQuiet(false) }}
+      onMouseEnter={() => { setPointed(true); setQuiet(false) }}
+      onMouseLeave={() => setPointed(false)}
     >
       {children}
     </span>
