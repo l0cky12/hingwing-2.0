@@ -23,6 +23,7 @@ import { ExampleRequests } from '../setup/Intro'
 import { FileCallContext, fileCallFor, FilesHereContext, NO_FILE_CALL } from './FilePath'
 import type { HelperControls } from './Helpers'
 import { ImageSessionContext } from './Image'
+import { shownBounds, useBelow } from './below'
 import { forget, landAt, landed, markLanded, onPress, pressFor, unmarkLanded } from './landing'
 import { marked, pressedOf, unmarked } from './marks'
 import { usePaneReload } from './page-reload'
@@ -132,22 +133,14 @@ export function Chat({ chat }: { readonly chat: Shown }) {
     setPlace(held => placeAfter(held, distanceFrom(element), progress))
   }, [id, view, whole, progress, paging, press])
 
-  useLayoutEffect(() => {
+  // `following` can be stale when a scroll lands in the same frame as the resize, and the distance before misleads when the resize also reflows the thread, so either one keeps the thread at its end.
+  useBelow(scroller, distanceBefore => {
     const element = scroller.current
-    if (element === null) return
-    // `following` can be stale when a scroll lands in the same frame as the resize, and the old height misleads when the resize also reflows the thread, so either one keeps the thread at its end.
-    let height = element.clientHeight
-    const observer = new ResizeObserver(() => {
-      if (following.current || element.scrollHeight - element.scrollTop - height < FOLLOW_WITHIN) {
-        following.current = true
-        setPlace(FOLLOWING)
-        element.scrollTop = element.scrollHeight
-      }
-      height = element.clientHeight
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+    if (element === null || !(following.current || distanceBefore < FOLLOW_WITHIN)) return
+    following.current = true
+    setPlace(FOLLOWING)
+    element.scrollTop = element.scrollHeight
+  })
 
   const onScroll = useCallback(() => {
     const element = scroller.current
@@ -172,7 +165,8 @@ export function Chat({ chat }: { readonly chat: Shown }) {
     const page = (direction: 1 | -1) => () => {
       const element = scroller.current
       if (element === null) return
-      element.scrollBy({ top: direction * PAGE * element.clientHeight, behavior: 'instant' })
+      const { top, bottom } = shownBounds(element)
+      element.scrollBy({ top: direction * PAGE * (bottom - top), behavior: 'instant' })
       onScroll()
     }
     const keys: Record<string, () => void> = { PageUp: page(-1), PageDown: page(1), End: jump }

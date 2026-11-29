@@ -1,5 +1,6 @@
 import type { FindMatch, ThreadView } from '@highwing/thread'
 import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
+import { shownBounds } from './below'
 
 export interface FindState {
   readonly query: string
@@ -155,5 +156,6 @@ export function reveal(range: Range, scroller: HTMLElement) {
     if (SCROLLS.has(overflowY)) element.scrollTop += target.y - view.y
     if (SCROLLS.has(overflowX)) element.scrollLeft += target.x - view.x
   }
-  scroller.scrollTop += centre(boxOf(range)).y - centre(scroller.getBoundingClientRect()).y
+  const { top, bottom } = shownBounds(scroller)
+  scroller.scrollTop += centre(boxOf(range)).y - (top + bottom) / 2
 }
