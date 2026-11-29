@@ -253,6 +253,16 @@ describe('mintWith', () => {
     expect(keep.held).toEqual(KEPT)
   })
 
+  it('probes again on the next dial when attach printed no reply after a fresh probe, so Start never trusts an unconfirmed login', async () => {
+    const far = machine({
+      probe: [PROBED, out({ protocol: 1, purposes: ['interactive'], windows_service_session: true })],
+      attach: [out('', 7), attachedOn('b-1', true)]
+    })
+    expect(await failureOf(far.mint({ start: true }))).toMatchObject({ kind: 'inaccessible' })
+    expect(await far.mint({ start: true })).toMatchObject({ reach: 'host' })
+    expect(far.calls()).toEqual([PROBE_RAN, START, SERVE_RAN, PROBE_RAN, RETRY, SERVE_RAN])
+  })
+
   it('keeps nothing for a Hermes whose attach names no build', async () => {
     const keep = keptIn()
     await machine({}, { probes: keep }).mint({ start: true })

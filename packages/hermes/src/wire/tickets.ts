@@ -108,7 +108,12 @@ export function mintWith(run: RunHermes, options: MintOptions): Mint {
     probed = null
   }
   const pin = (answer: Answer, context: AttachContext | null) => {
-    if (context === null || (answer.from !== 'probed' && answer.from !== 'loaded')) return
+    if (answer.from !== 'probed' && answer.from !== 'loaded') return
+    if (context === null) {
+      // A fresh answer serves only the dial that probed it, so one no attach reply confirmed is asked again.
+      if (answer.from === 'probed') probed = null
+      return
+    }
     const { windowsServiceSession, interactive } = answer
     // Only an answer that lists `interactive` is kept: one made wrong by an update between the probe and attach then costs a `--serve` that answers `unsupported_purpose`, not a socket that reaches one profile until the next update.
     if (answer.from === 'probed' && context.build !== null && interactive) probes?.save({ build: context.build, windowsServiceSession, interactive })
