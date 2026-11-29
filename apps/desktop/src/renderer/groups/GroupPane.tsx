@@ -1,6 +1,7 @@
 import type { CommandOutcome, ShownGroup } from '@highwing/hermes/domain'
 import { groupThread } from '@highwing/thread'
 import { useLayoutEffect, useMemo, useReducer, useRef } from 'react'
+import { useBelow } from '../chat/below'
 import { distanceFrom, FOLLOW_WITHIN } from '../chat/place'
 import { TIME_ZONE, useWakeAt } from '../chat/wake'
 import { MentionHandles } from '../chat/text'
@@ -36,6 +37,7 @@ export function GroupPane({ shown }: { readonly shown: ShownGroup }) {
   useLayoutEffect(() => {
     if (following.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
   }, [view])
+  useBelow(scroller, () => {}, null)
 
   const handles = useMemo(() => new Set((seats?.members ?? []).map(member => member.handle.toLowerCase())), [seats?.members])
   const composer = useMemo((): ComposerGroup => ({
