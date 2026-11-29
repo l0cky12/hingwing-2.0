@@ -7,7 +7,7 @@ export const SECTIONS = ['Go to', 'Composer', 'Chat', 'Sidebar and panels', 'Win
 export type Section = (typeof SECTIONS)[number]
 
 /** Where a shortcut works, as the sheet and Settings word it. */
-export const WHEN = { anywhere: 'Anywhere', chat: 'In a chat', botChat: 'In a bot chat', messageBox: 'In the message box', botMode: 'In bot mode', outsideSettings: 'Outside Settings' } as const
+export const WHEN = { anywhere: 'Anywhere', chat: 'In a chat', botChat: 'In a bot chat', messageBox: 'In the message box', botMessageBox: 'In a bot chat’s message box', botMode: 'In bot mode', outsideSettings: 'Outside Settings' } as const
 export type When = keyof typeof WHEN
 
 export interface Shortcut {
@@ -41,7 +41,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   row('focusComposer', 'Composer', 'Focus the message box', 'command', 'i', 'I', { when: 'chat' }),
   row('addSelection', 'Composer', 'Quote the selected text in the message box', 'command', 'l', 'L', { when: 'chat' }),
   row('send', 'Composer', 'Send the message, even when Enter adds a line', 'command', 'Enter', 'Enter', { when: 'messageBox' }),
-  row('dictate', 'Composer', 'Start or stop dictation, or hold to talk', 'command', 'd', 'D', { when: 'messageBox' }),
+  row('dictate', 'Composer', 'Start or stop dictation, or hold to talk', 'command', 'd', 'D', { when: 'botMessageBox' }),
   row('newChat', 'Chat', 'New chat', 'command', 'n', 'N', { when: 'chat' }),
   row('newGroup', 'Chat', 'New group chat', 'command', 'n', 'N', { shift: true, when: 'botMode' }),
   row('find', 'Chat', 'Find in chat', 'command', 'f', 'F', { when: 'chat' }),
