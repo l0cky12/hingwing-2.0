@@ -22,12 +22,17 @@ function ActButton({ name, icon, act }: { readonly name: string; readonly icon: 
   return <button type="button" className="act" aria-label={name} disabled={act.disabled} onClick={act.run}><Icon name={icon} /></button>
 }
 
+/** The tooltip sits beside its button, not inside it, so a press on the tooltip never reaches the button. */
+function Tip({ name, children }: { readonly name: string; readonly children: ReactNode }) {
+  return <span className="tipped">{children}<span className="tip" aria-hidden>{name}</span></span>
+}
+
 const ICON_ROW: readonly ((acts: MessageActs) => ReactNode)[] = [
-  ({ copy }) => copy && <CopyIcon key="copy" {...copy} inRow />,
-  ({ reply }) => reply && <ActButton key="reply" name="Reply" act={reply} icon="reply" />,
-  ({ edit }) => edit && <ActButton key="edit" name="Edit message" act={edit} icon="edit" />,
-  ({ regenerate }) => regenerate && <ActButton key="regenerate" name="Regenerate" act={regenerate} icon="regenerate" />,
-  ({ react }) => react && <Reactions key="react" {...react} />
+  ({ copy }) => copy && <Tip key="copy" name={copy.name}><CopyIcon {...copy} inRow /></Tip>,
+  ({ reply }) => reply && <Tip key="reply" name="Reply"><ActButton name="Reply" act={reply} icon="reply" /></Tip>,
+  ({ edit }) => edit && <Tip key="edit" name="Edit message"><ActButton name="Edit message" act={edit} icon="edit" /></Tip>,
+  ({ regenerate }) => regenerate && <Tip key="regenerate" name="Regenerate"><ActButton name="Regenerate" act={regenerate} icon="regenerate" /></Tip>,
+  ({ react }) => react && <Tip key="react" name="React"><Reactions {...react} /></Tip>
 ]
 
 const MORE_ROW = [{ id: 'branch', label: 'Branch from here' }] as const
@@ -73,18 +78,23 @@ function More({ items }: { readonly items: readonly { readonly label: string; re
   )
 }
 
-/** Escape hides the tooltips until focus moves or the pointer leaves, and a press on a tooltip runs nothing. */
+/** Escape hides the tooltips until focus moves or the pointer leaves, whether focus is in the row or the pointer is over it. */
 function Toolbar({ children }: { readonly children: ReactNode }) {
   const [quiet, setQuiet] = useState(false)
+  const [pointed, setPointed] = useState(false)
+  useEffect(() => {
+    if (!pointed) return
+    const hush = (event: KeyboardEvent) => { if (event.key === 'Escape') setQuiet(true) }
+    window.addEventListener('keydown', hush, true)
+    return () => window.removeEventListener('keydown', hush, true)
+  }, [pointed])
   return (
     <span
       className="acts" data-quiet={quiet || undefined}
       onKeyDown={event => { if (event.key === 'Escape') setQuiet(true) }}
-      onFocus={() => setQuiet(false)} onMouseLeave={() => setQuiet(false)}
-      onClickCapture={event => {
-        const button = event.target instanceof Element ? event.target.closest('.act') : null
-        if (button !== null && event.detail > 0 && event.clientY < button.getBoundingClientRect().top) event.stopPropagation()
-      }}
+      onFocus={() => setQuiet(false)}
+      onMouseEnter={() => setPointed(true)}
+      onMouseLeave={() => { setPointed(false); setQuiet(false) }}
     >
       {children}
     </span>
@@ -97,7 +107,7 @@ export function MessageActions({ acts }: { readonly acts: MessageActs }) {
   return (
     <Toolbar>
       {ICON_ROW.map(draw => draw(acts))}
-      {more.length > 0 && <More items={more} />}
+      {more.length > 0 && <Tip name="More actions"><More items={more} /></Tip>}
     </Toolbar>
   )
 }

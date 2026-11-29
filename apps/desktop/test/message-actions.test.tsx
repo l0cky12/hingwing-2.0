@@ -27,7 +27,7 @@ function actsIn(node: ReactNode): MessageActs[] {
   const { type, props: held } = node as ReactElement<{ children?: ReactNode; acts?: MessageActs }>
   return type === MessageActions && held.acts !== undefined ? [held.acts] : actsIn(held.children)
 }
-const rows = (markup: string) => [...markup.matchAll(/<span class="acts">(.*?)<\/span>(?=<\/span>|<\/div>)/g)].map(([, row]) => [...row!.matchAll(/aria-label="([^"]+)"/g)].map(([, name]) => name))
+const rows = (markup: string) => [...markup.matchAll(/<span class="acts">(.*?)<\/span>(?=<\/span><\/p>|<\/div>)/g)].map(([, row]) => [...row!.matchAll(/aria-label="([^"]+)"/g)].map(([, name]) => name))
 
 describe('one action row per message', () => {
   it('gives the request and the reply each one row, in the same order of actions', () => {
