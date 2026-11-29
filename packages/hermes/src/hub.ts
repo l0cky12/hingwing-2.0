@@ -239,6 +239,7 @@ export function openHermes(options: HermesOptions): Hermes {
   const changeListeners = new Set<(session: Session, previous: Session) => void>()
   const windows = new Map<SessionId, number>()
   const releases = new Map<SessionId, () => void>()
+  const relists = new Map<SessionId, () => void>()
   const branchPins = new Map<BranchId, BranchPin>()
   let cancelRefresh: (() => void) | null = null
 
@@ -509,12 +510,14 @@ export function openHermes(options: HermesOptions): Hermes {
     return actor
   }
 
-  const wanted = (id: SessionId): boolean => {
+  const busy = (id: SessionId): boolean => {
     if (watchers.has(id) || list.running.has(id)) return true
     const session = actors.get(id)?.session
-    // A chat with a process still running is kept, so the end Hermes tells of reaches its notice.
-    return session !== undefined && (session.run.state === 'running' || session.outbox.length > 0 || session.requests.length > 0 || session.sides.some(side => side.state.s === 'running') || runsProcesses(session))
+    return session !== undefined && (session.run.state === 'running' || session.outbox.length > 0 || session.requests.length > 0 || session.sides.some(side => side.state.s === 'running'))
   }
+  /** A chat with a process still running is kept too, so the end Hermes tells of reaches its notice. */
+  const forProcess = (id: SessionId): boolean => !busy(id) && runsProcesses(actors.get(id)?.session ?? { processes: null })
+  const wanted = (id: SessionId): boolean => busy(id) || forProcess(id)
 
   const retain = () => {
     for (const id of [...watchers.keys(), ...list.running]) actorFor(id)
@@ -522,6 +525,14 @@ export function openHermes(options: HermesOptions): Hermes {
       if (wanted(id)) {
         releases.get(id)?.()
         releases.delete(id)
+        // A process can end with no word from Hermes, so a chat kept only for one lists again now and then, and goes once none runs.
+        if (forProcess(id) && !relists.has(id)) {
+          relists.set(id, clock.setTimeout(() => {
+            relists.delete(id)
+            // A list that did not change publishes nothing, so the next one is asked for here.
+            void actors.get(id)?.relistProcesses().then(retain)
+          }, RETAIN_MS))
+        }
       } else if (!releases.has(id)) {
         releases.set(id, clock.setTimeout(() => {
           releases.delete(id)
@@ -789,8 +800,9 @@ export function openHermes(options: HermesOptions): Hermes {
       cancelRefresh?.()
       book.close()
       screens.close()
-      for (const cancel of releases.values()) cancel()
+      for (const cancel of [...releases.values(), ...relists.values()]) cancel()
       releases.clear()
+      relists.clear()
       conn.close()
     }
   }

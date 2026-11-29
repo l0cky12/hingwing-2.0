@@ -30,11 +30,10 @@ const APP_CSS_PAPER = { light: '#F7F7F8', dark: '#15161A' } as const
 const paper = () => APP_CSS_PAPER[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']
 
 export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPane, 'attach'>, show: ShowMenu): BrowserWindow {
-  // A turn can finish before the user has clicked anything, and its completion cue should still sound.
   const window = new BrowserWindow({
     ...DESIGN_SIZE, useContentSize: true,
     title: 'Highwing', backgroundColor: paper(),
-    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true, autoplayPolicy: 'no-user-gesture-required' }
+    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true }
   })
   // Hidden rather than removed, so the default menu's keys such as Ctrl+Q still work. The window was sized with the bar, so its content is put back to the design size.
   window.setMenuBarVisibility(false)

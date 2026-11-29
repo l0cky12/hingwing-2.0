@@ -177,7 +177,7 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `nothing-saved` | none | fails if main saved any file into `saves/` |
 | `blur` | none | takes focus from the window, and fails if any Highwing window still has focus. Playwright's clicks do not give it back |
 | `notified <title> <n>` | title, number | waits until `notices.jsonl` holds n notifications with that title, logs each, and fails on any other count. It is checked again when the steps end |
-| `cued <cue> <n>` | `chime`, `bell` or `blip`, number | waits until `notices.jsonl` holds n completion cues of that preset, as main records each one it plays, and fails on any other count. It is checked again when the steps end |
+| `cued <cue> <n>` | `chime`, `bell` or `blip`, number | waits until `notices.jsonl` holds n completion cues of that preset, as main records each one it asks the window to play, and fails on any other count. Whether the window played it is not measured It is checked again when the steps end |
 | `home` | none | fails unless the app has one window and its address is still the one it launched with |
 | `menu <key> <label>` | Playwright key name, exact entry label | presses the key, such as `ContextMenu`, and waits for main to record a new menu in `menus.jsonl`. It presses again, 200 ms later, until a recorded menu holds the label, and fails at the timeout naming the last menu. It logs the menu that held the label and how many presses it took. The spellchecker marks a word a second or so after it is typed, so the first menus may lack the suggestions |
 | `native-menus <n>` | number | waits half a second, logs each menu `menus.jsonl` holds, and fails unless main recorded exactly n native context menus in the whole run |

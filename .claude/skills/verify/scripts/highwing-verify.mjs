@@ -365,8 +365,8 @@ const STEPS = {
     arity: 2,
     run: async (ctx, cue, n) => {
       const held = await poll(ctx, async () => cuesRecorded(ctx, cue), cues => cues.length >= Number(n))
-      log(ctx, `  main played the ${cue} cue ${held.length} time(s)`)
-      if (held.length !== Number(n)) throw new Error(`main played the ${cue} cue ${held.length} time(s), not ${n}`)
+      log(ctx, `  main asked the window to play the ${cue} cue ${held.length} time(s)`)
+      if (held.length !== Number(n)) throw new Error(`main asked for the ${cue} cue ${held.length} time(s), not ${n}`)
       ctx.cued.push({ cue, n: Number(n) })
     }
   },

@@ -53,6 +53,13 @@ describe('the processes', () => {
     expect(calls.map(call => call.method)).not.toContain('process.list')
   })
 
+  it('are read when a turn ends in a chat no window watches, since the turn can leave one running', async () => {
+    const { calls, event } = await stage()
+    event(started)
+    event(ended(null))
+    expect(calls.filter(call => call.method === 'process.list')).toHaveLength(1)
+  })
+
   it('are not read for a chat no window watches', async () => {
     const { calls, event } = await stage()
     event({ type: 'processes.changed' }, null)
