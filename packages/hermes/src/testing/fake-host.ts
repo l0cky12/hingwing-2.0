@@ -112,7 +112,6 @@ export interface FakeHost {
 
 export interface HermesRun { readonly args: string; readonly asked: number; answered: number | null }
 
-/** The build the fake machine's Hermes starts on. */
 export const FAKE_BUILD = 'f00dfeedf00dfeedf00dfeedf00dfeedf00dfeed'
 
 /** Where the fake machine's Hermes gets its tickets. Without `http` it mints no `native-http` ticket, as a Hermes with no HTTP listener of its own would not. */

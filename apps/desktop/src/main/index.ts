@@ -27,6 +27,7 @@ import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
 import { inlinePages, INLINE_SCHEME } from './inline-page'
 import { previewPane, registerPageSchemes } from './preview'
+import { probeKeep, PROBES } from './probes'
 import { reachOf } from './preview-page'
 import { dialogSaver, folderSaver } from './saves'
 import { loadSettings, saveSettings } from './settings'
@@ -65,12 +66,13 @@ async function savedConnection(settingsDir: string, opener: Opener, open: (route
   const signInMs = verifying && /^[1-9]\d*$/.test(HIGHWING_SIGN_IN_MS ?? '') ? Number(HIGHWING_SIGN_IN_MS) : null
   const keep = signInStore(settingsDir, async () => (verifying && HIGHWING_TEST_KEYRING ? UNSEALED : keyringSeal(safeStorage, process.platform)))
   const gateways = gatewaysByUrl({ keep, browse: opener.browse, ...(signInMs === null ? {} : { signInMs }) })
+  const probes = await preferenceStore(settingsDir, PROBES)
 
   const routeOf = (target: Target): Route => {
     const route = byKind<Route>(target, {
-      local: () => liveRoute(),
-      remote: ({ host }) => remoteRoute(host),
-      ssh: ({ host }) => remoteRoute(host),
+      local: () => liveRoute({ probes: probeKeep(probes, 'local') }),
+      remote: ({ host }) => remoteRoute(host, { probes: probeKeep(probes, `ssh ${host}`) }),
+      ssh: ({ host }) => remoteRoute(host, { probes: probeKeep(probes, `ssh ${host}`) }),
       url: ({ url }) => gateways.route(url)
     })
     return { ...route, dial: recorded(route.dial) }

@@ -2,7 +2,7 @@ import { machineOf, type SshHost } from '../domain/reach'
 import type { Download } from './download'
 import { DialError, dialWith, type CallHermes, type Clock, type Dialer, type Mint } from './link'
 import { relay, sshExec, UPGRADE_MS } from './ssh'
-import { callWith, downloadWith, mintWith, transcribeWith, type RunHermes } from './tickets'
+import { callWith, downloadWith, mintWith, transcribeWith, type ProbeKeep, type RunHermes } from './tickets'
 import { TRANSCRIBE_MS, type Transcribe } from './transcribe'
 
 /** A way to reach one gateway, and the processes that way holds. */
@@ -31,7 +31,7 @@ function tunnelOf(address: string, protocol: 'ws:' | 'http:'): { readonly port: 
  * uses. A gateway that restarted on another port needs no handling, because the next attach names
  * it. The ticket travels from a command's stdout to the upgrade and nowhere else.
  */
-export function remoteRoute(host: SshHost, options: { readonly sshBin?: string; readonly clock?: Clock } = {}): Route {
+export function remoteRoute(host: SshHost, { probes, ...options }: { readonly sshBin?: string; readonly clock?: Clock; readonly probes?: ProbeKeep } = {}): Route {
   const life = new AbortController()
   const { signal } = life
 
@@ -43,6 +43,7 @@ export function remoteRoute(host: SshHost, options: { readonly sshBin?: string; 
   const minted = mintWith(run, {
     machine: machineOf({ kind: 'remote', host }),
     unprobed: 'refuse',
+    ...(probes === undefined ? {} : { probes }),
     forward: async url => {
       const tunnel = tunnelOf(url, 'ws:')
       if (tunnel === null) throw new DialError('incompatible')

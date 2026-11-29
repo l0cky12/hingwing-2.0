@@ -19,6 +19,8 @@ const ATTACH = 'gateway attach --json --timeout 20'
 const ATTACH_START = 'gateway attach --json --start --timeout 75'
 const SERVE = 'gateway tickets --serve --json'
 const ACCEPTED = (ticket: number) => ({ origin: null, ticket, refused: null })
+const notServe = (calls: readonly string[]) => calls.filter(call => call !== SERVE)
+const serves = (calls: readonly string[]) => calls.filter(call => call === SERVE).length
 
 const routeTo = (held: FakeHost, options: Parameters<typeof remoteRoute>[1] = {}): Route =>
   closing(remoteRoute(FAKE_HOST, { sshBin: held.ssh, ...options }), route => route.dispose())
@@ -48,7 +50,8 @@ describe('remoteRoute, against the fake host and the loopback gateway', { timeou
     })
     expect(ignoringStartTimes(last)).toEqual(want)
     expect(gateway?.upgrades, 'one upgrade, with no Origin, on the ticket --serve minted after the one attach did').toEqual([ACCEPTED(1)])
-    expect(far?.calls).toEqual([PROBE, ATTACH_START, SERVE, 'relay 1'])
+    expect(notServe(far?.calls ?? [])).toEqual([PROBE, ATTACH_START, 'relay 1'])
+    expect(serves(far?.calls ?? [])).toBe(1)
   })
 
   it('reaches every profile through the ticket of --serve, and one profile on a Hermes that mints none', async () => {
@@ -76,7 +79,8 @@ describe('remoteRoute, against the fake host and the loopback gateway', { timeou
     await linkIs(hermes, 'waiting')
     await linkIs(hermes, 'online')
 
-    expect(far.calls).toEqual([PROBE, ATTACH_START, SERVE, 'relay 1', ATTACH, SERVE, 'relay 2'])
+    expect(notServe(far.calls)).toEqual([PROBE, ATTACH_START, 'relay 1', ATTACH, 'relay 2'])
+    expect(serves(far.calls)).toBe(2)
     expect(first.upgrades).toEqual([ACCEPTED(1)])
     expect(second.upgrades).toEqual([ACCEPTED(1)])
   })
@@ -89,12 +93,12 @@ describe('remoteRoute, against the fake host and the loopback gateway', { timeou
       return link.state === 'waiting' && link.attempt === 2
     })
     expect(hermes.link.get()).toMatchObject({ why: 'not-running', message: "Hermes isn't running." })
-    expect(far.calls).toEqual([PROBE, ATTACH_START, ATTACH])
+    expect(notServe(far.calls)).toEqual([PROBE, ATTACH_START, ATTACH])
 
     far.moveTo(await listen(errandGateway()))
     await hermes.run({ do: 'reconnect', start: true })
     await linkIs(hermes, 'online')
-    expect(far.calls).toEqual([PROBE, ATTACH_START, ATTACH, ATTACH_START, SERVE, 'relay 1'])
+    expect(notServe(far.calls)).toEqual([PROBE, ATTACH_START, ATTACH, ATTACH_START, 'relay 1'])
   })
 
   it('fails a dial whose attach named a port the tunnel does not reach as dropped', async () => {
@@ -132,7 +136,7 @@ describe('what a dial says when it cannot reach Hermes', { timeout: PATIENT_TEST
     const route = routeTo(far)
     await failureOf(route.dial({ start: false }))
     await failureOf(route.dial({ start: false }))
-    expect(far.calls).toEqual([PROBE, PROBE, ATTACH, ATTACH])
+    expect(notServe(far.calls)).toEqual([PROBE, PROBE, ATTACH, ATTACH])
   })
 })
 
@@ -150,7 +154,8 @@ describe('the processes of a route', { timeout: PATIENT_TEST_MS }, () => {
     route.dispose()
     await none(far)
     expect(await failureOf(route.dial({ start: true }))).toMatchObject({ kind: 'dropped' })
-    expect(far.calls).toEqual([PROBE, ATTACH_START, SERVE, 'relay 1'])
+    expect(notServe(far.calls)).toEqual([PROBE, ATTACH_START, 'relay 1'])
+    expect(serves(far.calls)).toBe(1)
   })
 
   it('ends the relay with its socket, with no dispose', async () => {
@@ -165,8 +170,7 @@ describe('the processes of a route', { timeout: PATIENT_TEST_MS }, () => {
     const far = await host('ok', await listen(errandGateway()), 'attach')
     const route = routeTo(far)
     const hermes = open(route)
-    await until('the attach to wait', () => far.calls.includes(ATTACH_START))
-    expect(far.running()).toHaveLength(1)
+    await until('the attach to wait, and the --serve beside it to end', () => far.calls.includes(ATTACH_START) && far.calls.includes(SERVE) && far.running().length === 1)
 
     await hermes.close()
     route.dispose()
