@@ -183,6 +183,21 @@ describe('send while a turn runs', () => {
       expect(sent(), 'the next message goes as the chat says').toEqual([['prompt.submit', { session_id: ID, text: 'then tag it', input_id: 'id-1' }]])
     })
 
+  it.each([['queue', 'prompt.submit'], ['steer', 'session.steer'], ['interrupt', 'session.redirect']] as const)(
+    'sends the next message as the chat\'s mode once a tune sets it to %s, as Settings and /busy do', async (to, method) => {
+      const { actor, event, command, sent, answer } = await stage()
+      event(started)
+      const tuned = command({ do: 'tune', sessionId: ID, set: 'busy', to })
+      await settle()
+      expect(sent()).toEqual([['config.set', { session_id: ID, key: 'busy', value: to }]])
+      await answer('config.set', { key: 'busy', value: to, scope: 'session' })
+      expect(await tuned).toEqual({ ok: true, value: undefined })
+      expect(actor.session.tuning.busy).toBe(to)
+      void command({ do: 'send', sessionId: ID, text: 'use the staging db' })
+      await settle()
+      expect(sent()).toMatchObject([[method, { session_id: ID, text: 'use the staging db' }]])
+    })
+
   it.each<BusyMode>(['steer', 'interrupt'])('queues a message with attachments whole in %s mode, and hands nothing to the turn', async busy => {
     const { event, tune, command, sent, answer, items } = await stage(UPLOADS)
     event(started)

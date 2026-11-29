@@ -22,4 +22,16 @@ export const isSettingsChord = (event: KeyboardEvent) =>
 export const sendsMessage = (event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>, sendKey: SendKey) =>
   event.key === 'Enter' && (sendKey === 'enter' ? !event.shiftKey : shortcutOf(event, MAC)?.id === 'send')
 
+/**
+ * Whether this keydown sends one message the other way while Hermes works: Ctrl+Enter, or Cmd+Enter on macOS, where Enter sends,
+ * and the same with Shift where that chord is the send key.
+ */
+export const sendsOpposite = (event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>, sendKey: SendKey) =>
+  event.key === 'Enter' && !event.altKey && event.shiftKey === (sendKey === 'modEnter') && (MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
+
+export const OPPOSITE_KEY: { readonly [K in SendKey]: { readonly shown: string; readonly aria: string } } = {
+  enter: { shown: `${COMMAND_KEY}+Enter`, aria: MAC ? 'Meta+Enter' : 'Control+Enter' },
+  modEnter: { shown: `${COMMAND_KEY}+Shift+Enter`, aria: MAC ? 'Meta+Shift+Enter' : 'Control+Shift+Enter' }
+}
+
 export const SEND_KEY_LABEL: { readonly [K in SendKey]: string } = { enter: 'Enter', modEnter: `${COMMAND_KEY}+Enter` }

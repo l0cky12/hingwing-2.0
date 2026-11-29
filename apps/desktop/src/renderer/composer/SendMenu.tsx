@@ -1,6 +1,6 @@
 import type { BusyMode } from '@highwing/hermes/domain'
 import { useId } from 'react'
-import type { Plan } from './busy'
+import { oppositeOf, type Plan } from './busy'
 import { usePopover } from './popover'
 
 const CHOICES = [
@@ -12,6 +12,8 @@ const CHOICES = [
 interface SendMenuProps {
   /** What a plain Send does in this chat, which the menu marks. */
   readonly chat: BusyMode
+  /** The chord that sends this message the other way from the chat's mode, which the menu shows by that choice. */
+  readonly opposite: { readonly shown: string; readonly aria: string }
   readonly disabled: boolean
   /** How this message would go if sent as `mode`. A choice that would not go as it says is off. */
   readonly planAs: (mode: BusyMode) => Plan
@@ -21,11 +23,12 @@ interface SendMenuProps {
 }
 
 /** Sends one message as a queue, a steer or an interrupt while Hermes works, and leaves the chat's own mode as it is. */
-export function SendMenu({ chat, disabled, planAs, onPick, onFocusIn }: SendMenuProps) {
+export function SendMenu({ chat, opposite, disabled, planAs, onPick, onFocusIn }: SendMenuProps) {
   const { shown, setOpen, anchor, button } = usePopover(!disabled)
   const popId = useId()
   const markId = useId()
   const offered = CHOICES.map(choice => ({ ...choice, on: planAs(choice.mode) === choice.plan }))
+  const other = oppositeOf(chat)
   const first = (offered.find(choice => choice.mode === chat && choice.on) ?? offered.find(choice => choice.on))?.mode
   const pick = (mode: BusyMode) => {
     setOpen(false)
@@ -45,9 +48,10 @@ export function SendMenu({ chat, disabled, planAs, onPick, onFocusIn }: SendMenu
           {offered.map(({ mode, label, on }) => (
             <button
               key={mode} type="button" className="choice" disabled={!on} autoFocus={mode === first}
-              aria-describedby={mode === chat ? markId : undefined} onClick={() => pick(mode)}
+              aria-describedby={mode === chat ? markId : undefined} aria-keyshortcuts={mode === other ? opposite.aria : undefined} onClick={() => pick(mode)}
             >
               <span>{label}</span>
+              {mode === other && <kbd aria-hidden="true">{opposite.shown}</kbd>}
               {mode === chat && <span className="mark" aria-hidden="true">✓</span>}
             </button>
           ))}
