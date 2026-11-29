@@ -145,6 +145,9 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `select-words <text>` | text | triple-clicks that text in the thread, as a user selects a paragraph |
 | `wheel <role> <name> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels | moves the pointer over that control and turns the wheel by `dy`, so whatever scrolls under it scrolls |
 | `hover-shot <text> <name>` | text, file stem | moves the pointer over that text in the thread and saves `<name>.png` and `<name>.aria.txt` as `shot` does, with the pointer left there, so the shot shows what hover reveals, such as a message's action row |
+| `point-above <role> <name> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels | moves the pointer onto that control, then straight up to `dy` px above its top edge, as a user moves onto the control's tooltip |
+| `pointer-shot <name>` | file stem | saves `<name>.png` and `<name>.aria.txt` as `shot` does, with the pointer left where it is |
+| `press-pointer` | none | presses and releases the mouse button where the pointer is, with no move first |
 | `right-click-words <text>` | text | right-clicks that text in the thread. Right after `select-words` on it, main records a menu with Copy |
 | `click-at <role> <name> <n>` | ARIA role, exact accessible name, a number | clicks the `n`th such control in page order, counting from 1, for a control the thread repeats on every turn |
 | `shot <name>` | file stem | moves the pointer off the page, then saves `<name>.png` and `<name>.aria.txt` |

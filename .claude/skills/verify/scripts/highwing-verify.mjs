@@ -156,6 +156,18 @@ const STEPS = {
       await shoot(ctx, name, { pointer: 'kept' })
     }
   },
+  'point-above': {
+    arity: 3,
+    run: async (ctx, role, name, dy) => {
+      const control = byRole(ctx.page, role, name)
+      await control.hover({ timeout: ctx.timeout })
+      const box = await control.boundingBox()
+      if (box === null) throw new Error(`${role} "${name}" has no box to point above`)
+      await ctx.page.mouse.move(box.x + box.width / 2, box.y - Number(dy))
+    }
+  },
+  'pointer-shot': { arity: 1, run: async (ctx, name) => shoot(ctx, name, { pointer: 'kept' }) },
+  'press-pointer': { arity: 0, run: async ctx => { await ctx.page.mouse.down(); await ctx.page.mouse.up() } },
   'right-click-words': { arity: 1, run: async (ctx, text) => ctx.page.locator('#scroll').getByText(text, { exact: false }).first().click({ button: 'right', timeout: ctx.timeout }) },
   type: {
     arity: 2,
