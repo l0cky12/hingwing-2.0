@@ -1,10 +1,10 @@
 # Find in chat
 
-Ctrl+F opens a find bar at the top right of the thread. Typing marks every match in the open chat, including text inside steps that are closed, messages handed to another bot with their replies, and side questions with their answers. Enter and Shift+Enter step through the matches, and a match in a closed step or group opens it. Escape, from the bar or the thread, shuts the rows find opened that you didn't close and open again, clears the marks and puts focus back in the composer.
+Ctrl+F opens a find bar at the top right of the thread. It does nothing while a modal is open, and with the bar open it puts focus back in the field and selects its text. Typing marks every match in the open chat, including text inside steps that are closed, messages handed to another bot with their replies, and side questions with their answers. Enter and Shift+Enter step through the matches, and a match in a closed step or group opens it. Escape, from the bar or the thread, shuts the rows find opened that you didn't close and open again, clears the marks and puts focus back in the composer.
 
 ## Sub-features
 
-- `find-count` shows nothing for an empty field, "No matches", "N matches" before stepping, and "i of N" after.
+- `find-count` shows nothing for an empty field, "No matches", "1 match" or "N matches" before stepping, and "i of N" after.
 - `find-step` moves to the next match with Enter or "Next match" and to the previous with Shift+Enter or "Previous match". Both wrap.
 - `find-open` opens the step, and its group, that holds the current match.
 - `find-marks` marks matches with the `find` and `find-current` highlights, with no extra elements.

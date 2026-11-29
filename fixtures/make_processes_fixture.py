@@ -2,7 +2,10 @@
 turn's end, with the `process.list` read that turn's end makes answered by five processes instead of one: the
 recorded docs server still running, and a test run that passed, a build that failed, a server stopped with
 `process.kill`, and a deploy whose command Hermes cut at 200 characters (tools/process_registry.py). The rows keep
-`process.list`'s recorded fields, so they go through the same parse as the recorded one.
+`process.list`'s recorded fields, so they go through the same parse as the recorded one. The output of each process
+that exited by itself ends with the two lines Hermes's shell wrapper prints after a command, its pipeline's status
+and the folder it ended in (tools/environments/base_session_env.py), which Hermes leaves in a background process's
+output.
 """
 import json
 from pathlib import Path
@@ -26,7 +29,17 @@ BUILD_TAIL = "".join(f"src/release/notes.ts({line},5): error TS2345: Argument of
 DEPLOY_TAIL = "".join(f"#{step} CACHED\n" for step in range(20, 37)) + " Container web  Started\n Container worker  Started\n"
 
 
+SHELL = "e8ceb5e238a0"
+
+
+def wrapped(tail, code):
+    return (f"{tail}\n__HERMES_PIPE_{SHELL}__{code}__HERMES_PIPE_{SHELL}__\n"
+            f"\n__HERMES_CWD_{SHELL}__/tmp/hermes-proto-work__HERMES_CWD_{SHELL}__\n")
+
+
 def ended(pid, command, code, why, ran_s, ago_s, tail):
+    if why == "exited":
+        tail = wrapped(tail, code)
     return {"session_id": pid, "command": command, "status": "exited", "exit_code": code,
             "started_epoch": STARTED - ago_s - ran_s, "exited_at": STARTED - ago_s, "completion_reason": why,
             "output_tail": tail}

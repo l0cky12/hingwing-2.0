@@ -1,6 +1,6 @@
 # Edit a message
 
-The user fixes a sent message and sends it again, or asks for a different answer to the last one. A pencil beside "Copy request" on every sent message puts its text back in the message box under the line "Editing a sent message" with a Cancel button, and Escape cancels the same way. Sending the edit removes that message and everything after it, in the thread and in Hermes's history, after a dialog that counts the later messages when there are any. "Regenerate" under the last reply sends the same text again with no dialog. Both are disabled while a turn runs or the chat is not live, and a refusal from Hermes shows in words under the composer with the thread unchanged.
+The user fixes a sent message and sends it again, or asks for a different answer to the last one. A pencil beside "Copy request" on every sent message puts its text back in the message box under the line "Editing a sent message" with a Cancel button, and Escape cancels the same way. Sending the edit removes that message and everything after it, in the thread and in Hermes's history, after a dialog that counts the later messages when there are any. "Regenerate" under the last reply sends the same text again with no dialog. Both are disabled while a turn runs, while a sent message is still waiting to go, while a rewrite is under way, or while the chat is not live, and a refusal from Hermes shows in words under the composer with the thread unchanged.
 
 ## Sub-features
 

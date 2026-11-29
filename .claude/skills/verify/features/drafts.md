@@ -1,6 +1,6 @@
 # Drafts
 
-Text typed in the message box and not sent stays with its chat. A click on another bot or chat and back finds it, and so does a quit, a crash or a reload. Main keeps each draft as one file in the `drafts` folder of Electron's `userData` directory, written about half a second after the last keystroke, and deletes it when its message is sent or the box is emptied. A chat with a draft says "Draft" under its title in the Chats column. A draft never reaches the gateway before Send.
+Text typed in the message box and not sent stays with its chat. A click on another bot or chat and back finds it, and so does a quit, a crash or a reload. Main keeps each draft as one file in the `drafts` folder of Electron's `userData` directory, written about half a second after the last keystroke, and deletes it when its message is sent or when the text, the attachments and the quote are all empty. A chat with a draft says "Draft" under its title in the Chats column. A draft never reaches the gateway before Send.
 
 ## Sub-features
 
@@ -23,7 +23,7 @@ Text typed in the message box and not sent stays with its chat. A click on anoth
 Preconditions:
 
 - A `--fixture` run keeps its user-data directory, `/tmp/highwing-verify-scratch/<run>/user-data`, for the next run with the same `--run` name. Reuse one name to restart the app. `$H cleanup --run <name>` empties it, and so does any `--fake-host` run.
-- `drafts <n>` reads that directory's `drafts` folder. It logs each file's key and text, so `steps.log` shows which chat a draft belongs to: `chat:<session>`, `bot:<profile>` for a bot's unstarted chat, or `new`.
+- `drafts <n>` reads that directory's `drafts` folder. It logs each file's key and text, so `steps.log` shows which chat a draft belongs to: `chat:<session>`, `bot:<profile>` for a bot's unstarted chat, `group:<id>` for a group chat, or `new`.
 - `--profiles fixtures/profiles/chats.json` gives Research no Bot Chat, so clicking Research shows its unstarted chat (`bot:research`), and three chats with sessions. The gateway forgets a chat a first message made when the run ends.
 - A run's `gateway-calls.jsonl` is emptied when the next run with the same name starts. Give a run whose calls you grep a name of its own.
 

@@ -30,7 +30,7 @@ Preconditions:
 ## Gotchas
 
 - The story waits for "Run once". Without it the turn never settles and Hermes never clears the warning.
-- The warning shows for about 1.8 s of recorded time before the approval card arrives, then stays while the card waits. Check it after `wait approval`.
+- The warning shows for about 0.2 s of recorded time before the approval card arrives, then stays while the card waits. Check it after `wait approval`.
 - The goal verdict arrives about 0.6 s after the turn settles, so `said` it before any `absent` or `shot` meant to show it.
 - The MoA round has aggregated by the time anything can be pressed, so its button reads "Asking 2 models Combining their answers". Click it with `/Asking/`.
 - The fixture's `chart.png` tool image does not load, and leaves a dot under "Used vision_analyze".
