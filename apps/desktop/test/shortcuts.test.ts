@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { botBeside, capsOf, matches, onPlatform, SHORTCUTS, shortcutOf, type Shortcut } from '../src/renderer/shortcuts'
+import { botBeside, capsOf, matches, onPlatform, SECTIONS, SHORTCUTS, shortcutOf, type Shortcut } from '../src/renderer/shortcuts'
 
 interface Press { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }
 
@@ -113,7 +113,18 @@ describe('capsOf', () => {
   })
 
   it('marks the group chat shortcut as bot mode only', () => {
-    expect(byId('newGroup').onlyIn).toBe('In bot mode')
+    expect(byId('newGroup').when).toBe('botMode')
+  })
+})
+
+describe('the shortcut sections', () => {
+  it.each(SECTIONS)('has a shortcut under %s', section => {
+    expect(SHORTCUTS.some(shortcut => shortcut.section === section)).toBe(true)
+  })
+
+  it('lists the table in section order', () => {
+    const order = SHORTCUTS.map(shortcut => SECTIONS.indexOf(shortcut.section))
+    expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 })
 

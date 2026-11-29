@@ -15,7 +15,7 @@ describe('settingsViewOf with no search', () => {
     ['notifications', 'Notifications', 'Which desktop notifications Highwing shows.', ['notice-asks', 'notice-replies', 'notice-jobs']],
     ['passwords', 'Password managers', 'The 1Password and Bitwarden logins each bot can use.', ['passwords']],
     ['permissions', 'Permissions', 'How Hermes asks before it runs a command, and which commands it always runs or never runs.', ['permissions', 'allowed', 'denied', 'add-rule']],
-    ['keys', 'Keyboard shortcuts', 'Each shortcut, and where in Highwing it works.', ['shortcuts', ...SHORTCUTS.map(({ id }) => `key:${id}`)]],
+    ['keys', 'Keyboard shortcuts', 'Each shortcut, grouped by what it acts on, and where in Highwing it works.', [...SHORTCUTS.map(({ id }) => `key:${id}`)]],
     ['usage', 'Usage', 'What this Hermes reports of its use.', ['usage']],
     ['about', 'About', 'The versions of Highwing and of the Hermes it talks to.', ['about-app', 'about-hermes']]
   ] as const)('shows the %s page alone, untitled, under its own heading and lede', (page, heading, lede, rows) => {
@@ -60,9 +60,9 @@ describe('settingsViewOf with a search', () => {
   it('lists matches from several pages in page order', () => {
     const view = settingsViewOf('keys', 'sidebar', 'idle')
     expect(view.pages).toEqual(['appearance', 'keys'])
-    expect([...view.rows]).toEqual(['sidebar', 'key:compactSidebar'])
-    expect(view.announcement).toBe('2 settings found for “sidebar”')
-    expect([...view.hits]).toEqual([['appearance', 1], ['keys', 1]])
+    expect([...view.rows]).toEqual(['sidebar', 'key:details', 'key:compactSidebar'])
+    expect(view.announcement).toBe('3 settings found for “sidebar”')
+    expect([...view.hits]).toEqual([['appearance', 1], ['keys', 2]])
   })
 
   it.each([
@@ -77,14 +77,14 @@ describe('settingsViewOf with a search', () => {
     ['Ctrl K', ['key:palette']],
     ['Ctrl + K', ['key:palette']],
     ['Cmd N', ['key:newChat', 'key:newGroup']],
-    ['ctrl', ['follow-up', 'send-key', 'shortcuts', ...KEYED]],
+    ['ctrl', ['follow-up', 'send-key', ...KEYED]],
     ["computer's light", ['theme']],
     ['command p', ['key:palette']],
     ['Ctrl+', ['send-key', ...KEYED]],
     ['ctrl +', ['send-key', ...KEYED]],
-    ['cmd', ['follow-up', 'send-key', 'shortcuts', ...KEYED]],
-    ['command', ['font-terminal', 'follow-up', 'send-key', 'permissions', 'allowed', 'denied', 'add-rule', 'shortcuts', ...KEYED]],
-    ['control', ['follow-up', 'send-key', 'shortcuts', ...KEYED]],
+    ['cmd', ['follow-up', 'send-key', ...KEYED]],
+    ['command', ['font-terminal', 'follow-up', 'send-key', 'permissions', 'allowed', 'denied', 'add-rule', ...KEYED]],
+    ['control', ['follow-up', 'send-key', ...KEYED]],
     ['Ctrl+,', ['key:settings']],
     ['ctrl /', ['key:sheet']],
     ['Ctrl 3', ['key:bot']],
@@ -113,7 +113,7 @@ describe('settingsViewOf with a search', () => {
     ['remove rule', ['allowed', 'denied']],
     ['add a rule', ['add-rule']],
     ['yolo', ['permissions', 'denied']],
-    ['show all', ['show-work', 'shortcuts']],
+    ['show all', ['show-work']],
     ['version', ['about-app', 'about-hermes']],
     ['font', ['font-interface', 'font-prompt', 'font-code', 'font-terminal']],
     ['typeface', ['font-interface', 'font-prompt', 'font-code', 'font-terminal']],
@@ -129,6 +129,12 @@ describe('settingsViewOf with a search', () => {
     ['motion', ['motion']]
   ] as const)('finds %j by each of its words, wherever they sit in a row', (query, rows) => {
     expect([...settingsViewOf('appearance', query, 'idle').rows]).toEqual(rows)
+  })
+
+  it('shows only the three zoom shortcuts for zoom', () => {
+    const view = settingsViewOf('connection', 'zoom', 'idle')
+    expect([...view.rows]).toEqual(['key:zoomIn', 'key:zoomOut', 'key:zoomReset'])
+    expect(view.pages).toEqual(['keys'])
   })
 
   it('matches every row of a page by the page name', () => {

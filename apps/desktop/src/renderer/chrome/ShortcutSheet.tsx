@@ -1,8 +1,6 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react'
 import { isShortcut, MAC } from '../keys'
-import { capsOf, SHORTCUTS } from '../shortcuts'
-
-const GROUPS = [...new Set(SHORTCUTS.map(shortcut => shortcut.group))]
+import { capsOf, SECTIONS, SHORTCUTS, WHEN } from '../shortcuts'
 
 /** `back` is what had focus when the sheet opened. */
 export function ShortcutSheet({ back, onClose }: { readonly back: Element | null; readonly onClose: () => void }) {
@@ -40,13 +38,13 @@ export function ShortcutSheet({ back, onClose }: { readonly back: Element | null
     >
       <div className="shortcut-body">
         <h2 id={heading}>Keyboard shortcuts</h2>
-        {GROUPS.map(group => (
-          <section key={group} aria-label={group}>
-            <h3>{group}</h3>
+        {SECTIONS.map(section => (
+          <section key={section} aria-label={section}>
+            <h3>{section}</h3>
             <ul>
-              {SHORTCUTS.filter(shortcut => shortcut.group === group).map(shortcut => (
+              {SHORTCUTS.filter(shortcut => shortcut.section === section).map(shortcut => (
                 <li key={shortcut.id}>
-                  <span>{shortcut.label}{shortcut.onlyIn !== null && <span className="where">{shortcut.onlyIn}</span>}</span>
+                  <span>{shortcut.label}<span className="where">{WHEN[shortcut.when]}</span></span>
                   <span className="keys">{capsOf(shortcut, MAC).map(cap => <kbd key={cap}>{cap}</kbd>)}</span>
                 </li>
               ))}

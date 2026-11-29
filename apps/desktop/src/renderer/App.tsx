@@ -198,7 +198,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
   const paned = (preview?.state === 'open' || computer !== null) && !covered
   const compact = mode === 'bots' && width === 'compact'
   // Settings floats over the window, which stays mounted and inert, so the chat keeps its scroll and draft.
-  // The sheet sits outside the window because Show all opens it from Settings, and a dialog in an inert window is inert.
+  // The sheet sits outside the window because Ctrl+/ can open it over Settings, and a dialog in an inert window is inert.
   return (
     <>
       <div ref={root} className="window" hidden={hidden} inert={settings !== null} data-preview={paned ? (computer === null && preview?.state === 'open' ? preview.layout : 'beside') : undefined} data-compact={compact || undefined}>
@@ -215,7 +215,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
       </div>
       {settings !== null && (
         <div className="settings-layer" hidden={hidden}>
-          <Settings setup={settings} mode={mode} theme={theme} accent={accent} onRequestClose={close} onShowShortcuts={openSheet} />
+          <Settings setup={settings} mode={mode} theme={theme} accent={accent} onRequestClose={close} />
         </div>
       )}
       {sheet !== null && <ShortcutSheet back={sheet.back} onClose={() => setSheet(null)} />}
