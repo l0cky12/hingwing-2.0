@@ -159,9 +159,10 @@ function Editor({ setup, view, onFold }: { readonly setup: CardSetup; readonly v
   useLayoutEffect(() => {
     (field.current ?? kinds.current?.querySelector<HTMLInputElement>('input:checked'))?.focus()
   }, [])
-  // The check disabled the form, which dropped focus.
+  // The check disabled the form, which drops focus. Chromium drops it from Connect at its next frame, which a quick failure can beat.
   useLayoutEffect(() => {
-    if (setup.at === 'failed' && document.activeElement === document.body) (CHOICES[kindOf(setup.target)].field !== null ? field : connect).current?.focus()
+    const dropped = document.activeElement === document.body || document.activeElement === connect.current
+    if (setup.at === 'failed' && dropped) (CHOICES[kindOf(setup.target)].field !== null ? field : connect).current?.focus()
   }, [setup])
 
   const submit = (event: FormEvent) => {
