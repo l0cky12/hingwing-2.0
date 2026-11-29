@@ -2,8 +2,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
-import { delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
+import { basename, delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -12,9 +12,13 @@ const MAIN_JS = join(DESKTOP, 'out/main/index.js')
 const BROWSER_JS = join(dirname(fileURLToPath(import.meta.url)), 'sign-in-browser.mjs')
 const EVIDENCE_ROOT = '/tmp/highwing-verify'
 const SCRATCH_ROOT = '/tmp/highwing-verify-scratch'
+const PACKAGED_ROOT = join(REPO, 'node_modules/.cache/highwing-verify')
 const REFERENCE = join(REPO, 'docs/design/reference')
 const SIZE = { width: 1180, height: 860 }
 const QUIT_MS = 5_000
+/** The main process aborts within milliseconds once its GPU process can't be started again. */
+const LAUNCHER_SETTLE_MS = 2_000
+const LOGOUT_MS = 20_000
 const VIDEO_HOLD_MS = 700
 const requireDesktop = createRequire(join(DESKTOP, 'package.json'))
 
@@ -338,6 +342,39 @@ const STEPS = {
       log(ctx, `  the page draws ${drawn.palette}: --paper ${drawn.paper}, --graphite ${drawn.graphite}, body ${drawn.body}, ${drawn.diagrams - drawn.stale} of ${drawn.diagrams} diagram(s) in its colors`)
       if (drawn.palette !== palette) throw new Error(`the page still draws ${drawn.palette} after ${ctx.timeout} ms`)
       if (drawn.stale > 0) throw new Error(`${drawn.stale} diagram(s) are still drawn in the other palette after ${ctx.timeout} ms`)
+    }
+  },
+  'end-launcher': {
+    arity: 0,
+    run: async ctx => {
+      const unit = ctx.launch.launcher?.unit
+      if (!unit) throw new Error('"end-launcher" needs --launcher, which launches the app from a scope of its own')
+      const held = scopeProcesses(unit)
+      const own = unitOf(ctx.pid)
+      spawnSync('systemctl', ['--user', 'stop', unit], { stdio: 'ignore' })
+      log(ctx, `  stopped ${unit}, which held ${held} process(es). The app's main process is in ${own}`)
+      await new Promise(done => setTimeout(done, LAUNCHER_SETTLE_MS))
+      const answered = alive(ctx.pid) && await Promise.race([ctx.app.evaluate(() => true).catch(() => false), new Promise(done => setTimeout(() => done(false), ctx.timeout))])
+      if (!answered) throw new Error(`the app (pid ${ctx.pid}) exited when ${unit}, the scope it was launched from, stopped`)
+    }
+  },
+  'log-out': {
+    arity: 0,
+    run: async ctx => {
+      if (!ctx.launch.launcher) throw new Error('"log-out" needs --launcher, which launches the app from a scope of its own')
+      const main = ctx.app.process()
+      const exited = new Promise(done => main.exitCode !== null || main.signalCode !== null ? done() : main.once('exit', () => done()))
+      const units = [...new Set(processTree(ctx.pid).flatMap(pid => {
+        try { return [unitOf(pid)] } catch { return [] }
+      }))]
+      // The main process comes first in the tree, so its scope's stop is queued first. A logout stops them all in one transaction.
+      spawnSync('systemctl', ['--user', 'stop', '--no-block', ...units], { stdio: 'ignore' })
+      const started = Date.now()
+      await Promise.race([exited, new Promise(done => setTimeout(done, LOGOUT_MS))])
+      log(ctx, `  stopped ${units.join(' and ')}, as a logout stops them`)
+      if (main.exitCode === null && main.signalCode === null) throw new Error(`the app (pid ${ctx.pid}) did not quit within ${LOGOUT_MS} ms of its scopes stopping`)
+      if (main.signalCode !== null || main.exitCode !== 0) throw new Error(`the app (pid ${ctx.pid}) ended by ${main.signalCode ?? `exit code ${main.exitCode}`} when its scopes stopped${main.signalCode === 'SIGTRAP' ? '. main.log says why' : ''}`)
+      log(ctx, `  the app quit with exit code 0 after ${Date.now() - started} ms`)
     }
   },
   relaunch: {
@@ -973,6 +1010,55 @@ const pngSize = path => {
 
 const alive = pid => {
   try { process.kill(pid, 0); return true } catch { return false }
+}
+
+/** A process and every process under it, the main process first. */
+function processTree(root) {
+  const parents = new Map()
+  for (const entry of readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry)) continue
+    try {
+      const stat = readFileSync(`/proc/${entry}/stat`, 'utf8')
+      parents.set(Number(entry), Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]))
+    } catch {}
+  }
+  const tree = [root]
+  for (let i = 0; i < tree.length; i++) for (const [pid, parent] of parents) if (parent === tree[i]) tree.push(pid)
+  return tree
+}
+
+const unitOf = pid => readFileSync(`/proc/${pid}/cgroup`, 'utf8').trim().split('/').pop()
+
+function scopeProcesses(unit) {
+  const group = spawnSync('systemctl', ['--user', 'show', '--property=ControlGroup', '--value', unit], { encoding: 'utf8' }).stdout.trim()
+  const procs = join('/sys/fs/cgroup', group, 'cgroup.procs')
+  return group !== '' && existsSync(procs) ? readFileSync(procs, 'utf8').split('\n').filter(Boolean).length : 0
+}
+
+/** The app laid out as the Arch package installs it: Electron's files, its binary hard-linked as highwing, and the staged build in resources/app. Chromium names its systemd scope after the app found there. It sits beside node_modules, because a hard link can't reach /tmp. */
+function packagedApp(runId, electron) {
+  const dir = join(PACKAGED_ROOT, runId)
+  const dist = dirname(electron)
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(join(dir, 'resources'), { recursive: true })
+  for (const entry of readdirSync(dist)) if (entry !== basename(electron) && entry !== 'resources') symlinkSync(join(dist, entry), join(dir, entry))
+  for (const entry of readdirSync(join(dist, 'resources'))) if (entry !== 'default_app.asar') symlinkSync(join(dist, 'resources', entry), join(dir, 'resources', entry))
+  linkSync(electron, join(dir, 'highwing'))
+  const staged = spawnSync(process.execPath, [join(REPO, 'scripts/package-linux.mjs'), join(dir, 'resources/app'), '--app', DESKTOP], { cwd: REPO, encoding: 'utf8' })
+  if (staged.status !== 0) fail(`package-linux could not stage the build: ${staged.stderr.trim()}`)
+  return join(dir, 'highwing')
+}
+
+/** The Arch package's launcher, started from a scope of its own as a terminal or an agent session starts it, so end-launcher can stop that scope. */
+function launcherFor(scratch, runId, electron) {
+  const unit = `highwing-verify-${runId.replace(/[^A-Za-z0-9_.-]/g, '_')}-launcher.scope`
+  const binary = packagedApp(runId, electron)
+  const wrapper = join(scratch, 'highwing.sh')
+  writeFileSync(wrapper, readFileSync(join(REPO, 'packaging/arch/highwing.sh'), 'utf8').replaceAll('/usr/lib/highwing/highwing', binary))
+  const shim = join(scratch, 'launch.sh')
+  writeFileSync(shim, `#!/usr/bin/bash\nexec systemd-run --user --scope --quiet --collect --unit=${unit} -- "${wrapper}" "$@"\n`)
+  for (const script of [wrapper, shim]) chmodSync(script, 0o755)
+  return { unit, shim }
 }
 
 const instances = () => existsSync(SCRATCH_ROOT)
@@ -1828,12 +1914,13 @@ async function launchApp(ctx) {
 async function quitApp(ctx) {
   await Promise.race([ctx.app.close().catch(() => {}), new Promise(done => setTimeout(done, QUIT_MS))])
   if (alive(ctx.pid)) process.kill(ctx.pid, 'SIGKILL')
+  if (ctx.launch.launcher) spawnSync('systemctl', ['--user', 'stop', ctx.launch.launcher.unit], { stdio: 'ignore' })
   rmSync(join(ctx.launch.scratch, 'pid'), { force: true })
 }
 
 async function run(argv) {
   ownDisplay()
-  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
+  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
   const steps = parseSteps(rest)
   const scenario = options['fake-host']
   const webScenario = options['fake-webapp']
@@ -1844,6 +1931,8 @@ async function run(argv) {
   if (!scenario && !byAddress && options.saved) fail('--saved needs --fake-host, --fake-webapp or --webapp-url: without one the app would run the real ssh, tailscale and hermes')
   if (!scenario && options['hold-at']) fail('--hold-at needs --fake-host, because it holds one of the fake machine\'s tools')
   if (realUrl && options.fixture) fail('--webapp-url reaches a real gateway, which plays no fixture')
+  if (options.launcher && (scenario || byAddress)) fail('--launcher needs --fixture: the fake machine and the Webapp runs give the app a PATH with no systemd-run')
+  if (options.launcher && spawnSync('systemctl', ['--user', 'show', '--property=Version'], { stdio: 'ignore' }).status !== 0) fail('--launcher needs a systemd user manager, which starts the scope the app is launched from')
   if (options['login-form'] && !webScenario) fail('--login-form needs --fake-webapp, because it puts Hermes\'s password form in front of the fake')
   if (options.keyring && !KEYRINGS.includes(options.keyring)) fail(`unknown --keyring "${options.keyring}". Known: ${KEYRINGS.join(', ')}`)
   if (options.keyring && !byAddress) fail('--keyring needs --fake-webapp or --webapp-url, because only a sign-in to a gateway address is kept')
@@ -1965,12 +2054,13 @@ async function run(argv) {
   const gateway = host ? `the fake host "${scenario}" as the whole PATH, saved connection "${options.saved ?? 'none'}"`
     : byAddress ? `${webScenario ? `the fake Webapp "${webScenario}"${options['login-form'] ? " behind Hermes's password form" : ''}` : 'a real Webapp'} at ${ctx.web.url}, no tool on the PATH, saved connection "${options.saved ?? 'none'}", ${options.keyring ? `the ${options.keyring} keyring` : 'no keyring'}`
       : `HIGHWING_FIXTURE=${fixture}`
-  log(ctx, `run ${runId}: launching on ${process.env.DISPLAY} with ${gateway}${ctx.bus ? `, a desktop bus of its own set to ${options['system-theme']}` : ''}${Object.keys(media).length > 0 ? `, emulating ${JSON.stringify(media)}` : ''}${options.arg === undefined ? '' : `, with the argument ${JSON.stringify(options.arg)}`}`)
+  log(ctx, `run ${runId}: launching on ${process.env.DISPLAY} with ${gateway}${ctx.bus ? `, a desktop bus of its own set to ${options['system-theme']}` : ''}${Object.keys(media).length > 0 ? `, emulating ${JSON.stringify(media)}` : ''}${options.arg === undefined ? '' : `, with the argument ${JSON.stringify(options.arg)}`}${options.launcher ? ', through packaging/arch/highwing.sh from a scope of its own' : ''}`)
   const executable = electronBinary() ?? fail('electron binary missing; run doctor')
+  const launcher = options.launcher ? launcherFor(scratch, runId, executable) : null
   // Without the system keyring a run must not reach the desktop's own, which could ask the user to unlock it.
-  const args = [MAIN_JS, '--ozone-platform=x11', '--force-device-scale-factor=1', '--disable-gpu', `--user-data-dir=${userData}`, ...(byAddress && options.keyring !== 'system' ? ['--password-store=basic'] : []),
+  const args = [...(launcher ? [] : [MAIN_JS]), '--ozone-platform=x11', '--force-device-scale-factor=1', '--disable-gpu', `--user-data-dir=${userData}`, ...(byAddress && options.keyring !== 'system' ? ['--password-store=basic'] : []),
     ...(options.microphone === undefined ? [] : ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${resolve(process.cwd(), options.microphone)}`])]
-  ctx.launch = { executable, args, arg: options.arg, cwd: REPO, env, evidence, scratch, media, options, secondPid: join(scratch, 'second-pid') }
+  ctx.launch = { executable: launcher?.shim ?? executable, launcher, args, arg: options.arg, cwd: REPO, env, evidence, scratch, media, options, secondPid: join(scratch, 'second-pid') }
   const stopBrowsing = ctx.web === null ? () => {} : browseSignIns(ctx, signsInOnPage ? (url, n) => signInOnPage(ctx, url, n) : async url => ctx.web.tell(`browse ${url}`))
   let failed = null
   try {
@@ -2094,6 +2184,7 @@ function cleanup(argv) {
     }
     if (!resolve(scratch).startsWith(`${SCRATCH_ROOT}/`)) fail(`refusing to remove ${scratch}`)
     rmSync(scratch, { recursive: true, force: true })
+    if (resolve(PACKAGED_ROOT, runId).startsWith(`${PACKAGED_ROOT}/`)) rmSync(join(PACKAGED_ROOT, runId), { recursive: true, force: true })
     console.log(`removed ${scratch}`)
   }
 }

@@ -196,13 +196,15 @@ app.whenReady().then(async () => {
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.
+  // With nothing left to write, close() settles in the microtasks Electron runs before the will-quit emit returns. Electron still
+  // counts itself as quitting then and ignores app.quit(), so the quit waits for the next task.
   let settled = false
   app.on('will-quit', event => {
     if (settled) return
     event.preventDefault()
     void close().finally(() => {
       settled = true
-      app.quit()
+      setImmediate(() => app.quit())
     })
   })
 })
