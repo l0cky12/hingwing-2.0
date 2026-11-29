@@ -343,9 +343,9 @@ export function Settings({ setup, mode, theme, accent, onRequestClose, onShowSho
   }
 
   return (
-    <div className="settings">
+    <div className="settings" role="dialog" aria-modal="true" aria-labelledby={`${ids}-settings`}>
       <div className="settings-side">
-        <div className="settings-head"><h1 ref={heading} tabIndex={-1}>Settings</h1></div>
+        <div className="settings-head"><h1 ref={heading} id={`${ids}-settings`} tabIndex={-1}>Settings</h1></div>
         <div className="settings-search">
           <Search />
           <input

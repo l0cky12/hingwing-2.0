@@ -79,14 +79,30 @@ function useSwitchModeKeepingFocus(mode: Mode) {
   return { root, pick }
 }
 
+const canHoldFocus = (element: Element | null): element is HTMLElement =>
+  element instanceof HTMLElement && element !== document.body && element.isConnected && element.closest('[hidden]') === null
+  && element.checkVisibility() && !element.matches(':disabled')
+
 function useCloseSettings(shown: boolean) {
   const settingsButton = useRef<HTMLButtonElement>(null)
+  const opener = useRef<Element | null>(null)
   const closing = useRef(false)
+  useEffect(() => {
+    if (shown) return
+    // Settings' heading takes focus while this listener is still on, and is not what opened it.
+    const note = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.closest('.settings-layer') === null) opener.current = event.target
+    }
+    window.addEventListener('focusin', note)
+    return () => window.removeEventListener('focusin', note)
+  }, [shown])
   useLayoutEffect(() => {
     if (shown || !closing.current) return
     closing.current = false
+    const back = opener.current
     const button = settingsButton.current
-    if (button?.checkVisibility() === true) button.focus()
+    if (canHoldFocus(back)) back.focus()
+    else if (button?.checkVisibility() === true) button.focus()
     else composerBox()?.focus()
   }, [shown])
   const close = useCallback(() => {
@@ -120,10 +136,6 @@ function useSettingsChord(target: Target | null, settingsOpen: boolean) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [target, settingsOpen])
 }
-
-const canHoldFocus = (element: Element | null): element is HTMLElement =>
-  element instanceof HTMLElement && element !== document.body && element.isConnected && element.closest('[hidden]') === null
-  && element.checkVisibility() && !element.matches(':disabled')
 
 const FALLBACKS = ['.settings .change', '.settings > h2', '.composer textarea']
 const fallbackFocus = () => FALLBACKS.map(selector => document.querySelector(selector)).find(canHoldFocus) ?? null
@@ -185,21 +197,29 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
   const computer = useComputerShown() && !covered ? screen ?? null : null
   const paned = (preview?.state === 'open' || computer !== null) && !covered
   const compact = mode === 'bots' && width === 'compact'
+  // Settings floats over the window, which stays mounted and inert, so the chat keeps its scroll and draft.
+  // The sheet sits outside the window because Show all opens it from Settings, and a dialog in an inert window is inert.
   return (
-    <div ref={root} className="window" hidden={hidden} data-preview={paned ? (computer === null && preview?.state === 'open' ? preview.layout : 'beside') : undefined} data-compact={compact || undefined} data-settings={settings !== null || undefined}>
-      {mode === 'bots' && <BotsSidebar head={<NewChatButton />} compact={compact} foot={foot} />}
-      {mode === 'chats' && <ChatsSidebar head={<><SearchField onSearch={onSearch} /><NewChatButton /><BotPicker /></>} foot={foot} />}
-      <div key="screen" className="screen" hidden={covered}>
-        <ChatScreen target={target} />
+    <>
+      <div ref={root} className="window" hidden={hidden} inert={settings !== null} data-preview={paned ? (computer === null && preview?.state === 'open' ? preview.layout : 'beside') : undefined} data-compact={compact || undefined}>
+        {mode === 'bots' && <BotsSidebar head={<NewChatButton />} compact={compact} foot={foot} />}
+        {mode === 'chats' && <ChatsSidebar head={<><SearchField onSearch={onSearch} /><NewChatButton /><BotPicker /></>} foot={foot} />}
+        <div key="screen" className="screen" hidden={aside !== null && settings === null}>
+          <ChatScreen target={target} />
+        </div>
+        {aside?.at === 'tasks' && settings === null && <Tasks onClose={closeAside} />}
+        {aside?.at === 'connectors' && settings === null && <Connectors onClose={closeAside} />}
+        <DraftSweep />
+        <Shortcuts onSheet={openSheet} onTasks={openTasks} />
+        {computer !== null ? <ComputerView view={computer} /> : paned && preview?.state === 'open' && <Preview preview={preview} />}
       </div>
-      {aside?.at === 'tasks' && settings === null && <Tasks onClose={closeAside} />}
-      {aside?.at === 'connectors' && settings === null && <Connectors onClose={closeAside} />}
-      {settings !== null && <Settings setup={settings} mode={mode} theme={theme} accent={accent} onRequestClose={close} onShowShortcuts={openSheet} />}
-      <DraftSweep />
-      <Shortcuts onSheet={openSheet} onTasks={openTasks} />
+      {settings !== null && (
+        <div className="settings-layer" hidden={hidden}>
+          <Settings setup={settings} mode={mode} theme={theme} accent={accent} onRequestClose={close} onShowShortcuts={openSheet} />
+        </div>
+      )}
       {sheet !== null && <ShortcutSheet back={sheet.back} onClose={() => setSheet(null)} />}
-      {computer !== null ? <ComputerView view={computer} /> : paned && preview?.state === 'open' && <Preview preview={preview} />}
-    </div>
+    </>
   )
 }
 
