@@ -29,7 +29,7 @@ computer needs `ssh`.
 | --- | --- | --- |
 | Probe | `hermes gateway tickets --probe --json` | In the setup check, and before the first dial to a machine whose answer Highwing has not kept for its installed Hermes build |
 | Attach | `hermes gateway attach --json --timeout 20` | Before every dial |
-| Attach and start | `hermes gateway attach --json --start --timeout 75` | Before the first dial after launch, and when you press Start Hermes. With a kept probe answer, only once an attach without `--start` has named this login's session and found no gateway running |
+| Attach and start | `hermes gateway attach --json --start --timeout 75` | Before the first dial after launch, and when you press Start Hermes. When the dial did not run the probe itself, only once an attach without `--start` has named this login's session as not a Windows service session and refused |
 | Ticket | `hermes gateway tickets --serve --json` | With each attach, at the same time, when the probe lists `interactive` |
 | Forward | `ssh -W 127.0.0.1:<port>` to the port that attach named | For each dial |
 
@@ -37,11 +37,14 @@ Highwing runs the same probe, attach and ticket commands for the Hermes on this
 computer, with no ssh and no forward. See `packages/hermes/src/wire/tickets.ts`.
 
 Highwing keeps each machine's probe answer in `probes.json` in its settings
-folder, with the build that attach names as `client_code_sha`. A later launch
-skips the probe while attach names the same build. When attach names another
+folder, with the build that attach names as `client_code_sha`. It keeps only an
+answer that lists `interactive`. A later launch skips the probe while attach
+names the same build. When attach names another
 build, or a different `start_context.windows_service_session`, Highwing forgets
-the answer and probes again before it dials. A kept answer may be another
-login's, so its first attach never passes `--start` (client rule 2). A Hermes
+the answer and probes again before it dials. An answer the dial did not probe
+itself may be another login's, so its first attach never passes `--start`
+(client rule 2). When that attach is refused and names a normal login, the dial
+runs `attach --start`. When it names no session, the dial probes again first. A Hermes
 whose attach names no build is probed once per launch, as before, and again
 once its attach starts to name one.
 

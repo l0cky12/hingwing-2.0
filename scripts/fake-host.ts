@@ -33,6 +33,7 @@ const gateway = new ScriptedGateway(loadFixture(fixture), {
 const host = await fakeHost(scenario as ScenarioName, await loopback(gateway, systemClock), {
   ...(hold === undefined ? {} : { holdAt: hold as Hold }), ...(hermesMs === undefined ? {} : { hermesMs })
 })
-console.log(JSON.stringify({ bin: host.bin, host: FAKE_HOST }))
 const stop = () => void host.close().then(() => process.exit(0))
+// Before the line that says the host is up: a caller may signal as soon as it reads it.
 process.once('SIGTERM', stop).once('SIGINT', stop)
+console.log(JSON.stringify({ bin: host.bin, host: FAKE_HOST }))

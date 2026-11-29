@@ -44,6 +44,7 @@ export function remoteRoute(host: SshHost, { probes, ...options }: { readonly ss
     machine: machineOf({ kind: 'remote', host }),
     unprobed: 'refuse',
     ...(probes === undefined ? {} : { probes }),
+    ...(options.clock === undefined ? {} : { clock: options.clock }),
     forward: async url => {
       const tunnel = tunnelOf(url, 'ws:')
       if (tunnel === null) throw new DialError('incompatible')

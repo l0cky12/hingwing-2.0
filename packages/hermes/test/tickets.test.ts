@@ -7,6 +7,7 @@ import { FAKE_BUILD, type HermesRun, type ScenarioName } from '../src/testing/fa
 import type { FarFile } from '../src/domain/library'
 import { ASK_NATIVE_HTTP, ATTACH, PROBE, SERVE, type HermesArgs, type SshRun } from '../src/wire/ssh'
 import { callWith, downloadWith, mintWith, transcribeWith, type KeptProbe, type MintOptions, type ProbeKeep, type RunHermes } from '../src/wire/tickets'
+import { manualClock } from '../src/testing/clock'
 import { closing, errandGateway, host, listen, until } from './support/host'
 
 const failureOf = (dial: Promise<unknown>) => dial.then(
@@ -148,6 +149,58 @@ describe('mintWith', () => {
     expect(far.calls()).toEqual([RETRY, SERVE_RAN, START, SERVE_RAN])
   })
 
+  it('starts the gateway on Start once an attach names the login an earlier dial confirmed and finds none running', async () => {
+    const absent = out({ state: 'absent', message: 'gateway absent: not ready', client_code_sha: 'b-1', start_context: { windows_service_session: false } }, 5)
+    const far = machine({ attach: [attachedOn('b-1'), absent, attachedOn('b-1')], serve: [TICKET, SERVE_ABSENT, TICKET] })
+    await far.mint({ start: false })
+    expect(await far.mint({ start: true })).toMatchObject({ reach: 'host' })
+    expect(far.calls()).toEqual([PROBE_RAN, RETRY, SERVE_RAN, RETRY, SERVE_RAN, START, SERVE_RAN])
+  })
+
+  it.each<[string, SshRun]>([
+    ['names no session', out({ state: 'absent', client_code_sha: 'b-1' }, 5)],
+    ['names a Windows service session', out({ state: 'absent', client_code_sha: 'b-1', start_context: { windows_service_session: true } }, 5)]
+  ])('probes again before it starts anything when a kept answer\'s refused attach %s', async (_what, refused) => {
+    const keep = keptIn(KEPT)
+    const far = machine({ probe: [PROBED], attach: [refused, attachedOn('b-1')], serve: [SERVE_ABSENT, TICKET] }, { probes: keep })
+    await far.mint({ start: true }).catch(() => {})
+    expect(far.calls()[0], 'the first attach starts nothing').toBe(RETRY)
+    expect(far.calls()).toContain(PROBE_RAN)
+  })
+
+  it.each([[4, 'auth'], [6, 'draining'], [3, 'incompatible']])('goes on to attach --start after a kept answer\'s attach exits %i, as an attach with --start would have', async code => {
+    const refused = out({ state: 'refused', client_code_sha: 'b-1', start_context: { windows_service_session: false } }, code)
+    const far = machine({ attach: [refused, attachedOn('b-1')], serve: [SERVE_ABSENT, TICKET] }, { probes: keptIn(KEPT) })
+    expect(await far.mint({ start: true })).toMatchObject({ reach: 'host' })
+    expect(far.calls()).toEqual([RETRY, SERVE_RAN, START, SERVE_RAN])
+  })
+
+  it('asks --serve again when attach took long enough for the ticket beside it to near the end of its life', async () => {
+    const clock = manualClock()
+    const ran: string[] = []
+    const run: RunHermes = async args => {
+      ran.push(args.join(' '))
+      if (args === PROBE) return PROBED
+      if (args === SERVE) return ran.filter(call => call === SERVE_RAN).length === 1 ? served({ id: 1, ok: true, ticket: 'old' }) : TICKET
+      await clock.advance(16_000)
+      return ATTACHED
+    }
+    const minted = await mintWith(run, { machine: 'hermes-host', unprobed: 'refuse', forward: async url => url, clock })({ start: true })
+    expect(minted.protocols).toEqual(['hermes-gateway-v1', 'hermes-gateway-ticket.everyone'])
+    expect(ran).toEqual([PROBE_RAN, START, SERVE_RAN, SERVE_RAN])
+  })
+
+  it('fails as dropped when both runs of --serve answer unsupported_purpose from another gateway, so the retry attaches again', async () => {
+    const far = machine({ serve: [served({ id: 1, ok: false, error: { code: 'unsupported_purpose' } }, 'i-0')] })
+    expect(await failureOf(far.mint({ start: false }))).toMatchObject({ kind: 'dropped' })
+  })
+
+  it('keeps no answer that lists no interactive ticket, so an update between the probe and attach cannot leave every later launch on one profile', async () => {
+    const keep = keptIn()
+    await machine({ probe: [out({ protocol: 1, purposes: ['native-http'] })], attach: [attachedOn('b-1')] }, { probes: keep }).mint({ start: true })
+    expect(keep.saves).toBe(0)
+  })
+
   it('probes again when a Hermes that named no build starts to name one, so an older build\'s answer is never kept for it', async () => {
     const keep = keptIn()
     const far = machine({ probe: [out({ protocol: 1, purposes: ['native-http'] }), PROBED], attach: [ATTACHED, attachedOn('b-1')] }, { probes: keep })
@@ -250,7 +303,7 @@ describe('liveRoute, against the fake hermes of this computer', () => {
 
   it('opens a socket that reaches every profile, on the ticket --serve minted', async () => {
     const { calls, ...rest } = await dialed('ok')
-    expect(rest).toEqual({ reach: 'host', upgrades: [{ origin: null, ticket: 1, refused: null }] })
+    expect(rest, 'the ticket --serve minted, which reaches every profile').toEqual({ reach: 'host', upgrades: [{ origin: null, ticket: expect.any(Number), refused: null }] })
     expect(calls[0]).toBe(PROBE_RAN)
     expect(calls.slice(1).toSorted(), 'attach and --serve, side by side').toEqual([START, SERVE_RAN])
   })

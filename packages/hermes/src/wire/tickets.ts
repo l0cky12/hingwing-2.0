@@ -4,7 +4,7 @@
  * one on another machine.
  */
 import { CHECK_FAILURES } from '../domain/reach'
-import { DialError, dialWith, EXIT_KINDS, GATEWAY_PROTOCOL, profiled, TICKET_PREFIX, TicketRefused, type CallHermes, type Clock, type HermesAsk, type Mint } from './link'
+import { DialError, dialWith, EXIT_KINDS, GATEWAY_PROTOCOL, profiled, systemClock, TICKET_PREFIX, TicketRefused, type CallHermes, type Clock, type HermesAsk, type Mint } from './link'
 import { cantReach, DOWNLOAD_FIRST_BYTE_MS, downloadAsk, downloadedOf, unminted, WHOLE_DOWNLOAD_MS, type Download } from './download'
 import { askWithTicket, sendWithTicket } from './native-http'
 import type { Route } from './remote'
@@ -23,6 +23,8 @@ const PROBE_MS = 20_000
 /** attach's own `--timeout`, plus ssh's ConnectTimeout and room to exit. */
 const ATTACH_MS = { start: 90_000, retry: 35_000 } as const
 const SERVE_MS = 20_000
+/** Half the 30 seconds a ticket lives (gateway-ssh-clients.md), so one minted beside an attach that took longer is asked for again. */
+const EARLY_TICKET_MS = 15_000
 const READ_MS = 10_000
 
 /** A probe's answer, kept for the Hermes build that gave it. A build mints the same purposes for as long as it is installed, and `hermes update` installs another. */
@@ -60,6 +62,7 @@ export interface MintOptions {
   readonly unprobed: 'refuse' | 'attach'
   /** Where this machine's probe answer is kept, so a launch whose Hermes was not updated runs no probe. Absent: kept for the life of the route. */
   readonly probes?: ProbeKeep
+  readonly clock?: Clock
 }
 
 /**
@@ -73,7 +76,7 @@ export interface MintOptions {
  * to start one, or the two found different gateways, `--serve` runs again once attach is done.
  */
 export function mintWith(run: RunHermes, options: MintOptions): Mint {
-  const { machine, probes } = options
+  const { machine, probes, clock = systemClock } = options
   const failed = (failure: ProbeFailure) => new DialError(PROBE_KINDS[failure], machine === null ? undefined : CHECK_FAILURES[failure].words(machine))
   const ran = async (...asked: Parameters<RunHermes>) => {
     const result = await run(...asked)
@@ -107,7 +110,8 @@ export function mintWith(run: RunHermes, options: MintOptions): Mint {
   const pin = (answer: Answer, context: AttachContext | null) => {
     if (context === null || (answer.from !== 'probed' && answer.from !== 'loaded')) return
     const { windowsServiceSession, interactive } = answer
-    if (answer.from === 'probed' && context.build !== null) probes?.save({ build: context.build, windowsServiceSession, interactive })
+    // Only an answer that lists `interactive` is kept: one made wrong by an update between the probe and attach then costs a `--serve` that answers `unsupported_purpose`, not a socket that reaches one profile until the next update.
+    if (answer.from === 'probed' && context.build !== null && interactive) probes?.save({ build: context.build, windowsServiceSession, interactive })
     probed = Promise.resolve({ from: 'pinned', build: context.build, windowsServiceSession, interactive })
   }
 
@@ -118,9 +122,11 @@ export function mintWith(run: RunHermes, options: MintOptions): Mint {
   const mint: Mint = async ({ start }) => {
     const answer = await probe()
     // Client rule 2: a Windows service session only attaches. A gateway it started would refuse that user's own windows.
-    // A loaded answer may be another login's, so its attach starts nothing until the reply has named this login's session.
+    // An answer this dial did not probe may be another login's, so its attach starts nothing until the reply names this login's session.
     const mayStart = start && !answer.windowsServiceSession
-    const attaching = attachOnce(mayStart && answer.from !== 'loaded')
+    const startsFirst = mayStart && (answer.from === 'probed' || answer.from === 'unprobed')
+    const asked = clock.now()
+    const attaching = attachOnce(startsFirst)
     const early = answer.interactive ? serve().catch(() => null) : null
     let attach = await attaching
     const context = attachContextOf(attach.stdout)
@@ -129,7 +135,13 @@ export function mintWith(run: RunHermes, options: MintOptions): Mint {
       return mint({ start })
     }
     pin(answer, context)
-    if (mayStart && answer.from === 'loaded' && EXIT_KINDS[attach.code] === 'not-running') attach = await attachOnce(true)
+    if (mayStart && !startsFirst && attach.code !== 0 && context !== null) {
+      if (context.windowsServiceSession !== false) {
+        forget()
+        return mint({ start })
+      }
+      attach = await attachOnce(true)
+    }
     if (attach.code !== 0) {
       const kind = EXIT_KINDS[attach.code] ?? 'inaccessible'
       throw kind === 'not-running' && answer.windowsServiceSession && machine !== null
@@ -141,11 +153,11 @@ export function mintWith(run: RunHermes, options: MintOptions): Mint {
     const bound = async () => ({ url: await options.forward(attached.url), protocols: attached.protocols, reach: 'profile' as const })
     if (early === null) return bound()
     const first = await early
-    const served = sameGateway(first, attached) ? first : await serve()
-    if (served.is === 'unsupported') return bound()
+    const served = sameGateway(first, attached) && clock.now() - asked < EARLY_TICKET_MS ? first : await serve()
     if (served.is === 'failed') throw new DialError(served.kind)
     // Another gateway answered than the one attach found: it was replaced in between. The retry attaches again.
     if (served.instanceId === null || served.instanceId !== attached.instanceId) throw new DialError('dropped')
+    if (served.is === 'unsupported') return bound()
     return { url: await options.forward(attached.url), protocols: [GATEWAY_PROTOCOL, TICKET_PREFIX + served.ticket], reach: 'host' }
   }
   return mint
@@ -235,7 +247,10 @@ export function liveRoute(options: { readonly hermesBin?: string; readonly clock
   }
   const here = async (url: string) => url
   return {
-    dial: dialWith(mintWith(run, { machine: null, forward: here, unprobed: 'attach', ...(options.probes === undefined ? {} : { probes: options.probes }) })), call: callWith(run, here), transcribe: transcribeWith(run, here), download: downloadWith(run, here),
+    dial: dialWith(mintWith(run, {
+      machine: null, forward: here, unprobed: 'attach',
+      ...(options.probes === undefined ? {} : { probes: options.probes }), ...(options.clock === undefined ? {} : { clock: options.clock })
+    })), call: callWith(run, here), transcribe: transcribeWith(run, here), download: downloadWith(run, here),
     dispose: () => {}
   }
 }

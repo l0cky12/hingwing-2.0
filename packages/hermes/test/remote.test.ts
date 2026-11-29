@@ -18,7 +18,8 @@ const PROBE = 'gateway tickets --probe --json'
 const ATTACH = 'gateway attach --json --timeout 20'
 const ATTACH_START = 'gateway attach --json --start --timeout 75'
 const SERVE = 'gateway tickets --serve --json'
-const ACCEPTED = (ticket: number) => ({ origin: null, ticket, refused: null })
+/** An upgrade on a ticket that gateway minted. Attach and `--serve` each mint one, side by side, so which came first varies. */
+const ACCEPTED = { origin: null, ticket: expect.any(Number), refused: null }
 const notServe = (calls: readonly string[]) => calls.filter(call => call !== SERVE)
 const serves = (calls: readonly string[]) => calls.filter(call => call === SERVE).length
 
@@ -49,7 +50,7 @@ describe('remoteRoute, against the fake host and the loopback gateway', { timeou
       }
     })
     expect(ignoringStartTimes(last)).toEqual(want)
-    expect(gateway?.upgrades, 'one upgrade, with no Origin, on the ticket --serve minted after the one attach did').toEqual([ACCEPTED(1)])
+    expect(gateway?.upgrades, 'one upgrade, with no Origin, on a ticket this gateway minted').toEqual([ACCEPTED])
     expect(notServe(far?.calls ?? [])).toEqual([PROBE, ATTACH_START, 'relay 1'])
     expect(serves(far?.calls ?? [])).toBe(1)
   })
@@ -81,8 +82,8 @@ describe('remoteRoute, against the fake host and the loopback gateway', { timeou
 
     expect(notServe(far.calls)).toEqual([PROBE, ATTACH_START, 'relay 1', ATTACH, 'relay 2'])
     expect(serves(far.calls)).toBe(2)
-    expect(first.upgrades).toEqual([ACCEPTED(1)])
-    expect(second.upgrades).toEqual([ACCEPTED(1)])
+    expect(first.upgrades).toEqual([ACCEPTED])
+    expect(second.upgrades).toEqual([ACCEPTED])
   })
 
   it('asks Hermes to start its gateway on the launch dial and on Start, and never on a retry', async () => {
@@ -98,7 +99,7 @@ describe('remoteRoute, against the fake host and the loopback gateway', { timeou
     far.moveTo(await listen(errandGateway()))
     await hermes.run({ do: 'reconnect', start: true })
     await linkIs(hermes, 'online')
-    expect(notServe(far.calls)).toEqual([PROBE, ATTACH_START, ATTACH, ATTACH_START, 'relay 1'])
+    expect(notServe(far.calls), 'Start finds the gateway running now, so its attach starts nothing').toEqual([PROBE, ATTACH_START, ATTACH, ATTACH, 'relay 1'])
   })
 
   it('fails a dial whose attach named a port the tunnel does not reach as dropped', async () => {

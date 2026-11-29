@@ -21,13 +21,13 @@ import { desktopCatalogDeps, fixtureCatalogDeps, pluginCatalog } from './plugin-
 import { serveScreen } from './screen'
 import { dbusSend, hasSecretService } from './keyring'
 import { chatLinks } from './links'
-import { ACCENT, APPEARANCE, MODE, NOTICES, ON_CLOSE, preferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SPELL_CHECK, THEME } from './preferences'
+import { ACCENT, APPEARANCE, MODE, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SPELL_CHECK, THEME } from './preferences'
 import { desktopNotifier, notify, recordingNotifier } from './notify'
 import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
 import { inlinePages, INLINE_SCHEME } from './inline-page'
 import { previewPane, registerPageSchemes } from './preview'
-import { probeKeep, PROBES } from './probes'
+import { probeKeep, PROBES, type KeptProbes } from './probes'
 import { reachOf } from './preview-page'
 import { dialogSaver, folderSaver } from './saves'
 import { loadSettings, saveSettings } from './settings'
@@ -60,13 +60,14 @@ const addressesOf = (target: Target) => byKind<readonly GatewayUrl[]>(target, { 
 /** Every gateway address a saved server can be reached at, so a sign-in is kept for as long as a way needs it. */
 const addressesIn = ({ list }: Servers) => list.flatMap(({ ways }) => ways.flatMap(addressesOf))
 
-async function savedConnection(settingsDir: string, opener: Opener, open: (route: Pick<Route, 'dial' | 'call'>, place: string) => Hermes, armIntro: () => Promise<void>): Promise<ConnectionOwner> {
+async function savedConnection(
+  settingsDir: string, opener: Opener, open: (route: Pick<Route, 'dial' | 'call'>, place: string) => Hermes, armIntro: () => Promise<void>, probes: PreferenceStore<KeptProbes>
+): Promise<ConnectionOwner> {
   // An installed build takes neither variable: one would keep sign-ins unsealed, the other would cut a real sign-in short.
   const verifying = !app.isPackaged
   const signInMs = verifying && /^[1-9]\d*$/.test(HIGHWING_SIGN_IN_MS ?? '') ? Number(HIGHWING_SIGN_IN_MS) : null
   const keep = signInStore(settingsDir, async () => (verifying && HIGHWING_TEST_KEYRING ? UNSEALED : keyringSeal(safeStorage, process.platform)))
   const gateways = gatewaysByUrl({ keep, browse: opener.browse, ...(signInMs === null ? {} : { signInMs }) })
-  const probes = await preferenceStore(settingsDir, PROBES)
 
   const routeOf = (target: Target): Route => {
     const route = byKind<Route>(target, {
@@ -156,6 +157,7 @@ app.whenReady().then(async () => {
   spellCheck.subscribe(on => session.defaultSession.setSpellCheckerEnabled(on))
   await attachments.sweep(new Set((await drafts.load()).flatMap(draft => draft.attachments.map(held => held.id))))
   const unread = unreadStore(join(settingsDir, UNREAD_DIR))
+  const probes = await preferenceStore(settingsDir, PROBES)
   // Unpackaged Electron reports its own version. The desktop package is the app version.
   const open = ({ dial, call }: Pick<Route, 'dial' | 'call'>, place: string) => openHermes({
     dial, call, client: { name: 'highwing', version }, onPane: pane.ask, uploads: attachments,
@@ -171,7 +173,7 @@ app.whenReady().then(async () => {
   }
   const owner = fixture
     ? pinned(fixture)
-    : await savedConnection(settingsDir, opener, open, intro.armIntro)
+    : await savedConnection(settingsDir, opener, open, intro.armIntro, probes)
   // Node's clock starts once Electron has started Node, about 90 ms after the process on Linux, so each mark leaves that out.
   const mark = HIGHWING_TIMING ? startupTiming(() => performance.now(), line => console.log(line)) : null
   if (mark !== null && owner.hermes !== null) timeHermes(owner.hermes, mark)
@@ -198,7 +200,7 @@ app.whenReady().then(async () => {
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), snoozes.settled(), notices.settled(), onClose.settled(), appearance.settled(), intro.settled()]).then(() => {})))
+  const close = () => (closed ??= (served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), snoozes.settled(), notices.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.
