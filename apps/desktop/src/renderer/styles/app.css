@@ -528,6 +528,7 @@ button.file-open:hover { color: var(--signal); text-decoration: underline; text-
 }
 :hover > .copy, :has(:focus-visible) > .copy, .copy.shown { opacity: 1; }
 .step > .copy { top: 4px; }
+.copy.icon { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; }
 .request > .actions { position: absolute; right: calc(100% + 6px); bottom: 0; display: flex; align-items: flex-end; gap: 6px; }
 .request > .actions::before { content: ""; position: absolute; left: 100%; top: 0; bottom: 0; width: 6px; }
 .acts {
@@ -551,9 +552,10 @@ button.file-open:hover { color: var(--signal); text-decoration: underline; text-
   border-radius: var(--radius-xs); background: var(--ink); color: var(--sheet); font: 500 var(--text-xs)/1.4 var(--sans); white-space: nowrap;
   pointer-events: none; opacity: 0; transition: opacity var(--duration-fast) ease;
 }
-.act:hover::after { opacity: 1; transition-delay: calc(var(--duration-fast) * 2.5); }
+.act:hover::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 6px; }
+.act:hover::after { opacity: 1; pointer-events: auto; transition-delay: calc(var(--duration-fast) * 2.5); }
 .act:focus-visible::after { opacity: 1; }
-.act[aria-expanded="true"]::after { opacity: 0; }
+:is(.act[aria-expanded="true"], .acts[data-quiet] .act)::after { opacity: 0; pointer-events: none; transition: none; }
 .versions { display: inline-flex; align-items: center; gap: 2px; color: var(--graphite); font: 500 var(--text-xs)/1.5 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; }
 .versions > button { padding: 1px 7px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--sheet); color: var(--ink); }
 .versions > button:hover:not(:disabled) { background: var(--paper); }
@@ -1377,7 +1379,9 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 
 @media (forced-colors: active) {
   .acts { border-color: CanvasText; }
-  .act:is(:hover:not(:disabled), [aria-expanded="true"]) { outline: 1px solid Highlight; outline-offset: -1px; }
+  .act:is(:hover:not(:disabled), [aria-expanded="true"]):not(:focus-visible) { outline: 1px solid Highlight; outline-offset: -1px; }
+  .act:active:not(:disabled) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .act:focus-visible { outline-color: CanvasText; }
   .act.on { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .act::after { border: 1px solid CanvasText; }
   .thread > *::after { width: 0; border-left: 2px solid CanvasText; }

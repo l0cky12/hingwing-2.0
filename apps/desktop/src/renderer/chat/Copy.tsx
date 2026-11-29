@@ -33,11 +33,12 @@ export function CopyButton({ text, name }: { readonly text: string; readonly nam
   )
 }
 
-export function CopyIcon({ text, name }: { readonly text: string; readonly name: string }) {
+/** `inRow` draws it as a button of a message's action row, with the row's tooltip in place of the native one. */
+export function CopyIcon({ text, name, inRow = false }: { readonly text: string; readonly name: string; readonly inRow?: boolean }) {
   const { said, copy } = useCopy()
   return (
     <>
-      <button type="button" className={said === null ? 'act' : 'act shown'} aria-label={name} onClick={() => copy(text)}>
+      <button type="button" className={`${inRow ? 'act' : 'copy icon'}${said === null ? '' : ' shown'}`} aria-label={name} title={inRow ? undefined : name} onClick={() => copy(text)}>
         {said === null ? <Icon name="copy" /> : <><Icon name="check" />{said}</>}
       </button>
       <span className="sr" aria-live="polite">{said ?? ''}</span>

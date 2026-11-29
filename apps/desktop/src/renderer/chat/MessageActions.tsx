@@ -23,7 +23,7 @@ function ActButton({ name, icon, act }: { readonly name: string; readonly icon: 
 }
 
 const ICON_ROW: readonly ((acts: MessageActs) => ReactNode)[] = [
-  ({ copy }) => copy && <CopyIcon key="copy" {...copy} />,
+  ({ copy }) => copy && <CopyIcon key="copy" {...copy} inRow />,
   ({ reply }) => reply && <ActButton key="reply" name="Reply" act={reply} icon="reply" />,
   ({ edit }) => edit && <ActButton key="edit" name="Edit message" act={edit} icon="edit" />,
   ({ regenerate }) => regenerate && <ActButton key="regenerate" name="Regenerate" act={regenerate} icon="regenerate" />,
@@ -73,13 +73,31 @@ function More({ items }: { readonly items: readonly { readonly label: string; re
   )
 }
 
+/** Escape hides the tooltips until focus moves or the pointer leaves, and a press on a tooltip runs nothing. */
+function Toolbar({ children }: { readonly children: ReactNode }) {
+  const [quiet, setQuiet] = useState(false)
+  return (
+    <span
+      className="acts" data-quiet={quiet || undefined}
+      onKeyDown={event => { if (event.key === 'Escape') setQuiet(true) }}
+      onFocus={() => setQuiet(false)} onMouseLeave={() => setQuiet(false)}
+      onClickCapture={event => {
+        const button = event.target instanceof Element ? event.target.closest('.act') : null
+        if (button !== null && event.detail > 0 && event.clientY < button.getBoundingClientRect().top) event.stopPropagation()
+      }}
+    >
+      {children}
+    </span>
+  )
+}
+
 export function MessageActions({ acts }: { readonly acts: MessageActs }) {
   if (!hasActs(acts)) return null
   const more = MORE_ROW.flatMap(({ id, label }) => { const act = acts[id]; return act === undefined ? [] : [{ label, act }] })
   return (
-    <span className="acts">
+    <Toolbar>
       {ICON_ROW.map(draw => draw(acts))}
       {more.length > 0 && <More items={more} />}
-    </span>
+    </Toolbar>
   )
 }
