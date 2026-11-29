@@ -9,7 +9,7 @@ import { newChatIn } from '../new-chat'
 import { Chevron } from '../chrome/ModeSwitch'
 import { SearchIcon } from '../chrome/SidebarHead'
 import { COMMAND_KEY, isShortcut } from '../keys'
-import { modalOpen } from '../shortcuts'
+import { inFront, modalOpen } from '../shortcuts'
 import { run, useTopic } from '../store'
 import { dropBotDrafts, useBotDrafts } from '../composer/drafts'
 import { Avatar } from './Avatar'
@@ -289,7 +289,7 @@ export function BotsPanel({
   }
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (!isShortcut(event, 'compactSidebar') || event.defaultPrevented || event.isComposing || modalOpen() || sidebar.current?.checkVisibility() !== true) return
+      if (!isShortcut(event, 'compactSidebar') || event.defaultPrevented || event.isComposing || modalOpen() || !inFront(sidebar.current)) return
       event.preventDefault()
       if (!event.repeat) toggleCompact()
     }
@@ -309,7 +309,7 @@ export function BotsPanel({
   useEffect(() => {
     if (groupBlocked) return
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (!isShortcut(event, 'newGroup') || event.defaultPrevented || event.isComposing || modalOpen() || sidebar.current?.checkVisibility() !== true) return
+      if (!isShortcut(event, 'newGroup') || event.defaultPrevented || event.isComposing || modalOpen() || !inFront(sidebar.current)) return
       event.preventDefault()
       if (!event.repeat) setGrouping(true)
     }

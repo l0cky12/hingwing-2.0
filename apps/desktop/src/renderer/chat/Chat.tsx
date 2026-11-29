@@ -17,6 +17,7 @@ import { ThinkingPill } from '../composer/ThinkingPill'
 import { folderFieldLabel, thinkingShown } from '../composer/tuning'
 import { useHermesName } from '../chrome/HermesFoot'
 import { exampleCommand, examplesFor, OFF } from '../../intro'
+import { inFront } from '../shortcuts'
 import { run, useTopic } from '../store'
 import { ExampleRequests } from '../setup/Intro'
 import { FileCallContext, fileCallFor, FilesHereContext, NO_FILE_CALL } from './FilePath'
@@ -178,7 +179,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
     const onKeyDown = (event: KeyboardEvent) => {
       const act = keys[event.key]
       if (act === undefined || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-      if (scroller.current?.checkVisibility() !== true) return
+      if (!inFront(scroller.current)) return
       if (event.target instanceof Node && scroller.current?.contains(event.target)) return
       if (holdsText(event.target)) return
       event.preventDefault()

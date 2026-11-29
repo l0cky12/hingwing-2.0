@@ -2,7 +2,7 @@ import { shownChat, shownGroup, type Bot, type Link, type Target } from '@highwi
 import { useCallback, useEffect, useRef, type ReactNode, type Ref, type RefObject } from 'react'
 import type { WindowCommand } from '../../ipc-contract'
 import { detailsKeys, isShortcut, MAC } from '../keys'
-import { modalOpen } from '../shortcuts'
+import { inFront, modalOpen } from '../shortcuts'
 import { Avatar } from '../bots/Avatar'
 import { BotPanel, useBotPanel } from '../bots/BotPanel'
 import { botIn } from '../bots/roster-view'
@@ -34,7 +34,7 @@ function useNewChatKey(bar: RefObject<HTMLElement | null>) {
   const start = useCallback(() => void run(newChatIn(open, crypto.randomUUID())), [open])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isShortcut(event, 'newChat') || modalOpen() || bar.current?.checkVisibility() !== true) return
+      if (!isShortcut(event, 'newChat') || modalOpen() || !inFront(bar.current)) return
       event.preventDefault()
       if (!event.repeat) start()
     }
@@ -55,7 +55,7 @@ function useDetailsKey(bar: RefObject<HTMLElement | null>, bot: Bot | null, open
   useEffect(() => {
     if (bot === null) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isShortcut(event, 'details') || bar.current?.checkVisibility() !== true) return
+      if (!isShortcut(event, 'details') || !inFront(bar.current)) return
       event.preventDefault()
       if (!event.repeat && document.querySelector('dialog[open]') === null) void open(bot)
     }

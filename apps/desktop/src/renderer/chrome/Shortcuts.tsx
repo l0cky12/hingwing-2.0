@@ -4,7 +4,7 @@ import { NO_VISITS, stepped, visited } from '../chat-history'
 import { MAC } from '../keys'
 import { listOf, selectedIn } from '../bots/roster-view'
 import { rowsIn, sidebarOf } from '../bots/sidebar-view'
-import { botBeside, modalOpen, shortcutOf, type ShortcutId } from '../shortcuts'
+import { botBeside, inFront, modalOpen, shortcutOf, type ShortcutId } from '../shortcuts'
 import { run, useTopic } from '../store'
 
 // Their own components listen for these, because only they know when the press has a meaning.
@@ -12,7 +12,7 @@ const HANDLED_ELSEWHERE: ReadonlySet<ShortcutId> = new Set(['palette', 'newChat'
 
 export const composerBox = () => {
   const box = document.querySelector<HTMLTextAreaElement>('footer.composer textarea')
-  return box?.checkVisibility() === true ? box : null
+  return inFront(box) ? box : null
 }
 
 function addSelectionToComposer() {
