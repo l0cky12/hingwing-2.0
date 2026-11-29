@@ -133,6 +133,8 @@ export type Command =
   | { readonly do: 'deleteBot'; readonly bot: BotId }
   /** Whether Hermes has an image model to draw a picture with. false for a Hermes without the call. */
   | { readonly do: 'canGeneratePicture' }
+  /** Whether Hermes can turn the composer's recordings into text, asked before the user records. */
+  | { readonly do: 'speechToText' }
   /** A picture Hermes's image model draws from `prompt`: a PNG, JPEG or WebP data URL of at most `GENERATED_MAX_BYTES`. */
   | { readonly do: 'generatePicture'; readonly prompt: string }
   /** The pets Hermes lists, curated ones first, read on each ask. */
@@ -351,6 +353,7 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'readMade' } ? MadeRead
   : C extends { do: 'botPicture' | 'petPicture' } ? string | null
   : C extends { do: 'canGeneratePicture' | 'canDeleteBots' } ? boolean
+  : C extends { do: 'speechToText' } ? SpeechToText
   : C extends { do: 'deleteBot' } ? BotDeleted
   : C extends { do: 'generatePicture' | 'retitle' } ? string
   : C extends { do: 'pets' } ? readonly PetChoice[]
@@ -436,12 +439,17 @@ export interface Restored { readonly files: readonly string[] | null; readonly k
 
 /** A command that could not be carried out. A value, not an exception, so it crosses IPC unchanged. */
 export interface Refusal {
-  readonly kind: 'offline' | 'not-attached' | 'stale' | 'conflict' | 'rejected' | 'unsupported'
+  /** `unset`: Hermes has the feature, but its machine has nothing set up to do it, such as no speech-to-text provider. */
+  readonly kind: 'offline' | 'not-attached' | 'stale' | 'conflict' | 'rejected' | 'unsupported' | 'unset'
   /** Plain words for the user. */
   readonly message: string
+  /** Hermes's own words behind `message`, for whoever sets that Hermes up. */
+  readonly detail?: string
   /** The field of the request Hermes refused, so a form shows the reason under it. `members`: the bots of a new group chat. */
   readonly field?: 'name' | 'members'
 }
+/** Whether a Hermes can turn speech into text. `unknown`: it doesn't say before a recording. */
+export type SpeechToText = 'ready' | 'unset' | 'unknown'
 /** What the composer heard, for Hermes to turn into text. `mime` is the recorder's own, such as `audio/webm;codecs=opus`. */
 export interface Recording { readonly mime: string; readonly audio: Uint8Array }
 

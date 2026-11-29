@@ -268,6 +268,8 @@ export class TimedOut extends Offline {}
  * `display.status` means this Hermes cannot show its screen to Highwing.
  * `cli.exec` reaches its legacy handler the same way and runs a `hermes` command in the gateway's own home (tui_gateway/methods_tools.py:447),
  * whatever profile the call names, so its argv names the profile with `-p`. A -32601 from it means this Hermes cannot change backup models from Highwing.
+ * `voice.toggle` reaches its legacy handler the same way, in the profile the call names (tui_gateway/methods_voice.py `voice.toggle`). Highwing
+ * sends only its `status` action, and a -32601 from it means this Hermes cannot say whether it has speech-to-text before a recording.
  * `pet.generate` reaches its legacy handler the same way (tui_gateway/methods_session.py:1613-1663, tui_gateway/ws_legacy_fallback.py:53-62),
  * and a -32601 from it means this Hermes cannot draw a bot a pet.
  */
@@ -282,7 +284,7 @@ export type Served = CanonicalRpcMethods & Pick<RpcMethods,
   'vault.sources' | 'vault.list' | 'vault.source.set' | 'vault.unlock' | 'vault.lock' |
   'connectors.catalog' | 'connectors.accounts' | 'connectors.accounts.remove' | 'connectors.operation.status' |
   'mcp.servers.list' | 'mcp.servers.status' | 'mcp.servers.add' | 'mcp.servers.test' | 'mcp.servers.remove' | 'plugins.manage' | 'tools.list' |
-  'display.status' | 'display.thumbnail' | 'display.observe' | 'display.lease.acquire' | 'display.lease.release' | 'cli.exec'>
+  'display.status' | 'display.thumbnail' | 'display.observe' | 'display.lease.acquire' | 'display.lease.release' | 'cli.exec' | 'voice.toggle'>
 export type Method = keyof Served
 
 export type Requested = ServerRequestMap

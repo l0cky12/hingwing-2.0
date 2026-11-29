@@ -9,7 +9,7 @@ export { CONNECTOR_FILTERS, connectorsView, type ConnectorCard, type ConnectorFi
 export { APPROVAL_MODES, APPROVAL_WORDS, EFFORTS, PLAIN_CONTROLS, reissues } from './session'
 export {
   EXPORT_FORMATS, type Backup, type BotModelSettings, type Checkpoint, type CheckpointDiff, type Checkpoints, type Command, type ContextBreakdown, type ExportFormat, type Exported, type MemoryEntry, type ModelConfirm, type ModelMenu, type ModelSaved, type Outcome as CommandOutcome, type Recording, type Refusal, type Restored, type RestoreScope,
-  type ResultOf, type AccountReport
+  type ResultOf, type SpeechToText, type AccountReport
 } from './command'
 export { activityOf, turnActivityOf, type Activity, type TurnActivity } from './reduce'
 export { offeredBy, sendPlan, type SendPlan } from './queue'

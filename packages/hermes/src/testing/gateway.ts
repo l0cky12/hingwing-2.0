@@ -885,6 +885,8 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   'profiles.get_asset': (gateway, socket, params) => gateway.getAsset(socket, params),
   /** tui_gateway/methods_images.py:57-96 */
   'image.generate': (gateway, socket, params) => gateway.generate(socket, params),
+  /** tui_gateway/methods_voice.py `_voice_toggle_status`, the one action Highwing asks for. */
+  'voice.toggle': (gateway, socket) => gateway.voiceStatus(socket),
   'display.status': (gateway, _socket, _params, routed) => gateway.screenStatus(routed),
   'display.thumbnail': (gateway, _socket, _params, routed) => gateway.screenFrame(routed),
   'display.observe': (gateway, socket, params, routed) => gateway.observe(socket, params, routed),
@@ -2291,6 +2293,16 @@ export class ScriptedGateway {
     this.pictures.set(name, { mime, size: blob.length, data: `data:${mime};base64,${blob.toString('base64')}` })
     this.patchRow(at, { has_avatar: true })
     return { ok: true, asset, size: blob.length }
+  }
+
+  /**
+   * `voice.toggle` status: voice mode off, and speech-to-text as the header says. It is no canonical method, so like `image.generate`
+   * only a socket with the interactive grant reaches it. No `speechToText`: a Hermes without the call.
+   */
+  voiceStatus(socket: Socket): unknown {
+    const { speechToText } = this.fixture.header
+    if (speechToText === undefined || socket.reach === 'profile') throw unknownMethod('voice.toggle')
+    return { enabled: false, record_key: 'ctrl+b', tts: false, stt_available: speechToText }
   }
 
   /**

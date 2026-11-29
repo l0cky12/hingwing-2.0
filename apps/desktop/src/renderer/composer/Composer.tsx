@@ -7,8 +7,8 @@ import { Chips } from '../chat/Attachments'
 import { COMMAND_KEY, isShortcut, OPPOSITE_KEY, SEND_KEY_LABEL, sendsMessage, sendsOpposite } from '../keys'
 import { useTopic } from '../store'
 import { busyHint, oppositeOf, type Plan } from './busy'
-import { inserted } from './dictation'
-import { Microphone, useDictation } from './Dictate'
+import { inserted, pressOf } from './dictation'
+import { Microphone, unsetWords, useDictation, useSpeechToText } from './Dictate'
 import { attachTo, detach, draftSent, moveAttachment, moveDraft, quoteInto, seedDraft, stagingFor, useAttachments, useDraft, useQuote, useStaging, writeDraft, type DraftSlot } from './drafts'
 import { EDITING_WORDS, removalWords, type Editing } from './edit'
 import { RemoveDialog } from './RemoveDialog'
@@ -35,6 +35,8 @@ interface ComposerProps {
   readonly canSend: boolean
   /** Whether files can be added now. False while the link is down. */
   readonly canAttach: boolean
+  /** The Hermes machine's name, for words that send the user there. */
+  readonly hermes?: string | null
   readonly showStop: boolean
   /** `attachments` go with the message, in order. `busy`, when given, is how this one message goes while Hermes works. */
   readonly onSend: (text: string, attachments: readonly AttachmentId[], busy?: BusyMode) => Promise<CommandOutcome<string | null>>
@@ -137,7 +139,7 @@ export function admitted(results: readonly StageResult[], held: readonly Attachm
 
 const draggingFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true
 
-export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionId = null, cwd = null, canSend, canAttach, showStop, onSend, onStop, onInput, planFor = IDLE_ALWAYS, busy = 'queue', editing = null, onCancelEdit, above, onEscape, stack, start, end, children }: ComposerProps) {
+export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionId = null, cwd = null, canSend, canAttach, hermes = null, showStop, onSend, onStop, onInput, planFor = IDLE_ALWAYS, busy = 'queue', editing = null, onCancelEdit, above, onEscape, stack, start, end, children }: ComposerProps) {
   const catalog = useTopic('slash') ?? NO_CATALOG
   const roster = useTopic('bots')
   const sendKey = useTopic('sendKey') ?? 'enter'
@@ -290,6 +292,14 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
     element?.focus()
   }
   const [dictation, dictate] = useDictation(dictated)
+  const speech = useSpeechToText(group === undefined && canAttach)
+  const told = dictation.at === 'idle' ? dictation.notice : null
+  const unset = speech === 'unset' || told?.kind === 'unset' ? unsetWords(hermes) : null
+  const pressMicrophone = () => {
+    const event = pressOf(dictation, unset !== null, performance.now())
+    dictate(event)
+    return event
+  }
   /** Set by the Ctrl/Cmd+D that pressed, so only its own keyup can end a push to talk. */
   const dictateKeyDown = useRef(false)
   const slotKey = slot?.key ?? null
@@ -375,8 +385,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
     if (group === undefined && isShortcut(event.nativeEvent, 'dictate')) {
       event.preventDefault()
       if (event.repeat || !canAttach) return
-      dictateKeyDown.current = true
-      dictate({ do: 'press', at: performance.now() })
+      dictateKeyDown.current = pressMicrophone().do === 'press'
       return
     }
     const sendChord = sendKey === 'modEnter' && sendsMessage(event, sendKey)
@@ -471,7 +480,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
               <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
             </button>
           )}
-          {group === undefined && <Microphone state={dictation} disabled={!canAttach} onPress={() => dictate({ do: 'press', at: performance.now() })} />}
+          {group === undefined && <Microphone state={dictation} disabled={!canAttach} unset={unset} onPress={pressMicrophone} />}
           <span className="go">
             {showStop && (
               <button type="button" className="stop" aria-label="Stop" disabled={!canSend} onClick={onStop}>
@@ -497,7 +506,13 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
       {hint !== null && <p className="busy" id={HINT_ID}>{hint}</p>}
       {dictation.at === 'recording' && <p className="busy" role="status">Listening. Press {COMMAND_KEY}+D or the microphone to stop.</p>}
       {dictation.at === 'transcribing' && <p className="busy" role="status">Turning speech into text…</p>}
-      {dictation.at === 'idle' && dictation.notice !== null && <p className="err refusal" role="alert">{dictation.notice}</p>}
+      {told?.kind === 'said' && <p className="err refusal" role="alert">{told.words}</p>}
+      {told?.kind === 'unset' && (
+        <div className="err refusal" role="alert">
+          <p>{unset}</p>
+          {told.detail !== null && <details><summary>Details</summary><p>{told.detail}</p></details>}
+        </div>
+      )}
       {children}
       {refusal !== null && <p className="err refusal">{refusal}</p>}
       {open?.missing != null && <p className="err refusal">That chat isn't on this Hermes.</p>}

@@ -657,6 +657,7 @@ export const validators: Validators = {
   },
   canGeneratePicture: () => ({ do: 'canGeneratePicture' }),
   canDeleteBots: () => ({ do: 'canDeleteBots' }),
+  speechToText: () => ({ do: 'speechToText' }),
   deleteBot: raw => {
     const bot = botIdOf(raw.bot)
     return bot ? { do: 'deleteBot', bot } : null

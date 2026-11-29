@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { CommandOutcome, Recording } from '@highwing/hermes/domain'
 import {
-  dictationDriver, HOLD_MS, IDLE, inserted, microphoneRefusal, nextDictation, NO_WORDS, REFUSAL_WORDS, type Dictation, type DictationEvent, type Take
+  dictationDriver, HOLD_MS, IDLE, inserted, microphoneRefusal, nextDictation, NO_WORDS, pressOf, REFUSAL_WORDS, type Dictation, type DictationEvent, type Take
 } from '../src/renderer/composer/dictation'
 
 const run = (events: readonly DictationEvent[], from: Dictation = IDLE): Dictation =>
   events.reduce<Dictation>((state, event) => nextDictation(state, event) ?? state, from)
 
 const STARTED = [{ do: 'press', at: 1000 }, { do: 'granted' }] as const
+const said = (words: string): Dictation => ({ at: 'idle', notice: { kind: 'said', words } })
+const NO_STT = 'No STT provider available. Install faster-whisper for free local transcription.'
 
 describe('nextDictation', () => {
   it('starts on a press, records once the microphone opens, and stops on the next press', () => {
@@ -31,21 +33,37 @@ describe('nextDictation', () => {
   it('ends idle with the text, and says so when Hermes heard no words', () => {
     const heard = [...STARTED, { do: 'press', at: 3000 }] as const
     expect(run([...heard, { do: 'transcribed', text: 'book a table' }])).toEqual(IDLE)
-    expect(run([...heard, { do: 'transcribed', text: '  ' }])).toEqual({ at: 'idle', notice: NO_WORDS })
+    expect(run([...heard, { do: 'transcribed', text: '  ' }])).toEqual(said(NO_WORDS))
   })
 
   it.each(Object.entries(REFUSAL_WORDS))('shows plain words when the microphone is refused as %s', (why, words) => {
-    expect(run([{ do: 'press', at: 0 }, { do: 'refused', why: why as keyof typeof REFUSAL_WORDS }])).toEqual({ at: 'idle', notice: words })
+    expect(run([{ do: 'press', at: 0 }, { do: 'refused', why: why as keyof typeof REFUSAL_WORDS }])).toEqual(said(words))
   })
 
   it("shows Hermes's words when it cannot transcribe, and clears them on the next press", () => {
     const failed = run([...STARTED, { do: 'press', at: 3000 }, { do: 'failed', message: "Hermes couldn't turn that into text." }])
-    expect(failed).toEqual({ at: 'idle', notice: "Hermes couldn't turn that into text." })
+    expect(failed).toEqual(said("Hermes couldn't turn that into text."))
     expect(run([{ do: 'press', at: 9000 }], failed)).toEqual({ at: 'asking', since: 9000, letGo: false })
   })
 
+  it("says dictation isn't set up, with Hermes's words, when Hermes has no speech-to-text, and on a press while that is known", () => {
+    const unset = run([...STARTED, { do: 'press', at: 3000 }, { do: 'unset', detail: NO_STT }])
+    expect(unset).toEqual({ at: 'idle', notice: { kind: 'unset', detail: NO_STT } })
+    expect(run([{ do: 'unset', detail: null }]), 'a press of the dimmed microphone records nothing').toEqual({ at: 'idle', notice: { kind: 'unset', detail: null } })
+    expect(nextDictation(unset, { do: 'cancel' })).toEqual(IDLE)
+  })
+
+  it('turns a press into the reason only from idle, so a recording the answer caught under way still stops', () => {
+    expect(pressOf(IDLE, true, 5)).toEqual({ do: 'unset', detail: null })
+    expect(pressOf({ at: 'idle', notice: { kind: 'unset', detail: NO_STT } }, true, 5), 'keeps Hermes\'s words').toEqual({ do: 'unset', detail: NO_STT })
+    const recording = run(STARTED)
+    expect(pressOf(recording, true, 5)).toEqual({ do: 'press', at: 5 })
+    expect(run([pressOf(recording, true, 5)], recording)).toEqual({ at: 'transcribing' })
+    expect(pressOf(IDLE, false, 5)).toEqual({ do: 'press', at: 5 })
+  })
+
   it('drops what was heard on a cancel, from any state', () => {
-    for (const state of [run([{ do: 'press', at: 0 }]), run(STARTED), run([...STARTED, { do: 'press', at: 3000 }]), { at: 'idle', notice: NO_WORDS } as const]) {
+    for (const state of [run([{ do: 'press', at: 0 }]), run(STARTED), run([...STARTED, { do: 'press', at: 3000 }]), said(NO_WORDS)]) {
       expect(nextDictation(state, { do: 'cancel' })).toEqual(IDLE)
     }
   })
@@ -142,7 +160,7 @@ describe('dictationDriver', () => {
     await settle()
     expect(opens, 'a release while it opens asks for no second microphone').toHaveLength(1)
     expect(log).toEqual(['stop'])
-    expect(now()).toEqual({ at: 'idle', notice: NO_WORDS })
+    expect(now()).toEqual(said(NO_WORDS))
   })
 
   it('lets go of a microphone that opens after a cancel, and never records with it', async () => {
@@ -160,7 +178,7 @@ describe('dictationDriver', () => {
     move({ do: 'press', at: 0 })
     opens[0]!.reject(new DOMException('Permission denied', 'NotAllowedError'))
     await settle()
-    expect(now()).toEqual({ at: 'idle', notice: REFUSAL_WORDS['not-allowed'] })
+    expect(now()).toEqual(said(REFUSAL_WORDS['not-allowed']))
   })
 
   it("shows Hermes's words, and drops a transcript that comes back after a cancel", async () => {
@@ -172,7 +190,17 @@ describe('dictationDriver', () => {
     await settle()
     failing.answers[0]!.resolve({ ok: false, refusal: { kind: 'rejected', message: "Hermes couldn't turn that into text." } })
     await settle()
-    expect(failing.now()).toEqual({ at: 'idle', notice: "Hermes couldn't turn that into text." })
+    expect(failing.now()).toEqual(said("Hermes couldn't turn that into text."))
+
+    const unset = rig()
+    unset.move({ do: 'press', at: 0 })
+    unset.opens[0]!.resolve(unset.take)
+    await settle()
+    unset.move({ do: 'press', at: 1000 })
+    await settle()
+    unset.answers[0]!.resolve({ ok: false, refusal: { kind: 'unset', message: "Dictation isn't set up on this Hermes.", detail: NO_STT } })
+    await settle()
+    expect(unset.now(), "a Hermes with no speech-to-text keeps its own words as the detail").toEqual({ at: 'idle', notice: { kind: 'unset', detail: NO_STT } })
 
     const late = rig()
     late.move({ do: 'press', at: 0 })

@@ -7,10 +7,16 @@ import type { CommandOutcome, Recording } from '@highwing/hermes/domain'
  * microphone was still opening, so it stops as soon as it opens.
  */
 export type Dictation =
-  | { readonly at: 'idle'; readonly notice: string | null }
+  | { readonly at: 'idle'; readonly notice: DictationNotice | null }
   | { readonly at: 'asking'; readonly since: number; readonly letGo: boolean }
   | { readonly at: 'recording'; readonly since: number }
   | { readonly at: 'transcribing' }
+
+/**
+ * What the composer says after a dictation that went nowhere. `unset`: the Hermes machine has no speech-to-text set up, and
+ * `detail` is Hermes's own words when a recording drew them.
+ */
+export type DictationNotice = { readonly kind: 'said'; readonly words: string } | { readonly kind: 'unset'; readonly detail: string | null }
 
 export type MicrophoneRefusal = 'no-microphone' | 'not-allowed' | 'failed'
 
@@ -24,6 +30,8 @@ export type DictationEvent =
   /** Hermes's text. Empty: it heard no words. */
   | { readonly do: 'transcribed'; readonly text: string }
   | { readonly do: 'failed'; readonly message: string }
+  /** Hermes's machine has no speech-to-text: a press while it is known, or Hermes's answer to a recording. */
+  | { readonly do: 'unset'; readonly detail: string | null }
   /** The chat changed, the link went down or the composer went away. Whatever was heard is dropped. */
   | { readonly do: 'cancel' }
 
@@ -41,13 +49,15 @@ export const NO_WORDS = "Hermes didn't hear any words. Try again, a little close
 type At<A extends Dictation['at']> = Extract<Dictation, { at: A }>
 type On<E extends DictationEvent['do']> = Extract<DictationEvent, { do: E }>
 
-const notice = (words: string): Dictation => ({ at: 'idle', notice: words })
+const notice = (words: string): Dictation => ({ at: 'idle', notice: { kind: 'said', words } })
+const unset = (_: Dictation, { detail }: On<'unset'>): Dictation => ({ at: 'idle', notice: { kind: 'unset', detail } })
 const drop = (): Dictation => IDLE
 
 /** Every move. A state with no row for an event ignores it. */
 const MOVES: { readonly [A in Dictation['at']]: { readonly [E in DictationEvent['do']]?: (state: At<A>, event: On<E>) => Dictation | null } } = {
   idle: {
     press: (_, { at }) => ({ at: 'asking', since: at, letGo: false }),
+    unset,
     cancel: state => (state.notice === null ? null : IDLE)
   },
   asking: {
@@ -66,9 +76,17 @@ const MOVES: { readonly [A in Dictation['at']]: { readonly [E in DictationEvent[
   transcribing: {
     transcribed: (_, { text }) => (text.trim() === '' ? notice(NO_WORDS) : IDLE),
     failed: (_, { message }) => notice(message),
+    unset,
     cancel: drop
   }
 }
+
+/**
+ * A press of the microphone or Ctrl/Cmd+D. While the Hermes machine is known to have no speech-to-text, one from idle says so
+ * in place of recording, and one that catches a recording under way still stops it.
+ */
+export const pressOf = (state: Dictation, unset: boolean, at: number): DictationEvent =>
+  unset && state.at === 'idle' ? { do: 'unset', detail: state.notice?.kind === 'unset' ? state.notice.detail : null } : { do: 'press', at }
 
 /** The state after `event`, or null when the state ignores it. */
 export function nextDictation(state: Dictation, event: DictationEvent): Dictation | null {
@@ -141,13 +159,19 @@ export function dictationDriver({ listen, transcribe, onChange, onText }: Dictat
       if (!current()) return
       if (heard === null) return move({ do: 'transcribed', text: '' })
       const outcome = await transcribe(heard)
-      if (current()) move(outcome.ok ? { do: 'transcribed', text: outcome.value } : { do: 'failed', message: outcome.refusal.message })
+      if (current()) move(outcomeEvent(outcome))
     } catch {
       if (current()) move({ do: 'failed', message: NOT_SENT })
     }
   }
 
   return move
+}
+
+const outcomeEvent = (outcome: CommandOutcome<string>): DictationEvent => {
+  if (outcome.ok) return { do: 'transcribed', text: outcome.value }
+  const { kind, message, detail } = outcome.refusal
+  return kind === 'unset' ? { do: 'unset', detail: detail ?? null } : { do: 'failed', message }
 }
 
 /** Why `getUserMedia` refused, by the names the Media Capture spec gives its errors. */
