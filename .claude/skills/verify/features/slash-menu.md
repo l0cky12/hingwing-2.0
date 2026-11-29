@@ -21,7 +21,7 @@ The user types `/` at the start of the message box and a list of Hermes commands
 
 Preconditions:
 
-- `fixtures/slash.jsonl`, the errand with a real catalog from `fixtures/make_slash_fixture.py`. Highwing lists 42 of its 100 rows: the 33 commands the gateway runs, `/new`, `/compress`, `/rollback`, `/bg`, `/btw`, `/busy` and `/fast`, which Highwing runs itself, and 2 skills.
+- `fixtures/slash.jsonl`, the errand with a real catalog from `fixtures/make_slash_fixture.py`. Highwing lists 42 of its 100 rows: the 31 commands the gateway runs; `/new`, `/title`, `/compress`, `/rollback`, `/bg`, `/btw`, `/reasoning`, `/busy` and `/fast`, which Highwing runs itself; and 2 skills.
 - `fixtures/errand.jsonl` has no catalog, so its gateway answers the call with -32601, as an older Hermes does.
 
 - **Open.** Run `$H run --fixture fixtures/slash.jsonl --run slash-open wait live type "Message Hermes" / wait slash-menu tally option 42 shot slash-open`. `slash-open.aria.txt` shows `listbox "Commands and skills"` with `group "Commands"` and `group "Skills"`.

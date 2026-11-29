@@ -35,3 +35,9 @@ Preconditions:
 - **More lanes than fit.** Run `$H run $K --kanban fixtures/kanban/eight-lanes.json --run task-scroll wait window wait live press Control+Shift+T see "Sort the invoices" inview button "/Check the new vendor contract/" flush .tasks "main:has(> .tasks)" shot scroll`. Eight 160 px lanes are wider than the column, so the board scrolls sideways. The Tasks body ends at the panel's bottom edge even though Done is taller than the window, and `scroll.png` shows the board's sideways scrollbar there, not under the lanes.
 - **In a narrow column.** Run `$H run $K --size 700x860 --run task-narrow wait window wait live press Control+Shift+T see "Sort the invoices" inview button "/Sort the invoices/" inview button "/Clean up Downloads/" inview button "/Archive last year's receipts/" shot narrow`. The 412 px column leaves the board 336 px, below the 496 px stacking threshold, so `narrow.png` shows Todo, Running and Done one above the other, each card the board's width. Side by side, three 160 px lanes and their gaps would need 512 px, so the board would scroll sideways and the `inview` steps would fail. Tasks pauses a page open full window, as Settings does (#284), so the board never sits in the 400 px panel beside one.
 - **No task board.** Run `$H run --fixture fixtures/errand.jsonl --profiles fixtures/profiles/chats.json --mode bots --run task-none wait window wait live press Control+Shift+T see "This Hermes has no task board." click button Close see "New chat" quiet`.
+
+## Gotchas
+
+- Only two cards in `fixtures/kanban/small.json` have detail entries, Draft the quarterly summary and Sort the invoices. A click on a Done card shows "That task isn't on the board any more." and opens no chat.
+- `--kanban` edits only a `--fixture` replay.
+- After a card opens, the top bar names the chat, so prove the chat with `said`, not `see`.

@@ -269,7 +269,7 @@ Each run writes to `/tmp/highwing-verify/<run>/`:
 - `notices.jsonl` holds one JSON line for each desktop notification main would have shown.
 - `menus.jsonl` holds one JSON line for each context menu main would have shown.
 - `bus.log` holds what the run's own D-Bus session and the services it started printed (`--system-theme` runs).
-- `main.log` holds the Electron main process's stdout and stderr. `console.log` holds the renderer console and page errors. A run started with `HIGHWING_TIMING=1` in its environment writes one line to `main.log`, `highwing timing: window <ms>, link <ms>, bots <ms>`. Each number counts from when Node started in main, about 90 ms after the process on Linux. `window` is the first paint, `link` is the link first online, and `bots` is Hermes's first answer for the bots. A launch that never connects writes no line.
+- `main.log` holds the Electron main process's stdout and stderr. `console.log` holds the renderer console and page errors. A run started with `HIGHWING_TIMING=1` in its environment writes one line to `main.log`, `highwing timing: window <n> ms, link <n> ms, bots <n> ms`. Each number counts from when Node started in main, about 90 ms after the process on Linux. `window` is the first paint, `link` is the link first online, and `bots` is Hermes's first answer for the bots. A launch that never connects writes no line.
 - `failure.png` is the window when a step failed.
 - `video.webm` is the recording of a `--video` run.
 - `timings.jsonl` holds one JSON line for each `timed` step.

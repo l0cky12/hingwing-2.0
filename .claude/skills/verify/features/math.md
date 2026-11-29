@@ -1,6 +1,6 @@
 # Math in replies
 
-A formula in a reply shows as typeset math, not as TeX source. `$...$` and `\(...\)` sit in the line. `$$...$$`, and `\[...\]` on lines of their own, get a centered line of their own that scrolls sideways when it is wider than the reply. KaTeX draws each formula with fonts that ship in the app bundle, so no network is needed. Each formula is a `math` element whose accessible name is its TeX source, and Find searches that source. A formula that KaTeX cannot parse shows its source as code, with the same role and name. A dollar sign next to a digit, as in "costs $5 and $10", stays text, and so does a formula still streaming, until its closing delimiter arrives.
+A formula in a reply shows as typeset math, not as TeX source. `$...$` and `\(...\)` sit in the line. `$$...$$`, and `\[...\]` on lines of their own, get a centered line of their own that scrolls sideways when it is wider than the reply. KaTeX draws each formula with fonts that ship in the app bundle, so no network is needed. Each formula is a `math` element whose accessible name is its TeX source, and Find searches that source. A formula that KaTeX cannot parse shows its source as code, with the same role and name. A dollar sign next to a digit, as in "costs $5 and $10", stays text, and so does a formula still streaming, until its closing delimiter arrives. The "Render math" switch in Settings → Appearance is on by default. Off, each formula shows as written, such as `$x^2$`, with no math role, and Find still matches it.
 
 ## Sub-features
 

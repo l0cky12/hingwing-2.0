@@ -2,10 +2,10 @@
 
 Under Replies only (see [Show the bot's work](./show-work.md)), a running turn ends in the bot's working mark on the thread rail. When the open chat's bot has a picture, that mark is the picture: 44 px, round, hopping with the same `hop` keyframes the face uses. The tip's words ("Thinking", "Working") move to the screen-reader-only `sr` class, and the elapsed time stays. A bot with no picture keeps the 22 px working face and its words, as before, and so does a bot whose picture is still loading or has not decoded in full: the face and words stay until the whole picture decodes, so a cut-off PNG never replaces them. Settings' Animations at 0 ms and the system's reduced motion both stop the hop, the first because `--duration-hop` scales with Animations, the second through the global `prefers-reduced-motion` rule.
 
-Every bot can get a pet-style picture that Hermes draws with its own `pet.generate`. The window sends `drawBotPicture`, and the hub reads the bot's name and description, asks for one draft and stores it with `profiles.set_asset`, so no picture bytes leave the window:
+Every bot can get a pet-style picture that Hermes draws with its own `pet.generate`. For a new bot's first picture the window sends `drawBotPicture`, and the hub reads the bot's name and description, asks for one draft and stores it with `profiles.set_asset`, so no picture bytes leave the window:
 
 - A bot made with New bot… and left on its default look, or made from a template, gets one once, right after it is made. The bot shows its face until the pet arrives. A Hermes with no image model or without `pet.generate` leaves the face, with no message. [Create a bot](./create-a-bot.md) and [Bot templates](./bot-templates.md) hold those recipes.
-- Each bot's Edit… dialog, and the bot details panel, have Choose a pet and Draw a pet after Upload picture. Draw a pet sends `sketchBotPets`, the hub asks one `pet.generate` for 4 drafts, and the one clicked is kept through `useBotPet`. [Edit a bot](./edit-a-bot.md) holds those recipes.
+- Each bot's Edit… dialog, and the bot details panel, have Choose a pet and Draw a pet after Upload picture. The Draw a pet window has "Draw from": "Auto: from <name>'s name and description", picked at first, or "Describe:" with a box whose words the hub sends in place of the name and description. Draw sends `sketchBotPets`, the hub asks one `pet.generate` for 4 drafts, and the one clicked is kept through `useBotPet`. [Edit a bot](./edit-a-bot.md) holds those recipes.
 
 ## Sub-features
 

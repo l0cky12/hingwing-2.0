@@ -1,6 +1,6 @@
 # Open the app
 
-Starting Highwing opens one window whose content area is 1180x860. With no saved connection the window shows the setup screen. With one saved it shows the chat.
+Starting Highwing opens one window whose content area is 1180x860. With no saved connection the window shows the setup screen. With one saved it shows the chat. A second launch with the same user-data folder raises the open window and exits.
 
 ## Sub-features
 
@@ -20,4 +20,4 @@ Preconditions:
 
 ## Gotchas
 
-- A run needs `--fixture` or `--fake-host`. Without one the app would run the real `ssh`, `tailscale` and `hermes` of this machine.
+- A run needs `--fixture`, `--fake-host`, `--fake-webapp` or `--webapp-url`. Without one the app would run the real `ssh`, `tailscale` and `hermes` of this machine.
