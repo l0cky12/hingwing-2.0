@@ -1,4 +1,5 @@
 import { loadFixture } from '@highwing/hermes/testing'
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fieldId, leafText, parseMarkdown, proseLeaves, type Block } from '@highwing/thread'
@@ -84,6 +85,28 @@ describe('Markdown', () => {
     expect(render('[the demo](http://localhost:5173/)')).toContain('<span class="web-link"><a href="http://localhost:5173/" target="_blank" rel="noreferrer" aria-expanded="false">the demo</a></span>')
     expect(render('[write](mailto:someone@example.com)')).toContain('<a href="mailto:someone@example.com" target="_blank" rel="noreferrer">write</a>')
     expect(render('[run](javascript:alert(1))')).not.toContain('<a')
+  })
+
+  it('marks a GitHub link with the GitHub icon before its title, and leaves any other link as it was', () => {
+    const issue = render('[Issue #388](https://github.com/octo/repo/issues/388)')
+    expect(issue).toMatch(/<a class="site-link" href="https:\/\/github\.com\/octo\/repo\/issues\/388"[^>]*><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="currentColor"><path d="[^"]+"><\/path><\/svg>Issue #388<\/a>/)
+    expect(textOf(issue), 'the icon adds nothing to the name a screen reader reads').toBe('Issue #388')
+    for (const href of ['https://www.github.com/octo', 'https://gist.github.com/octo/1']) expect(render(`[it](${href})`)).toContain('<a class="site-link"')
+    for (const href of ['https://example.com', 'https://github.com.example.com/', 'https://notgithub.com/']) {
+      expect(render(`[it](${href})`)).toContain(`<span class="web-link"><a href="${href}" target="_blank" rel="noreferrer" aria-expanded="false">it</a></span>`)
+    }
+  })
+
+  it('draws a bold lead-in as the first thing in its list item, so the item reads as a labelled point', () => {
+    expect(render('- **Lead** — rest\n- **Next** — more')).toContain('<li data-find="t1/0 block 0"><strong>Lead</strong> — rest</li><li data-find="t1/0 block 1"><strong>Next</strong> — more<span class="caret"></span></li>')
+  })
+
+  it('sets inline code apart as a small tinted chip', () => {
+    const rule = /^\.prose code \{([^}]*)\}/m.exec(readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8'))?.[1] ?? ''
+    expect(rule).toMatch(/background: var\(--[\w-]+\);/)
+    expect(rule).toMatch(/border-radius: var\(--[\w-]+\);/)
+    expect(Number(/padding: \d+px (\d+)px;/.exec(rule)?.[1]), 'side padding').toBeGreaterThan(0)
+    expect(Number(/font-size: ([\d.]+)em;/.exec(rule)?.[1])).toBeLessThan(1)
   })
 
   it('shows an unclosed fence as code from its first line, with the caret inside it', () => {
