@@ -31,8 +31,8 @@ export const drivenGateway = ({ files, chats }: Drive) => errandWith({ files, ch
 
 export const listen = async (gateway: ScriptedGateway): Promise<Loopback> => closing(await loopback(gateway, systemClock), held => held.close())
 
-export const host = async (name: ScenarioName, gateway: Gateway | null = null, holdAt?: Hold, hermesMs?: number): Promise<FakeHost> =>
-  closing(await fakeHost(name, gateway, { ...(holdAt === undefined ? {} : { holdAt }), ...(hermesMs === undefined ? {} : { hermesMs }) }), held => held.close())
+export const host = async (name: ScenarioName, gateway: Gateway | null = null, holdAt?: Hold): Promise<FakeHost> =>
+  closing(await fakeHost(name, gateway, holdAt === undefined ? {} : { holdAt }), held => held.close())
 
 const PATIENCE_MS = 10_000
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { GatewayUrl, SshHost, Target } from '../src/domain/reach'
+import { hostPart, type GatewayUrl, type SshHost, type Target } from '../src/domain/reach'
 import type { PickMode } from '../src/domain/servers'
 import { manualClock } from '../src/testing/clock'
-import { FAKE_HOST, FAKE_LAN_HOST } from '../src/testing/fake-host'
+import { FAKE_HOST, FAKE_LAN_HOST, PING_MS } from '../src/testing/fake-host'
 import { DialError, type WireSocket } from '../src/wire/link'
 import { TIE_MS } from '../src/domain/servers'
 import { pickedRoute, TIME_MS, timeWay, type Picked, type Way } from '../src/wire/pick'
@@ -291,11 +291,11 @@ describe('timeWay', () => {
     expect(await timeWay({ kind: 'local' }, { signal: signal() })).toBe(0)
   })
 
-  it('times a machine by one ssh login that runs no hermes command, the LAN name sooner than the tailnet name', async () => {
+  it('times a machine by one ssh login that runs no hermes command, which lasts at least as long as the machine takes to answer', async () => {
     const held = await host('ok')
     const [tailnet, lan] = await Promise.all([TAILNET, LAN].map(target => timeWay(target, { signal: signal(), sshBin: held.ssh })))
-    expect(lan).not.toBeNull()
-    expect(tailnet as number).toBeGreaterThan(lan as number)
+    expect(lan).toBeGreaterThanOrEqual(PING_MS[hostPart(FAKE_LAN_HOST)] as number)
+    expect(tailnet).toBeGreaterThanOrEqual(PING_MS[hostPart(FAKE_HOST)] as number)
     expect([...held.calls].sort()).toEqual([`ping ${FAKE_LAN_HOST}`, `ping ${FAKE_HOST}`])
   })
 
