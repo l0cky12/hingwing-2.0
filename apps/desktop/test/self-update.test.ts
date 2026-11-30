@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Release, UpdateCheck, UpdateStatus } from '../src/ipc-contract'
 import { feed } from '../src/main/connection'
-import { type Download, installUpdates, joinUpdate, type Updater } from '../src/main/self-update'
+import { type Cancellation, type Download, installUpdates, joinUpdate, STALL_MS, type Updater } from '../src/main/self-update'
 
 const V2: Release = { version: '0.2.0', notes: 'Fixes.', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0' }
 const V3: Release = { version: '0.3.0', notes: '', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.3.0' }
@@ -37,12 +37,13 @@ function harness({ on = true, found = '0.2.0' } = {}) {
     allowPrerelease: true,
     checkForUpdates: vi.fn(async () => ({ isUpdateAvailable: true, updateInfo: { version: feedNames.version } })),
     downloadUpdate: vi.fn(() => new Promise<unknown>((resolve, reject) => downloads.push({ resolve: () => resolve([]), reject }))),
+    on: () => {},
     install: (isSilent, isForceRunAfter) => {
       installs.push([isSilent, isForceRunAfter])
       return true
     }
   }
-  const load = vi.fn(async () => updater)
+  const load = vi.fn(async () => ({ updater, cancellation: () => ({ cancel: () => {} }) }))
   const installer = installUpdates(load, checker, enabled, () => void quits++)
   const shown = () => installer.get().check
   const settled = () => new Promise(resolve => setTimeout(resolve, 0))
@@ -237,7 +238,6 @@ describe('installing updates on the installer way', () => {
 })
 
 describe('an updater request that stalls', () => {
-  const STALL_MS = 60_000
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
 
@@ -247,9 +247,13 @@ describe('an updater request that stalls', () => {
     const enabled = feed(true)
     const checker = feed<UpdateStatus>(status({ state: 'checking' }))
     const stall = { check: false }
-    const downloads: { readonly token: unknown; resolve(): void; reject(error: Error): void }[] = []
+    const downloads: { readonly token: Cancellation; resolve(): void; reject(error: Error): void }[] = []
     const progress: (() => void)[] = []
-    const make = (): Updater & { on(event: 'download-progress', listener: () => void): void } => {
+    const cancellation = (): Cancellation => {
+      const token: Cancellation = { cancel: () => downloads.find(download => download.token === token)?.reject(new Error('cancelled')) }
+      return token
+    }
+    const make = (): Updater => {
       let checking: ReturnType<Updater['checkForUpdates']> | null = null
       let downloading: Promise<unknown> | null = null
       return {
@@ -258,13 +262,13 @@ describe('an updater request that stalls', () => {
         allowPrerelease: true,
         checkForUpdates: () => (checking ??= (stall.check ? new Promise<never>(() => {}) : Promise.resolve({ isUpdateAvailable: true, updateInfo: { version: V2.version } }))
           .finally(() => { checking = null })),
-        downloadUpdate: (token?: unknown) => (downloading ??= new Promise<unknown>((resolve, reject) => downloads.push({ token, resolve: () => resolve([]), reject }))
+        downloadUpdate: token => (downloading ??= new Promise<unknown>((resolve, reject) => downloads.push({ token, resolve: () => resolve([]), reject }))
           .finally(() => { downloading = null })),
         on: (_, listener) => void progress.push(listener),
         install: () => true
       }
     }
-    const load = vi.fn(async () => make())
+    const load = vi.fn(async () => ({ updater: make(), cancellation }))
     const installer = installUpdates(load, checker, enabled, () => {})
     return { checker, stall, downloads, progress, load, shown: () => installer.get().check }
   }

@@ -2,6 +2,7 @@ import { checkTarget, gatewaysByUrl, liveRoute, openHermes, pickedRoute, remoteR
 import { byKind, type BotId, type GatewayUrl, type ServerId, type Servers, type SshHost, type Target } from '@highwing/hermes/domain'
 import { fixtureDownload, fixtureLatency, fixtureCall, fixtureTranscribe, loadFixture, maskedFrame, recordingDialer, scriptedDialer } from '@highwing/hermes/testing'
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, session, shell, type OpenDialogOptions } from 'electron'
+import type { CancellationToken } from 'electron-updater'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -208,7 +209,7 @@ app.whenReady().then(async () => {
     clock: { after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer) } }
   })
   // Loaded only when a release turns up, so no other build parses the updater or lets it patch fs.
-  const installer = way === 'installer' ? installUpdates(() => import('electron-updater').then(({ NsisUpdater }) => new NsisUpdater()), checker, updateCheck, () => app.quit()) : null
+  const installer = way === 'installer' ? installUpdates<CancellationToken>(() => import('electron-updater').then(({ NsisUpdater, CancellationToken }) => ({ updater: new NsisUpdater(), cancellation: () => new CancellationToken() })), checker, updateCheck, () => app.quit()) : null
   const updates: Updates = installer === null ? { ...checker, install: () => false } : { ...installer, check: checker.check }
   const toasts = toastShelf()
   const cues = feed(0)
