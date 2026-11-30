@@ -1,21 +1,17 @@
 import { sameModel, type BotId, type BotModelSettings, type ModelOption, type ModelRef } from '@highwing/hermes/domain'
 import { Fragment, useEffect, useId, useReducer, useRef, useState } from 'react'
 import { groupModels } from '../bots/bot-form'
-import { botIn } from '../bots/roster-view'
 import { RemoveDialog } from '../composer/RemoveDialog'
 import { run, useTopic } from '../store'
-import { BotChooser, startingBot } from './BotChooser'
+import { BotRow, type BotPick } from './BotPick'
 import { NO_BOT } from './managers-view'
 import { FIRST_MODELS, modelsSectionOf, moreBackups, nextModels, noneWords, NOT_CONNECTED, resetDetail, taskNotes, taskRow, taskSectionOf, type ModelRow, type ModelsState } from './models-view'
 
 const UNLISTED = 'unlisted'
 
-export function Models({ labelledBy }: { readonly labelledBy: string }) {
+export function Models({ pick }: { readonly pick: BotPick }) {
   const link = useTopic('link')
-  const bots = useTopic('bots')
-  const open = useTopic('open')
-  const [chosen, setChosen] = useState<BotId | null>(null)
-  const bot = (chosen === null ? null : botIn(bots, chosen)) ?? startingBot(bots, open)
+  const { bot } = pick
   const online = link?.state === 'online'
   const [state, dispatch] = useReducer(nextModels, FIRST_MODELS)
   const latest = useRef(0)
@@ -89,15 +85,7 @@ export function Models({ labelledBy }: { readonly labelledBy: string }) {
   const section = modelsSectionOf(bot.name, state.read)
   return (
     <div className="card models" aria-busy={section.show === 'reading' || state.saving !== null || undefined}>
-      <div className="row">
-        <div className="text">
-          <p className="label" id={`${labelledBy}-bot`}>Bot</p>
-          <p className="desc">Each bot keeps its own models.</p>
-        </div>
-        <div className="control">
-          <BotChooser bots={bots} bot={bot} labelledBy={`${labelledBy}-bot`} onPick={setChosen} />
-        </div>
-      </div>
+      <BotRow pick={pick} keeps="models" />
       {section.show === 'reading' && <div className="row"><p className="desc">Asking Hermes…</p></div>}
       {section.show === 'note' && <div className="row"><p className="desc">{section.words}</p></div>}
       {section.show === 'failed' && (

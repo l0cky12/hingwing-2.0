@@ -8,12 +8,13 @@ import { playCue } from '../cues'
 import { useChord } from '../keys'
 import { run, useTopic } from '../store'
 import { AppearanceRows } from './AppearanceRows'
+import { useBotPick } from './BotPick'
 import { Bubble, ConnectionCard, line, People, Segmented, Server, type Look, type Segment } from './ConnectionCard'
 import { FollowUpRow } from './FollowUps'
 import { KeysPage } from './KeysPage'
 import { Models } from './Models'
 import { PasswordManagers } from './PasswordManagers'
-import { CommandRulesCard } from './Permissions'
+import { PermissionsCard } from './Permissions'
 import type { CardSetup } from './screens'
 import { takeOpeningPage } from './settings-page'
 import { FollowScreen } from './FollowScreen'
@@ -345,6 +346,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
   const ids = useId()
   const search = useRef<HTMLInputElement>(null)
   const pane = useRef<HTMLElement>(null)
+  const pick = useBotPick()
   const [page, setPage] = useState<Page>(() => takeOpeningPage() ?? 'connection')
   const [query, setQuery] = useState('')
   const [seen, setSeen] = useState(setup.at)
@@ -392,7 +394,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
   const cards: { readonly [P in Page]: ReactNode } = {
     connection: <ConnectionCard setup={setup} link={link} {...(book === undefined ? {} : { book })} />,
     // Mounted only while shown: each asks Hermes as it mounts.
-    models: shown('models') && <Models labelledBy={`${ids}-models`} />,
+    models: shown('models') && <Models pick={pick} />,
     appearance: (
       <div className="card rows">
         <Choice label="Theme" desc="System follows your computer’s light or dark setting." value={theme} segments={looksOf(tone)} hidden={off('theme')} look="looks" onPick={picked => void run({ do: 'setTheme', theme: picked })} />
@@ -411,17 +413,9 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
     ),
     notifications: <NoticeCards off={off} Heading={view.titlesPages ? 'h4' : 'h3'} />,
     sounds: <div className="card rows"><SoundRows off={off} /></div>,
-    passwords: shown('passwords') && <PasswordManagers labelledBy={`${ids}-passwords`} />,
-    permissions: (
-      <div className="card rows">
-        <div className="row" hidden={off('permissions')}>
-          <div className="text"><p className="label">Commands are approved on the composer.</p></div>
-        </div>
-        {/* Mounted only while shown: it asks Hermes as it mounts. */}
-        {!(off('allowed') && off('denied') && off('add-rule')) && <CommandRulesCard off={off} />}
-      </div>
-    ),
-    screen: <>{!off('screen-auto-start') && <ScreenAutoStart />}{!off('follow-screen') && <FollowScreen />}</>,
+    passwords: shown('passwords') && <PasswordManagers pick={pick} />,
+    permissions: <PermissionsCard off={off} pick={pick} />,
+    screen: <>{!off('screen-auto-start') && <ScreenAutoStart pick={pick} />}{!off('follow-screen') && <FollowScreen />}</>,
     keys: <KeysPage ids={ids} Heading={view.titlesPages ? 'h4' : 'h3'} off={off} />,
     usage: shown('usage') && <Usage />,
     about: <About off={off} />

@@ -1,8 +1,8 @@
-import { RULE_KINDS, RULE_ORDER, shownBot, type RuleEdit, type RuleKind } from '@highwing/hermes/domain'
+import { RULE_KINDS, RULE_ORDER, type RuleEdit, type RuleKind } from '@highwing/hermes/domain'
 import { Fragment, useEffect, useId, useReducer, useRef, useState, type FormEvent } from 'react'
-import { botIn } from '../bots/roster-view'
 import { RemoveDialog } from '../composer/RemoveDialog'
 import { commandRules, editCommandRule, run, useTopic } from '../store'
+import { BotRow, type BotPick } from './BotPick'
 import { Segmented, type Segment } from './ConnectionCard'
 import { addPlan, FIRST_RULES, nextRules, NOT_CONNECTED, POLL_MS, removalWords, rulesSectionOf, rulesWatch, type RulesSection, type RulesState } from './permissions-view'
 import type { RowId } from './settings-view'
@@ -10,15 +10,28 @@ import type { RowId } from './settings-view'
 const ROWS: { readonly [K in RuleKind]: RowId } = { allow: 'allowed', deny: 'denied' }
 const KINDS: readonly Segment<RuleKind>[] = RULE_ORDER.map(kind => ({ value: kind, label: RULE_KINDS[kind].adds, icon: null }))
 
+export function PermissionsCard({ off, pick }: { readonly off: (row: RowId) => boolean; readonly pick: BotPick }) {
+  const online = useTopic('link')?.state === 'online'
+  const perBot = !(off('allowed') && off('denied') && off('add-rule'))
+  return (
+    <div className="card rows">
+      {perBot && online && <BotRow pick={pick} keeps="command rules" />}
+      <div className="row" hidden={off('permissions')}>
+        <div className="text"><p className="label">Commands are approved on the composer.</p></div>
+      </div>
+      {/* Mounted only while shown: it asks Hermes as it mounts. */}
+      {perBot && <CommandRules off={off} pick={pick} online={online} />}
+    </div>
+  )
+}
+
 /**
- * The shown bot's Always allowed and Denied lists, as its Hermes holds them. Hermes sends no event when they change, so the page
+ * The picked bot's Always allowed and Denied lists, as its Hermes holds them. Hermes sends no event when they change, so the page
  * asks the config's token every few seconds and when the window comes back to the front, and reads the lists again only when it moved.
  */
-export function CommandRulesCard({ off }: { readonly off: (row: RowId) => boolean }) {
-  const bot = shownBot(useTopic('open'))
-  const bots = useTopic('bots')
-  const online = useTopic('link')?.state === 'online'
-  const name = bot === null ? null : botIn(bots, bot)?.name ?? null
+function CommandRules({ off, pick, online }: { readonly off: (row: RowId) => boolean; readonly pick: BotPick; readonly online: boolean }) {
+  const bot = pick.target
+  const name = pick.bot?.name ?? null
   const [state, dispatch] = useReducer(nextRules, FIRST_RULES)
   const [text, setText] = useState('')
   const [kind, setKind] = useState<RuleKind>('allow')
@@ -111,7 +124,7 @@ export function RuleLists({ name, section, state, text, kind, off, onText, onKin
       {rules !== null && (
         <>
           <div className="row" hidden={off('allowed') && off('denied')}>
-            <p className="desc">Rules for {name ?? 'this bot'}. Each bot keeps its own, and a rule that denies wins over one that allows.</p>
+            <p className="desc">Rules for {name ?? 'this bot'}. A rule that denies wins over one that allows.</p>
           </div>
           {RULE_ORDER.map(each => {
             const facts = RULE_KINDS[each]
