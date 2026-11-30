@@ -17,7 +17,7 @@ import { seedDictionary } from './dictionary'
 import { desktopOpener, recordingOpener, type Opener } from './files'
 import { desktopImageClipboard, desktopImageDeps, fixtureImageDeps, imageLoader } from './images'
 import { draftStore, DRAFTS_DIR } from './drafts'
-import { serveWindows } from './ipc'
+import { serveWindows, type Updates } from './ipc'
 import { desktopLinkCardDeps, linkCards } from './link-cards'
 import { ownLibrary } from './library'
 import { desktopCatalogDeps, fixtureCatalogDeps, pluginCatalog } from './plugin-catalog'
@@ -37,7 +37,7 @@ import { loadSettings, saveSettings } from './settings'
 import { startupTiming, timeHermes } from './timing'
 import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
-import { keepUpdated } from './self-update'
+import { installUpdates } from './self-update'
 import { grantsPermission, isAppUrl, openChatWindow, openWindow } from './windows'
 import { RELEASE_FEED, updateChecker } from './updates'
 import { isLoopbackPage } from './web-get'
@@ -200,11 +200,17 @@ app.whenReady().then(async () => {
   // Electron's App types only its own events, so the verify run's press event is registered on it as a plain emitter.
   if (recorder !== null) (app as NodeJS.EventEmitter).on(NOTICE_PRESS, recorder.press)
   const notifier = recorder ?? desktopNotifier(Notification, () => sounds.get().muted)
-  const updates = updateChecker({
-    running: version, feedUrl: HIGHWING_RELEASE_FEED || RELEASE_FEED, enabled: updateCheck,
+  // Only the Windows installer can replace the app's own files.
+  const way = app.isPackaged && process.platform === 'win32' ? 'installer' : 'pacman'
+  const checker = updateChecker({
+    running: version, way, feedUrl: HIGHWING_RELEASE_FEED || RELEASE_FEED, enabled: updateCheck,
     fetch: (url, init) => net.fetch(url, init),
     clock: { after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer) } }
   })
+  // Loaded only when a release turns up, so no other build parses the updater or lets it patch fs.
+  const updates: Updates = way === 'installer'
+    ? { ...installUpdates(() => import('electron-updater').then(({ autoUpdater }) => autoUpdater), checker, updateCheck), check: checker.check }
+    : { ...checker, install: () => false }
   const toasts = toastShelf()
   const cues = feed(0)
   const chatCovered = feed(false)
@@ -242,10 +248,8 @@ app.whenReady().then(async () => {
   const stopTray = installTray(window, owner, onClose, raise, HIGHWING_TRAY_LOG)
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
-  // Only the Windows installer can replace the app's own files. Loaded here so no other build parses the updater or lets it patch fs.
-  if (app.isPackaged && process.platform === 'win32') void import('electron-updater').then(({ autoUpdater }) => keepUpdated(autoUpdater))
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), updates.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
+  const close = () => (closed ??= (stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.

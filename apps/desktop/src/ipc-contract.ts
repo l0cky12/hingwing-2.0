@@ -152,16 +152,26 @@ export type FollowScreenCommand = { readonly do: 'setFollowScreen'; readonly fol
 export type UpdateCheckCommand = { readonly do: 'setUpdateCheck'; readonly updateCheck: boolean }
 /** Asks again now, whether or not the last answer is old. Does nothing while the switch is off. */
 export type CheckUpdateCommand = { readonly do: 'checkUpdate' }
+/** Quits now, installs the downloaded release and starts Highwing again. Refused unless the check is `ready`. */
+export type InstallUpdateCommand = { readonly do: 'installUpdate' }
 
-/** What the last look for a newer release found. `version` of `available` is the newer release. */
+/** A newer release: its version, its notes as Markdown and its page. */
+export interface Release { readonly version: string; readonly notes: string; readonly url: string }
+/**
+ * What the last look for a newer release found. On the installer way, Highwing downloads an `available` release itself,
+ * `ready` is that release downloaded and installing when Highwing quits, and `download` is a download that failed.
+ */
 export type UpdateCheck =
   | { readonly state: 'off' }
   | { readonly state: 'checking' }
   | { readonly state: 'current' }
-  | { readonly state: 'available'; readonly version: string; readonly notes: string; readonly url: string }
-  | { readonly state: 'failed'; readonly problem: 'offline' | 'rate-limited' | 'unreadable' }
-/** The `update` topic: the version running now, which Settings shows even before Hermes is connected, and the last check. */
-export interface UpdateStatus { readonly running: string; readonly check: UpdateCheck }
+  | ({ readonly state: 'available' } & Release)
+  | ({ readonly state: 'ready' } & Release)
+  | { readonly state: 'failed'; readonly problem: 'offline' | 'rate-limited' | 'unreadable' | 'download' }
+/** How this build gets a new version: the user runs pacman, or Highwing downloads and runs the Windows installer. */
+export type UpdateWay = 'pacman' | 'installer'
+/** The `update` topic: the version running now, which Settings shows even before Hermes is connected, how it updates, and the last check. */
+export interface UpdateStatus { readonly running: string; readonly way: UpdateWay; readonly check: UpdateCheck }
 
 /** The chats the user snoozed, each to the time it comes back, in epoch ms. Owned by Electron main and kept on disk. */
 export type Snoozes = { readonly [id: SessionId]: number }
@@ -276,7 +286,7 @@ export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId
 /** Opens the chat in its own window, or brings forward the window it already has. */
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -1131,6 +1141,7 @@ export const validators: Validators = {
   setLinkPreviews: raw => (typeof raw.linkPreviews === 'boolean' ? { do: 'setLinkPreviews', linkPreviews: raw.linkPreviews } : null),
   setUpdateCheck: raw => (typeof raw.updateCheck === 'boolean' ? { do: 'setUpdateCheck', updateCheck: raw.updateCheck } : null),
   checkUpdate: () => ({ do: 'checkUpdate' }),
+  installUpdate: () => ({ do: 'installUpdate' }),
   setFollowScreen: raw => (typeof raw.followScreen === 'boolean' ? { do: 'setFollowScreen', followScreen: raw.followScreen } : null),
   snooze: raw => {
     const sessionId = sessionIdOf(raw)

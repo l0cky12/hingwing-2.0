@@ -1,49 +1,97 @@
 import type { Feed } from '@highwing/hermes'
+import type { Release, UpdateStatus } from '../ipc-contract'
 import { feed } from './connection'
 
-/** Where the installed app's own update stands. */
-export type UpdateState =
-  | { readonly state: 'idle' }
-  | { readonly state: 'checking' }
-  | { readonly state: 'downloading' }
-  | { readonly state: 'ready'; readonly version: string }
-  | { readonly state: 'failed'; readonly message: string }
-
-/** The part of electron-updater's `autoUpdater` this uses, so a test drives it with a plain emitter. */
+/** The part of electron-updater's `autoUpdater` this uses, so a test drives it with a plain object. */
 export interface Updater {
   autoDownload: boolean
   autoInstallOnAppQuit: boolean
-  on(event: 'checking-for-update' | 'update-available' | 'update-not-available', listener: () => void): unknown
-  on(event: 'update-downloaded', listener: (info: { readonly version: string }) => void): unknown
-  on(event: 'error', listener: (error: Error) => void): unknown
-  checkForUpdates(): Promise<{ readonly downloadPromise?: Promise<unknown> | null } | null>
+  checkForUpdates(): Promise<{ readonly isUpdateAvailable: boolean; readonly updateInfo: { readonly version: string } } | null>
+  downloadUpdate(): Promise<unknown>
+  quitAndInstall(isSilent: boolean, isForceRunAfter: boolean): void
 }
 
-export const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
+/** The installer for the release the update check found: being fetched, failed, or on disk and installing when Highwing quits. */
+export type Download =
+  | { readonly state: 'none' }
+  | { readonly state: 'running'; readonly release: Release }
+  | { readonly state: 'failed'; readonly release: Release }
+  | { readonly state: 'done'; readonly release: Release }
 
-const IDLE: UpdateState = { state: 'idle' }
-const CHECKING: UpdateState = { state: 'checking' }
-const DOWNLOADING: UpdateState = { state: 'downloading' }
+const NONE: Download = { state: 'none' }
 
-const ignore = () => {}
+/**
+ * The `update` topic on the installer way. A downloaded release stays `ready` through a later check that fails or finds
+ * nothing newer, because it still installs when Highwing quits. Only a newer release or the switch turned off replaces it.
+ */
+export function joinUpdate(status: UpdateStatus, download: Download): UpdateStatus {
+  const { check } = status
+  if (check.state === 'off' || download.state === 'none' || download.state === 'running') return status
+  const { release } = download
+  if (download.state === 'done') return check.state === 'available' && check.version !== release.version ? status : { ...status, check: { state: 'ready', ...release } }
+  return check.state === 'available' && check.version === release.version ? { ...status, check: { state: 'failed', problem: 'download' } } : status
+}
 
-/** Checks now and every `CHECK_EVERY_MS`, downloads what it finds, and installs it when the app quits. */
-export function keepUpdated(updater: Updater): Feed<UpdateState> {
-  const state = feed<UpdateState>(IDLE)
-  // A downloaded update still installs on quit whatever a later check finds, so only a newer download replaces it.
-  const move = (next: UpdateState) => {
-    if (state.get().state !== 'ready' || next.state === 'ready') state.set(next)
+export interface Installer extends Feed<UpdateStatus> {
+  /** Quits now, installs the downloaded release and starts Highwing again. False unless the update is `ready`. */
+  install(): boolean
+}
+
+const fetching = (download: Download): string | null => (download.state === 'running' || download.state === 'done' ? download.release.version : null)
+
+/**
+ * Downloads each release `checker` finds and installs it when Highwing quits. The checker alone decides when to look and
+ * whether the switch is on, and nothing installs while it is off. `load` runs once, when the first release turns up.
+ */
+export function installUpdates(load: () => Promise<Updater>, checker: Feed<UpdateStatus>, enabled: Pick<Feed<boolean>, 'get' | 'subscribe'>): Installer {
+  let download = NONE
+  let loaded: Updater | null = null
+  let loading: Promise<Updater> | null = null
+  const updater = () => (loading ??= load().then(found => {
+    found.autoDownload = false
+    found.autoInstallOnAppQuit = enabled.get()
+    return (loaded = found)
+  }))
+  const status = feed(checker.get())
+  const settle = (next: Download) => {
+    download = next
+    status.set(joinUpdate(checker.get(), download))
   }
-  updater.autoDownload = true
-  updater.autoInstallOnAppQuit = true
-  updater.on('checking-for-update', () => move(CHECKING))
-  updater.on('update-available', () => move(DOWNLOADING))
-  updater.on('update-not-available', () => move(IDLE))
-  updater.on('update-downloaded', ({ version }) => move({ state: 'ready', version }))
-  updater.on('error', error => move({ state: 'failed', message: error.message }))
-  // electron-updater reports every failed check or download as an error event too. These catches only keep the rejection from crashing the app.
-  const check = () => void updater.checkForUpdates().then(result => void result?.downloadPromise?.catch(ignore), ignore)
-  check()
-  setInterval(check, CHECK_EVERY_MS)
-  return state
+
+  // electron-updater finds the release on its own feed, so it downloads only when that is the release the checker showed.
+  const fetch = (release: Release) => {
+    const asked: Download = { state: 'running', release }
+    settle(asked)
+    const get = async () => {
+      const ready = await updater()
+      const found = await ready.checkForUpdates()
+      if (found?.isUpdateAvailable !== true || found.updateInfo.version !== release.version) return false
+      await ready.downloadUpdate()
+      return true
+    }
+    const end = (ok: boolean) => {
+      if (download === asked) settle({ state: ok ? 'done' : 'failed', release })
+    }
+    get().then(end, () => end(false))
+  }
+
+  enabled.subscribe(on => {
+    if (loaded !== null) loaded.autoInstallOnAppQuit = on
+    // electron-updater arms its quit handler only for a download that ends while installing on quit is on, so the next check fetches again.
+    if (!on) settle(NONE)
+  })
+  checker.subscribe(({ check }) => {
+    if (enabled.get() && check.state === 'available' && fetching(download) !== check.version) fetch({ version: check.version, notes: check.notes, url: check.url })
+    else settle(download)
+  })
+
+  return {
+    get: status.get,
+    subscribe: status.subscribe,
+    install: () => {
+      if (status.get().check.state !== 'ready' || loaded === null) return false
+      loaded.quitAndInstall(true, true)
+      return true
+    }
+  }
 }

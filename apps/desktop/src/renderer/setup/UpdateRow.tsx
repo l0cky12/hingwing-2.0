@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Switch } from '../chrome/Switch'
 import { run, useTopic } from '../store'
-import { updateWords } from './update-view'
+import { updateWords, WAY_WORDS } from './update-view'
 
 export function UpdateRow() {
   const id = useId()
@@ -12,13 +12,13 @@ export function UpdateRow() {
     <div className="row">
       <div className="text">
         <p className="label" id={id}>Check for updates</p>
-        <p className="desc" id={`${id}-desc`}>
-          Highwing asks GitHub at launch and every few hours whether a newer version is out. It never installs anything itself.
-        </p>
-        <p className="desc" role="status">{status === undefined ? '' : `Running ${status.running}. ${updateWords(check)}`}</p>
+        <p className="desc" id={`${id}-desc`}>{WAY_WORDS[status?.way ?? 'pacman']}</p>
+        <p className="desc" role="status">{status === undefined ? '' : `Running ${status.running}. ${updateWords(check, status.way)}`}</p>
       </div>
       <div className="control">
-        {on && <button type="button" className="btn" disabled={check.state === 'checking'} onClick={() => void run({ do: 'checkUpdate' })}>Check now</button>}
+        {check?.state === 'ready'
+          ? <button type="button" className="btn" onClick={() => void run({ do: 'installUpdate' })}>Restart to update</button>
+          : on && <button type="button" className="btn" disabled={check.state === 'checking'} onClick={() => void run({ do: 'checkUpdate' })}>Check now</button>}
         <Switch aria-labelledby={id} aria-describedby={`${id}-desc`} checked={on} onChange={event => void run({ do: 'setUpdateCheck', updateCheck: event.target.checked })} />
       </div>
     </div>
