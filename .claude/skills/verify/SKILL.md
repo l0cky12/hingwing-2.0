@@ -136,7 +136,8 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `wait <state>` | a named state | waits until the state's locator is visible, then logs how many ms after launch it appeared |
 | `see <text>` | text | waits until the text is visible anywhere |
 | `said <text>` | text | waits until the text is visible in the thread. A bot's preview in the sidebar does not count |
-| `click <role> <name>` | ARIA role, exact accessible name or `/regex/` | clicks it. A `/regex/` clicks the first match |
+| `click <role> <name>` | ARIA role, exact accessible name or `/regex/` | clicks it. A `/regex/` clicks the first match. While a modal dialog is open it looks only inside that dialog, as `dblclick`, `wheel` and `drag` do, since nothing behind it takes input |
+| `dblclick <role> <name>` | ARIA role, exact accessible name or `/regex/` | double-clicks it |
 | `type <label> <text>` | exact label, text, `@request` or `@webapp` | fills the field. `@request` is the text of the fixture's first `prompt.submit` step. `@webapp` is the address of the run's Webapp. Text typed into a password field, or into any field of a masked card or a connector card (`[data-private]`), is written as `•••` in `steps.log`, and that field's value is `•••` in each `.aria.txt`. Each screenshot, the failure screenshot included, is taken with every such field showing `•••`, and the run fails if one showed other text when it was taken. A failed `value` check on that field names neither value. The run fails if any evidence file holds such typed text, as typed or escaped |
 | `select <label> <option>` | exact label, exact option text | picks that option of the labelled select |
 | `chosen <label> <option>` | exact label, exact option text | waits until the labelled select shows that option as picked, and fails at the timeout. It reads the window's own state, as after a pick that Hermes saved and the page read back |
@@ -146,6 +147,7 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `right-click <role> <name>` | ARIA role, exact accessible name or `/regex/` | right-clicks it with the mouse, so the page gets a real `contextmenu` and main hears it unless the page cancels it |
 | `select-words <text>` | text | triple-clicks that text in the thread, as a user selects a paragraph |
 | `wheel <role> <name> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels | moves the pointer over that control and turns the wheel by `dy`, so whatever scrolls under it scrolls |
+| `drag <role> <name> <dx> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels, pixels | presses the mouse at that element's middle, moves it by `dx` and `dy` in eight steps, and releases it |
 | `hover-shot <text> <name>` | text, file stem | moves the pointer over that text in the thread and saves `<name>.png` and `<name>.aria.txt` as `shot` does, with the pointer left there, so the shot shows what hover reveals, such as a message's action row |
 | `hover <role> <name>` | ARIA role, exact accessible name or `/regex/` | moves the pointer onto that control and leaves it there, for what shows only after a delay, such as a link's preview card. `hover-shot` shoots at once |
 | `point-above <role> <name> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels | moves the pointer onto that control, then straight up to `dy` px above its top edge, as a user moves onto the control's tooltip |
@@ -176,6 +178,7 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `frame-says <title> <text>` | frame title, text | waits until the text of the window's first frame with that title, such as a page drawn in the thread, holds the text |
 | `frame-end <title> yes\|no` | frame title, `yes` or `no` | waits until the document in the window's first frame with that title is, or is not, scrolled to its end, and logs how far it is scrolled |
 | `saved <name> <text>` | file name, text | waits until `saves/<name>` in the evidence directory holds the text, and fails at the timeout. It logs the file's start |
+| `saved-image <name> <w>x<h>` | file name, size such as `640x320` | waits until `saves/<name>` in the evidence directory decodes as an image of that size in Electron's `nativeImage`, and fails at the timeout. It logs the size and the file's byte count |
 | `nothing-saved` | none | fails if main saved any file into `saves/` |
 | `blur` | none | takes focus from every window, and fails if any Highwing window still has focus. Playwright's clicks do not give it back |
 | `notified <title> <n>` | title, number | waits until `notices.jsonl` holds n notifications with that title, logs each, and fails on any other count. It is checked again when the steps end |
@@ -195,6 +198,7 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `browsed <n>` | number | waits until main has asked the browser for the gateway's sign-in page n times, and fails on any other count. It is checked again when the steps end |
 | `second <arg>` | one argument, such as a `highwing://chat/<session id>` link | starts a second instance with the same electron binary, arguments (less any `--arg`), user-data directory, environment, working directory and display, plus this argument. Waits for it to exit, logs its exit code, and fails if it is still running at the step timeout. Its PID is kept for `cleanup` while it runs |
 | `copied <text>` | text | fails unless the system clipboard holds exactly this text |
+| `copied-image <w>x<h>` | size such as `640x320` | waits until the system clipboard holds an image of that size, as main reads it with `clipboard.read()` and `nativeImage`, and fails at the timeout |
 | `gone <role> <name>` | ARIA role, exact accessible name or `/regex/` | polls until no visible element has that role and name, and fails at the timeout. Waits out a fade |
 | `flush <css> <css>` | two CSS selectors, quoted when they hold `>` or a space | logs where the first visible element each selector matches ends, and fails unless their bottom edges are within half a pixel, as a bar and the pane header beside it |
 | `ring <role> <name>` | ARIA role, exact accessible name or `/regex/` | fails unless that element has focus and draws an outline, then reads the pixel at the middle of each side of the outline and fails for each side not painted in the outline's color, as when an ancestor's overflow cuts the ring off. A side outside the window is logged as offscreen and does not fail the step. The step fails when no side is inside the window |
