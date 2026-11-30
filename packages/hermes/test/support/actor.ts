@@ -21,7 +21,7 @@ const SNAPSHOT = {
 
 export async function stage({ watched = false, hub: over = {} }: { readonly watched?: boolean; readonly hub?: Partial<Hub> } = {}) {
   const calls: Call[] = []
-  const state: { link: Link } = { link: { state: 'online' } }
+  const state: { link: Link; watched: boolean } = { link: { state: 'online' }, watched }
   let ids = 0
   let seq = 0
   const conn: Calls = {
@@ -32,7 +32,7 @@ export async function stage({ watched = false, hub: over = {} }: { readonly watc
     }),
     respond: () => {}
   }
-  const actor = new SessionActor(ID, { conn, clock: manualClock(), publish: () => {}, bridge: () => {}, mintId: () => `id-${++ids}`, watched: () => watched })
+  const actor = new SessionActor(ID, { conn, clock: manualClock(), publish: () => {}, bridge: () => {}, mintId: () => `id-${++ids}`, watched: () => state.watched })
   const hub: Hub = {
     settledCatalog: async () => [], retitle: () => {}, pin: () => {}, drop: () => {}, refreshSoon: () => {},
     settledRelay: async () => {}, mentioned: () => [], relay: () => {}, branchPins: new Map(), branched: () => {}, gone: () => {},
@@ -58,6 +58,7 @@ export async function stage({ watched = false, hub: over = {} }: { readonly watc
   await answer('session.resume', SNAPSHOT)
   return {
     actor, calls, answer, event, drop,
+    unwatch: () => void (state.watched = false),
     online: () => {
       state.link = { state: 'online' }
       actor.linkChanged()

@@ -1,8 +1,9 @@
 import { shownChat, type AvatarTone } from '@highwing/hermes/domain'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import type { Accent, Mode, NoticeKind, OnClose, ShowWork, Theme } from '../../ipc-contract'
+import { CUES, NOTICE_KINDS, type Accent, type Cue, type Mode, type NoticeSwitch, type OnClose, type ShowWork, type Sounds, type Theme } from '../../ipc-contract'
 import { accentTone, toneOfBot } from '../chrome/accent'
+import { playCue } from '../cues'
 import { COMMAND_KEY, MAC } from '../keys'
 import { capsOf, SECTIONS, SHORTCUTS, WHEN } from '../shortcuts'
 import { run, useTopic } from '../store'
@@ -14,7 +15,7 @@ import { PasswordManagers } from './PasswordManagers'
 import { CommandRulesCard } from './Permissions'
 import type { CardSetup } from './screens'
 import { takeOpeningPage } from './settings-page'
-import { PAGES, settingsViewOf, type Check, type Page, type RowId } from './settings-view'
+import { NOTICE_ROWS, PAGES, settingsViewOf, type Check, type Page, type RowId } from './settings-view'
 import { UNREPORTED, usageNeedsRead, usageView, type UsageAsk, type UsageView } from './usage-view'
 
 const Chip = () => <svg {...line(16, 1.8)}><rect x="6" y="6" width="12" height="12" rx="2.5" /><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5" /></svg>
@@ -24,6 +25,7 @@ const Keyboard = () => <svg {...line(16, 1.8)}><rect x="2.5" y="5.5" width="19" 
 const Search = () => <svg {...line(16, 1.8)}><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
 const WindowIcon = () => <svg {...line(16, 1.8)}><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M3 9h18" /></svg>
 const Bell = () => <svg {...line(16, 1.8)}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
+const Speaker = () => <svg {...line(16, 1.8)}><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg>
 const Key = () => <svg {...line(16, 1.8)}><circle cx="8" cy="15" r="4" /><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2" /></svg>
 const Shield = () => <svg {...line(16, 1.8)}><path d="M12 3 5 5.8v5.4c0 4.4 3 8 7 9.8 4-1.8 7-5.4 7-9.8V5.8z" /></svg>
 const Gauge = () => <svg {...line(16, 1.8)}><path d="M4 18a8 8 0 1 1 16 0" /><path d="m12 18 4-5" /></svg>
@@ -35,7 +37,7 @@ const Wrench = () => <svg {...line(15, 1.9)}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l
 const List = () => <svg {...line(15, 1.9)}><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg>
 
 const PAGE_ICONS: { readonly [P in Page]: () => ReactNode } = {
-  connection: () => <Server size={16} width={1.8} />, models: Chip, appearance: Contrast, chat: Bubble, composer: Pen, window: WindowIcon, notifications: Bell, passwords: Key, permissions: Shield,
+  connection: () => <Server size={16} width={1.8} />, models: Chip, appearance: Contrast, chat: Bubble, composer: Pen, window: WindowIcon, notifications: Bell, sounds: Speaker, passwords: Key, permissions: Shield,
   keys: Keyboard, usage: Gauge, about: Info
 }
 
@@ -86,12 +88,7 @@ const CLOSES: readonly Segment<OnClose>[] = [
   { value: 'stay', label: 'Keep in the tray', icon: <Tray /> }
 ]
 
-const NOTICE_ROWS: readonly { readonly kind: NoticeKind; readonly id: RowId; readonly label: string; readonly desc: string }[] = [
-  { kind: 'asks', id: 'notice-asks', label: 'Approvals and questions', desc: 'When a bot waits on you in a chat you aren’t looking at.' },
-  { kind: 'replies', id: 'notice-replies', label: 'Finished replies', desc: 'When a reply ends in a chat you aren’t looking at.' },
-  { kind: 'jobs', id: 'notice-jobs', label: 'Scheduled jobs', desc: 'When a scheduled job finishes.' }
-]
-
+const CUE_LABELS: { readonly [C in Cue]: string } = { chime: 'Chime', bell: 'Bell', blip: 'Blip' }
 
 const CHECK_SAID: { readonly [C in Exclude<Check, 'idle'>]: string } = { checking: 'checking', failed: 'check failed' }
 
@@ -121,23 +118,100 @@ function Choice<V extends string>({ label, desc, value, segments, hidden, look =
   )
 }
 
-function NoticeRows({ off }: { readonly off: (row: RowId) => boolean }) {
-  const ids = useId()
-  const notices = useTopic('notices')
-  return NOTICE_ROWS.map(({ kind, id, label, desc }) => (
-    <div key={kind} className="row" hidden={off(id)}>
+function SwitchRow({ label, desc, checked, disabled, hidden, onChange }: {
+  readonly label: string
+  readonly desc: string
+  readonly checked: boolean
+  readonly disabled: boolean
+  readonly hidden: boolean
+  readonly onChange: (on: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <div className="row" hidden={hidden}>
       <div className="text">
-        <p className="label" id={`${ids}-${kind}`}>{label}</p>
-        <p className="desc" id={`${ids}-${kind}-desc`}>{desc}</p>
+        <p className="label" id={id}>{label}</p>
+        <p className="desc" id={`${id}-desc`}>{desc}</p>
       </div>
       <div className="control">
-        <input
-          type="checkbox" role="switch" checked={notices?.[kind] ?? true} disabled={notices === undefined} aria-labelledby={`${ids}-${kind}`} aria-describedby={`${ids}-${kind}-desc`}
-          onChange={() => notices !== undefined && void run({ do: 'setNotice', kind, on: !notices[kind] })}
-        />
+        <input type="checkbox" role="switch" checked={checked} disabled={disabled} aria-labelledby={id} aria-describedby={`${id}-desc`} onChange={event => onChange(event.target.checked)} />
       </div>
     </div>
-  ))
+  )
+}
+
+const DESKTOP_ROWS: readonly RowId[] = ['notice-enabled', ...NOTICE_KINDS.map(kind => `notice-${kind}` as const), 'notice-test']
+
+/** The desktop alerts, each kind under the switch that silences them all, and the in-app toasts beside them. */
+function NoticeCards({ off, Heading }: { readonly off: (row: RowId) => boolean; readonly Heading: 'h3' | 'h4' }) {
+  const ids = useId()
+  const notices = useTopic('notices')
+  const set = (kind: NoticeSwitch) => (on: boolean) => void run({ do: 'setNotice', kind, on })
+  return (
+    <>
+      <section className="card-section" hidden={DESKTOP_ROWS.every(off)} aria-labelledby={`${ids}-desktop`}>
+        <Heading id={`${ids}-desktop`}>Desktop alerts</Heading>
+        <div className="card rows">
+          <SwitchRow
+            label="Enable notifications" desc="Off silences every desktop alert below." checked={notices?.enabled ?? true} disabled={notices === undefined} hidden={off('notice-enabled')}
+            onChange={set('enabled')}
+          />
+          {NOTICE_KINDS.map(kind => (
+            <SwitchRow
+              key={kind} {...NOTICE_ROWS[kind]} checked={notices?.[kind] ?? true} disabled={notices === undefined || !notices.enabled} hidden={off(`notice-${kind}`)}
+              onChange={set(kind)}
+            />
+          ))}
+          <div className="row" hidden={off('notice-test')}>
+            <div className="text"><p className="desc" id={`${ids}-test`}>Desktop alerts show only while Highwing is in the background.</p></div>
+            <div className="control">
+              <button type="button" className="btn" aria-describedby={`${ids}-test`} onClick={() => void run({ do: 'testNotice' })}>Send test notification</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="card-section" hidden={off('notice-toasts')} aria-labelledby={`${ids}-toasts`}>
+        <Heading id={`${ids}-toasts`}>In-app notifications</Heading>
+        <div className="card rows">
+          <SwitchRow
+            label="Show notifications inside Highwing" desc="A toast inside the window when another chat finishes, fails or needs you while Highwing has focus."
+            checked={notices?.toasts ?? true} disabled={notices === undefined} hidden={off('notice-toasts')} onChange={set('toasts')}
+          />
+        </div>
+      </section>
+    </>
+  )
+}
+
+/** Whether Highwing makes any sound, and which one it plays when a bot finishes. */
+function SoundRows({ off }: { readonly off: (row: RowId) => boolean }) {
+  const ids = useId()
+  const sounds = useTopic('sounds')
+  const pick = (next: Partial<Sounds>) => void run({ do: 'setSounds', sounds: next })
+  const cue = sounds?.cue ?? 'chime'
+  return (
+    <>
+      <SwitchRow
+        label="Mute interface sounds" desc="Silences the completion sound and the sound of desktop alerts. Previews still play." checked={sounds?.muted ?? false} disabled={sounds === undefined}
+        hidden={off('mute')} onChange={muted => pick({ muted })}
+      />
+      <div className="row" hidden={off('cue')}>
+        <div className="text">
+          <p className="label" id={`${ids}-cue`}>Completion sound</p>
+          <p className="desc" id={`${ids}-cue-desc`}>Plays when a bot’s turn finishes.</p>
+        </div>
+        <div className="control">
+          <select
+            aria-labelledby={`${ids}-cue`} aria-describedby={`${ids}-cue-desc`} value={cue} disabled={sounds === undefined}
+            onChange={event => pick({ cue: CUES.find(each => each === event.target.value) ?? cue })}
+          >
+            {CUES.map(each => <option key={each} value={each}>{CUE_LABELS[each]}</option>)}
+          </select>
+          <button type="button" className="btn" aria-label="Preview completion sound" onClick={() => playCue(cue)}>Preview</button>
+        </div>
+      </div>
+    </>
+  )
 }
 
 /** The composer's send key and spell check. Each holds across restarts, in every window. */
@@ -309,7 +383,8 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
         <Choice label="When the window closes" desc="Quit leaves Highwing. Keep in the tray leaves it running." value={onClose} segments={CLOSES} hidden={off('on-close')} onPick={picked => void run({ do: 'setOnClose', onClose: picked })} />
       </div>
     ),
-    notifications: <div className="card rows"><NoticeRows off={off} /></div>,
+    notifications: <NoticeCards off={off} Heading={view.titlesPages ? 'h4' : 'h3'} />,
+    sounds: <div className="card rows"><SoundRows off={off} /></div>,
     passwords: shown('passwords') && <PasswordManagers labelledBy={`${ids}-passwords`} />,
     permissions: (
       <div className="card rows">
@@ -324,7 +399,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
       const rows = SHORTCUTS.filter(shortcut => shortcut.section === section)
       const Heading = view.titlesPages ? 'h4' : 'h3'
       return (
-        <section key={section} className="shortcut-section" hidden={rows.every(({ id }) => off(`key:${id}`))} aria-labelledby={`${ids}-keys-${at}`}>
+        <section key={section} className="card-section" hidden={rows.every(({ id }) => off(`key:${id}`))} aria-labelledby={`${ids}-keys-${at}`}>
           <Heading id={`${ids}-keys-${at}`}>{section}</Heading>
           <div className="card rows">
             {rows.map(shortcut => (

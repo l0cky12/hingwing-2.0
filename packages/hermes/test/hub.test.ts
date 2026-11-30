@@ -80,6 +80,20 @@ describe('retention', () => {
     expect(opened.detaches()).toEqual([{ method: 'session.detach', params: { session_id: SESSION, subscription_id: 'subscription-1' } }])
   })
 
+  it('keeps a session attached while Hermes last listed one of its processes running, so its end still reaches a notice', async () => {
+    const running = { session_id: 'proc_1', command: 'npm run build', status: 'running', started_epoch: 1_795_251_600 }
+    const opened = open({ ...ERRAND, header: { ...ERRAND.header, reads: { 'process.list': { processes: [running] } } } })
+    const unwatch = opened.watch()
+    await opened.clock.advance(0)
+    expect(opened.seen.at(-1)?.processes).toMatchObject([{ state: { s: 'running' } }])
+    const lists = () => opened.sent().filter(call => call.method === 'process.list').length
+    const before = lists()
+    unwatch()
+    await opened.clock.advance(RETAIN_MS * 2)
+    expect(opened.detaches()).toEqual([])
+    expect(lists() - before, 'it lists again now and then, since a process can end with no word from Hermes').toBe(2)
+  })
+
   it("shows a released session's content at once when it is watched again, then brings it up to date", async () => {
     const opened = open()
     const unwatch = opened.watch()
@@ -1267,7 +1281,7 @@ describe('branching a chat', () => {
     await opened.clock.advance(0)
     expect(await sent).toEqual({ ok: true, value: null })
     expect(opened.sent().filter(call => call.params?.session_id === child && call.method !== 'session.stats').map(call => [call.method, call.params?.profile]))
-      .toEqual([['session.resume', 'research'], ['prompt.submit', 'research']])
+      .toEqual([['session.resume', 'research'], ['prompt.submit', 'research'], ['process.list', 'research']])
   })
 })
 

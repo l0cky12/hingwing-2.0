@@ -150,15 +150,39 @@ export type SnoozeCommand = { readonly do: 'snooze'; readonly sessionId: Session
 const isTime = (raw: unknown): raw is number => Number.isSafeInteger(raw) && (raw as number) > 0
 export const isSnoozes = (raw: unknown): raw is Snoozes => isObject(raw) && Object.entries(raw).every(([id, until]) => id.trim() !== '' && isTime(until))
 
-/** The kinds of desktop notification. `asks`: a chat waits on an approval or an answer. `replies`: a turn ended. `jobs`: a scheduled job ran. */
-export const NOTICE_KINDS = ['asks', 'replies', 'jobs'] as const
+/** Each event a desktop alert can be about. */
+export const NOTICE_KINDS = ['approval', 'input', 'reply', 'failed', 'process', 'job', 'credits'] as const
 export type NoticeKind = typeof NOTICE_KINDS[number]
-/** Which kinds of desktop notification main shows. Owned by Electron main and kept on disk. */
-export type Notices = { readonly [K in NoticeKind]: boolean }
-export type NoticeCommand = { readonly do: 'setNotice'; readonly kind: NoticeKind; readonly on: boolean }
-export const isNoticeKind = (raw: unknown): raw is NoticeKind => NOTICE_KINDS.includes(raw as NoticeKind)
+/** `enabled`: the master switch; off silences every desktop alert. `toasts`: in-app toasts, independent of desktop alerts. */
+export const NOTICE_SWITCHES = ['enabled', 'toasts', ...NOTICE_KINDS] as const
+export type NoticeSwitch = typeof NOTICE_SWITCHES[number]
+/** Which notifications main shows. Owned by Electron main and kept on disk. */
+export type Notices = { readonly [K in NoticeSwitch]: boolean }
+export type NoticeCommand =
+  | { readonly do: 'setNotice'; readonly kind: NoticeSwitch; readonly on: boolean }
+  /** One desktop alert now, whatever the switches say, so the user can see what their desktop lets through. */
+  | { readonly do: 'testNotice' }
+  | { readonly do: 'dismissToast'; readonly id: number }
+export const isNoticeSwitch = (raw: unknown): raw is NoticeSwitch => NOTICE_SWITCHES.includes(raw as NoticeSwitch)
 export const isNotices = (raw: unknown): raw is Notices =>
-  isObject(raw) && Object.keys(raw).length === NOTICE_KINDS.length && NOTICE_KINDS.every(kind => typeof raw[kind] === 'boolean')
+  isObject(raw) && Object.keys(raw).length === NOTICE_SWITCHES.length && NOTICE_SWITCHES.every(kind => typeof raw[kind] === 'boolean')
+
+/** A notification inside the window, shown while it has focus. `opens`: the chat a click opens, or null for one Hermes names none for. */
+export interface Toast { readonly id: number; readonly title: string; readonly body: string; readonly opens: SessionId | null }
+
+/** The completion sounds. Highwing makes each itself, so none is a file. */
+export const CUES = ['chime', 'bell', 'blip'] as const
+export type Cue = typeof CUES[number]
+/** `muted` silences the completion cue and the sound of desktop alerts. Previews still play. Owned by Electron main and kept on disk. */
+export interface Sounds { readonly muted: boolean; readonly cue: Cue }
+/** Names only what changed, so a pick never carries back a value the window had not heard was changed. */
+export type SoundsCommand = { readonly do: 'setSounds'; readonly sounds: Partial<Sounds> }
+export const isCue = (raw: unknown): raw is Cue => CUES.includes(raw as Cue)
+export const isSounds = (raw: unknown): raw is Sounds =>
+  isObject(raw) && Object.keys(raw).length === 2 && typeof raw.muted === 'boolean' && isCue(raw.cue)
+const isSoundsChange = (raw: unknown): raw is Partial<Sounds> =>
+  isObject(raw) && Object.keys(raw).length > 0 && Object.keys(raw).every(key => key === 'muted' || key === 'cue')
+  && (raw.muted === undefined || typeof raw.muted === 'boolean') && (raw.cue === undefined || isCue(raw.cue))
 
 export type AppearanceCommand = { readonly do: 'setAppearance'; readonly appearance: Appearance }
 
@@ -180,7 +204,7 @@ export type LibraryCommand =
 const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibrary: true, previewLibraryItem: true, saveLibraryItem: true }
 export const isLibraryCommand = (command: AppCommand): command is LibraryCommand => Object.hasOwn(LIBRARY_VERBS, command.do)
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -189,7 +213,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `snoozes`, `notices`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -224,13 +248,18 @@ export interface AppTopics {
   readonly spellCheck: boolean
   readonly snoozes: Snoozes
   readonly notices: Notices
+  readonly sounds: Sounds
+  /** The toasts on screen, oldest first. Main adds each and drops it after a few seconds. */
+  readonly toasts: readonly Toast[]
+  /** Goes up each time a turn finishes with sounds on. A window plays the completion cue when it rises. */
+  readonly cue: number
   readonly onClose: OnClose
   readonly appearance: Appearance
   readonly intro: Intro
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, snoozes: true, notices: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -957,7 +986,10 @@ export const validators: Validators = {
     const sessionId = sessionIdOf(raw)
     return sessionId && (raw.until === null || isTime(raw.until)) ? { do: 'snooze', sessionId, until: raw.until } : null
   },
-  setNotice: raw => (isNoticeKind(raw.kind) && typeof raw.on === 'boolean' ? { do: 'setNotice', kind: raw.kind, on: raw.on } : null),
+  setNotice: raw => (isNoticeSwitch(raw.kind) && typeof raw.on === 'boolean' ? { do: 'setNotice', kind: raw.kind, on: raw.on } : null),
+  testNotice: () => ({ do: 'testNotice' }),
+  dismissToast: raw => (Number.isSafeInteger(raw.id) ? { do: 'dismissToast', id: raw.id as number } : null),
+  setSounds: raw => (isSoundsChange(raw.sounds) ? { do: 'setSounds', sounds: { ...(raw.sounds.muted === undefined ? {} : { muted: raw.sounds.muted }), ...(raw.sounds.cue === undefined ? {} : { cue: raw.sounds.cue }) } } : null),
   setAppearance: raw => (isAppearance(raw.appearance) ? { do: 'setAppearance', appearance: raw.appearance } : null)
 }
 

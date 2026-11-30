@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { isWebPage, type PaneLayout, type Preview as PreviewState, type PreviewContent, type Rect, type Table } from '../../ipc-contract'
 import { run } from '../store'
+import { placePageBox } from './page-box'
 
 type Open = Extract<PreviewState, { state: 'open' }>
 type BodyProps<K extends PreviewContent['kind']> = { readonly content: Extract<PreviewContent, { kind: K }>; readonly wayOut: ReactNode }
@@ -31,6 +32,7 @@ function PageBody({ content: { load }, wayOut }: BodyProps<'page'>) {
       const rect = rectOf(element)
       if (JSON.stringify(rect) === placed) return
       placed = JSON.stringify(rect)
+      placePageBox(rect)
       void run({ do: 'placePreview', rect })
     }
     const observer = new ResizeObserver(place)
@@ -39,6 +41,7 @@ function PageBody({ content: { load }, wayOut }: BodyProps<'page'>) {
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', place)
+      placePageBox(null)
       void run({ do: 'placePreview', rect: null })
     }
   }, [])

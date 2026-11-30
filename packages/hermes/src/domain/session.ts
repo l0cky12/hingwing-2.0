@@ -120,11 +120,19 @@ export interface SessionContent {
    * still keeps, as Hermes last listed them. null until it answers, and on a Hermes that refuses the read.
    */
   readonly processes: readonly BackgroundProcess[] | null
+  /** The ends of background processes Hermes told this client of as they happened. Live only: a rebuild drops them. */
+  readonly processEnds: ProcessEnds
   /** The chat's goal, loop and heartbeat, as Hermes last said. null until it says, and on a Hermes that refuses the read. */
   readonly control: SessionControl | null
   /** Each turn an edit or regenerate cut, by id, and the newest turn kept at that cut, where things drawn after it now go. Live only. */
   readonly rewound: { readonly [turn: string]: TurnId | null }
 }
+
+/** How many ends Hermes told of, and the newest: its title and this client's clock when it came off the socket. */
+export interface ProcessEnds { readonly count: number; readonly last: { readonly text: string; readonly at: number } | null }
+
+/** Whether Hermes last listed a process of the chat as still running. */
+export const runsProcesses = ({ processes }: Pick<SessionContent, 'processes'>): boolean => processes?.some(process => process.state.s === 'running') ?? false
 
 /** A process the agent started to run in the background (`terminal(background=true)`). Times are Unix ms on Hermes's clock. */
 export interface BackgroundProcess {

@@ -1,6 +1,6 @@
 import type { Outcome, Refusal } from './domain/command'
 import { emptyTracked, reduce, sessionOf, type BridgeRequest, type Fence, type Gate, type HistoryPage, type LocalAction, type SessionInput, type Tracked } from './domain/reduce'
-import type { AdmissionId, Attachment, InputId, OutboxEntry, RequestId, Session, SessionContent, SessionId } from './domain/session'
+import { runsProcesses, type AdmissionId, type Attachment, type InputId, type OutboxEntry, type RequestId, type Session, type SessionContent, type SessionId } from './domain/session'
 import { Offline, RpcRefusal, type Calls, type Clock, type Method, type Requested, type RequestMethod, type Served } from './wire/link'
 import { hermesVersionOf } from './domain/about'
 import { parseApprovalMode, parseBusy, parseControl, parseProcesses, parseReplay, parseShown, parseSnapshot, parseStats } from './wire/parse'
@@ -218,6 +218,11 @@ export class SessionActor {
     if (this.tracked.gate.at === 'live') this.readFacts()
   }
 
+  /** Lists the chat's processes again, for a chat kept only while one runs: Hermes tells of no end it was asked not to report. */
+  relistProcesses(): Promise<void> {
+    return this.tracked.gate.at === 'live' ? this.readProcesses() : Promise.resolve()
+  }
+
   linkChanged(): void {
     if (this.deps.conn.link.state === 'online') this.attach()
     else this.step({ in: 'link.lost' })
@@ -233,14 +238,16 @@ export class SessionActor {
     const after = this.tracked.gate
     this.publish()
     const wentLive = after.at === 'live' && before.at !== 'live'
-    if (wentLive || (after.at === 'live' && wasRunning && this.tracked.content.run.state === 'idle')) void this.readUsage()
+    const turnEnded = after.at === 'live' && wasRunning && this.tracked.content.run.state === 'idle'
+    if (wentLive || turnEnded) void this.readUsage()
     if (after.at === 'attaching' && !(before.at === 'attaching' && before.attempt === after.attempt)) {
       void this.runAttach(after, before.at !== 'detached')
     } else if (wentLive) {
       // A message whose call died with the last socket. The same call again is a no-op for one Hermes took: its duplicate guards are keyed on the ids the call carries.
       for (const entry of this.tracked.content.outbox) if (entry.state.s === 'sending') void this.admit(entry)
       if (this.deps.watched()) this.readFacts()
-    } else if (after.at === 'live' && this.tracked.fence.heard.processes !== listed && this.deps.watched()) {
+    } else if (after.at === 'live' && this.tracked.fence.heard.processes !== listed && (this.deps.watched() || runsProcesses(this.tracked.content) || turnEnded)) {
+      // An unwatched chat lists again when a turn ends, which can leave a process running, and while it is kept for one, so the hub keeps it until the end arrives and lets it go after.
       void this.readProcesses()
     }
   }

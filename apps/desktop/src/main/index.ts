@@ -8,7 +8,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { version } from '../../package.json'
 import { attachmentStore, ATTACHMENTS_DIR, desktopSources, HERMES_LIMITS } from './attachments'
-import { ownConnection, pinnedConnection, refreshBotsOnFocus, type ConnectionOwner } from './connection'
+import { feed, ownConnection, pinnedConnection, refreshBotsOnFocus, type ConnectionOwner } from './connection'
 import { ownIntro } from './intro'
 import { desktopMenus, recordingMenus } from './context-menu'
 import { seedDictionary } from './dictionary'
@@ -21,8 +21,8 @@ import { desktopCatalogDeps, fixtureCatalogDeps, pluginCatalog } from './plugin-
 import { serveScreen } from './screen'
 import { dbusSend, hasSecretService } from './keyring'
 import { chatLinks } from './links'
-import { ACCENT, APPEARANCE, MODE, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SPELL_CHECK, THEME } from './preferences'
-import { desktopNotifier, notify, recordingNotifier } from './notify'
+import { ACCENT, APPEARANCE, MODE, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME } from './preferences'
+import { desktopNotifier, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
 import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
 import { inlinePages, INLINE_SCHEME } from './inline-page'
@@ -148,6 +148,7 @@ app.whenReady().then(async () => {
   const spellCheck = await preferenceStore(settingsDir, SPELL_CHECK)
   const snoozes = await preferenceStore(settingsDir, SNOOZES)
   const notices = await preferenceStore(settingsDir, NOTICES)
+  const sounds = await preferenceStore(settingsDir, SOUNDS)
   const intro = await ownIntro(settingsDir)
   const onClose = await preferenceStore(settingsDir, ON_CLOSE)
   const appearance = await preferenceStore(settingsDir, APPEARANCE)
@@ -182,17 +183,28 @@ app.whenReady().then(async () => {
   const sources = desktopSources({ dialog, clipboard, focused: () => BrowserWindow.getFocusedWindow() }, HIGHWING_PICK_FILES)
   const images = imageLoader(fixture ? fixtureImageDeps(fixture.header.media) : desktopImageDeps(net))
   const saver = HIGHWING_SAVE_DIR ? folderSaver(HIGHWING_SAVE_DIR) : dialogSaver(dialog, () => app.getPath('downloads'))
+  const notifier = HIGHWING_NOTIFY_LOG ? recordingNotifier(HIGHWING_NOTIFY_LOG) : desktopNotifier(Notification, () => sounds.get().muted)
+  const toasts = toastShelf()
+  const cues = feed(0)
+  const recordCue = HIGHWING_NOTIFY_LOG ? recordingCue(HIGHWING_NOTIFY_LOG) : null
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
-    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, onClose, appearance }, intro,
-    pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline
+    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, onClose, appearance }, intro,
+    pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
+    { toasts, cue: cues, test: () => testNotice({ notifier, raise }) }
   )
   const stopScreen = serveScreen(owner, ipcMain, isAppUrl)
   const stopNotices = notify(owner, intro.intro, {
-    notifier: HIGHWING_NOTIFY_LOG ? recordingNotifier(HIGHWING_NOTIFY_LOG) : desktopNotifier(Notification),
+    notifier,
+    toasts,
     focused: () => BrowserWindow.getFocusedWindow() !== null,
     raise,
-    kinds: () => notices.get()
+    notices: () => notices.get(),
+    sounds: () => sounds.get(),
+    cue: cue => {
+      cues.set(cues.get() + 1)
+      recordCue?.(cue)
+    }
   })
   const window = openWindow(opener, pane, HIGHWING_MENU_LOG ? recordingMenus(HIGHWING_MENU_LOG, HIGHWING_MENU_PICK) : desktopMenus(Menu))
   if (mark !== null) window.once('ready-to-show', () => mark('window'))
@@ -200,7 +212,7 @@ app.whenReady().then(async () => {
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), snoozes.settled(), notices.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled()]).then(() => {})))
+  const close = () => (closed ??= (served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.

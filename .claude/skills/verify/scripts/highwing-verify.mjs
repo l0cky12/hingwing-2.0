@@ -72,6 +72,7 @@ const STATES = {
   'via-tailnet': page => page.locator('.ways [aria-current="true"]', { hasText: FAKE_HOST }),
   intro: page => page.getByRole('region', { name: 'Intro', exact: true }),
   settings: page => page.getByRole('heading', { name: 'Settings', exact: true, level: 1 }),
+  toast: page => page.getByRole('status').locator('.toast-open').first(),
   live: page => page.getByRole('button', { name: 'Send', exact: true, disabled: false }),
   'tool-running': page => page.locator('.step[data-end="live"]').filter({ hasText: /^Running / }),
   approval: page => page.getByRole('group', { name: 'Run this command?' }).getByRole('button', { name: 'Run once', exact: true, disabled: false }),
@@ -358,6 +359,15 @@ const STEPS = {
       for (const notice of held) log(ctx, `  ${JSON.stringify(notice)}`)
       if (held.length !== Number(n)) throw new Error(`main recorded ${held.length} notification(s) titled "${title}", not ${n}`)
       ctx.notified.push({ title, n: Number(n) })
+    }
+  },
+  cued: {
+    arity: 2,
+    run: async (ctx, cue, n) => {
+      const held = await poll(ctx, async () => cuesRecorded(ctx, cue), cues => cues.length >= Number(n))
+      log(ctx, `  main asked the window to play the ${cue} cue ${held.length} time(s)`)
+      if (held.length !== Number(n)) throw new Error(`main asked for the ${cue} cue ${held.length} time(s), not ${n}`)
+      ctx.cued.push({ cue, n: Number(n) })
     }
   },
   menu: { arity: 2, run: async (ctx, key, label) => pressForMenu(ctx, key, label, true) },
@@ -1259,6 +1269,7 @@ const jsonLines = file => existsSync(file)
   : []
 const opensRecorded = ctx => jsonLines(ctx.opens)
 const noticesRecorded = ctx => jsonLines(ctx.notices)
+const cuesRecorded = (ctx, cue) => noticesRecorded(ctx).filter(line => line.kind === 'cue' && line.cue === cue)
 const menusRecorded = ctx => jsonLines(ctx.menus)
 
 const MENU_RETRY_MS = 200
@@ -2041,7 +2052,7 @@ async function run(argv) {
   rmSync(calls, { force: true })
   rmSync(join(evidence, 'timings.jsonl'), { force: true })
   const userData = join(scratch, 'user-data')
-  const ctx = { app: null, page: null, evidence, fixture, calls, userData, called: [], answered: [], errors: [], timeout: Number(options.timeout ?? 15_000), opens: join(evidence, 'opens.jsonl'), notices: join(evidence, 'notices.jsonl'), tray: join(evidence, 'tray.jsonl'), menus: join(evidence, 'menus.jsonl'), notified: [], holding: null, clipboard: null, size: SIZE, clip: null, origin: site?.origin ?? null, home: null, dialogs: [], secrets: new Set(), secretLabels: new Set(), exposed: [], latencyMs: Number(options.latency ?? 0), timedShots: options['timed-shot']?.split(',').map(Number) ?? [], cpuProfile: options['cpu-profile'] === true, web: null, realHost: realUrl ? new URL(realUrl).hostname : null, signInFailures: [], pid: null }
+  const ctx = { app: null, page: null, evidence, fixture, calls, userData, called: [], answered: [], errors: [], timeout: Number(options.timeout ?? 15_000), opens: join(evidence, 'opens.jsonl'), notices: join(evidence, 'notices.jsonl'), tray: join(evidence, 'tray.jsonl'), menus: join(evidence, 'menus.jsonl'), notified: [], cued: [], holding: null, clipboard: null, size: SIZE, clip: null, origin: site?.origin ?? null, home: null, dialogs: [], secrets: new Set(), secretLabels: new Set(), exposed: [], latencyMs: Number(options.latency ?? 0), timedShots: options['timed-shot']?.split(',').map(Number) ?? [], cpuProfile: options['cpu-profile'] === true, web: null, realHost: realUrl ? new URL(realUrl).hostname : null, signInFailures: [], pid: null }
   const media = { ...(options['forced-colors'] && { forcedColors: 'active' }), ...(options['more-contrast'] && { contrast: 'more' }), ...(options['reduced-motion'] && { reducedMotion: 'reduce' }) }
 
   const userFiles = options['login-form'] ? { usernameFile: process.env.HIGHWING_VERIFY_USER_FILE, passwordFile: process.env.HIGHWING_VERIFY_PASSWORD_FILE } : null
@@ -2143,6 +2154,10 @@ async function run(argv) {
     for (const { title, n } of ctx.notified) {
       const seen = noticesRecorded(ctx).filter(notice => notice.title === title).length
       if (seen !== n) throw new Error(`by the end of the run main recorded ${seen} notification(s) titled "${title}", not ${n}`)
+    }
+    for (const { cue, n } of ctx.cued) {
+      const seen = cuesRecorded(ctx, cue).length
+      if (seen !== n) throw new Error(`by the end of the run main played the ${cue} cue ${seen} time(s), not ${n}`)
     }
     if (ctx.browsed !== undefined && signInPages(ctx).length !== ctx.browsed) throw new Error(`by the end of the run main had opened the gateway's sign-in page ${signInPages(ctx).length} time(s), not ${ctx.browsed}`)
   } catch (error) {

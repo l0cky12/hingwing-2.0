@@ -2,7 +2,7 @@ import type { Feed } from '@highwing/hermes'
 import { open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE, isAppearance, type Appearance } from '../appearance'
-import { isAccent, isMode, isNotices, isOnClose, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Theme } from '../ipc-contract'
+import { isAccent, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
 import { feed } from './connection'
 
 export interface Preference<T, Missing = T> {
@@ -10,6 +10,8 @@ export interface Preference<T, Missing = T> {
   readonly key: string
   readonly is: (raw: unknown) => raw is T
   readonly fallback: Missing
+  /** The value an older shape of the file holds, or null for none. Tried only when `is` fails. */
+  readonly migrate?: (raw: unknown) => T | null
 }
 
 export const MODE: Preference<Mode> = { file: 'mode.json', key: 'mode', is: isMode, fallback: 'bots' }
@@ -22,7 +24,18 @@ export const SHOW_WORK: Preference<ShowWork> = { file: 'show-work.json', key: 's
 export const SPELL_CHECK: Preference<boolean> = { file: 'spell-check.json', key: 'spellCheck', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: true }
 export const SNOOZES: Preference<Snoozes> = { file: 'snoozes.json', key: 'snoozes', is: isSnoozes, fallback: {} }
 export const APPEARANCE: Preference<Appearance> = { file: 'appearance.json', key: 'appearance', is: isAppearance, fallback: DEFAULT_APPEARANCE }
-export const NOTICES: Preference<Notices> = { file: 'notices.json', key: 'notices', is: isNotices, fallback: { asks: true, replies: true, jobs: true } }
+const ALL_NOTICES: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
+
+/** The first notices file had a switch for each of three groups. Each kind now starts where its group was. */
+function noticesOfGroups(raw: unknown): Notices | null {
+  if (raw === null || typeof raw !== 'object') return null
+  const { asks, replies, jobs, ...rest } = raw as { readonly [key: string]: unknown }
+  if (typeof asks !== 'boolean' || typeof replies !== 'boolean' || typeof jobs !== 'boolean' || Object.keys(rest).length > 0) return null
+  return { ...ALL_NOTICES, approval: asks, input: asks, reply: replies, failed: replies, process: replies, job: jobs }
+}
+
+export const NOTICES: Preference<Notices> = { file: 'notices.json', key: 'notices', is: isNotices, fallback: ALL_NOTICES, migrate: noticesOfGroups }
+export const SOUNDS: Preference<Sounds> = { file: 'sounds.json', key: 'sounds', is: isSounds, fallback: { muted: false, cue: 'chime' } }
 
 /** The snoozes after one snooze or wake. A snooze whose time has passed is dropped, so the file never grows with chats long awake. */
 export function snoozed(held: Snoozes, { sessionId, until }: Omit<SnoozeCommand, 'do'>, now: number): Snoozes {
@@ -38,7 +51,7 @@ export interface PreferenceStore<T> extends Feed<T> {
   settled(): Promise<void>
 }
 
-export function readPreference<T, Missing = T>({ key, is, fallback }: Preference<T, Missing>, text: string): T | Missing {
+export function readPreference<T, Missing = T>({ key, is, fallback, migrate }: Preference<T, Missing>, text: string): T | Missing {
   let raw: unknown
   try {
     raw = JSON.parse(text)
@@ -47,7 +60,8 @@ export function readPreference<T, Missing = T>({ key, is, fallback }: Preference
   }
   if (raw === null || typeof raw !== 'object') return fallback
   const { version, [key]: value } = raw as { readonly version?: unknown; readonly [key: string]: unknown }
-  return version === VERSION && is(value) ? value : fallback
+  if (version !== VERSION) return fallback
+  return is(value) ? value : migrate?.(value) ?? fallback
 }
 
 async function write(file: string, key: string, value: unknown): Promise<void> {

@@ -18,6 +18,8 @@ import { ModeToggle } from './chrome/ModeSwitch'
 import { NewChatButton, SearchField } from './chrome/SidebarHead'
 import { composerBox, Shortcuts } from './chrome/Shortcuts'
 import { ShortcutSheet } from './chrome/ShortcutSheet'
+import { Toasts } from './chrome/Toasts'
+import { CuePlayer } from './cues'
 import { Preview } from './preview/Preview'
 import { Composer } from './composer/Composer'
 import { showComputer, useComputerShown } from './computer/computer'
@@ -267,6 +269,8 @@ export function App() {
       {screen.show === 'first-run' && <FirstRun setup={screen.setup} />}
       {cover && live !== null && <Intro target={live.target} />}
       {screen.show === 'saved' && !cover && <Saved target={screen.live.target} />}
+      <Toasts />
+      <CuePlayer />
     </TypesetMath>
   )
 }

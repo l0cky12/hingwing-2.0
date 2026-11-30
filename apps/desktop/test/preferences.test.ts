@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@highwing/hermes/domain'
-import { ACCENT, MODE, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import { ACCENT, MODE, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 
 const text = (value: unknown) => JSON.stringify(value)
@@ -164,6 +164,58 @@ describe('the spell-check.json preference', () => {
     await store.settled()
     expect(JSON.parse(readFileSync(join(dir, 'spell-check.json'), 'utf8'))).toEqual({ version: 1, spellCheck: false })
     expect((await preferenceStore(dir, SPELL_CHECK)).get()).toBe(false)
+  })
+})
+
+describe('the notices.json preference', () => {
+  const ALL = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
+
+  it('reads the switches this build wrote, and starts with every one on', () => {
+    const picked = { ...ALL, enabled: false, process: false }
+    expect(readPreference(NOTICES, text({ version: 1, notices: picked }))).toEqual(picked)
+    expect(NOTICES.fallback).toEqual(ALL)
+  })
+
+  it.each([
+    [{ asks: true, replies: true, jobs: true }, ALL],
+    [{ asks: false, replies: true, jobs: true }, { ...ALL, approval: false, input: false }],
+    [{ asks: true, replies: false, jobs: true }, { ...ALL, reply: false, failed: false, process: false }],
+    [{ asks: true, replies: true, jobs: false }, { ...ALL, job: false }],
+    [{ asks: false, replies: false, jobs: false }, { ...ALL, approval: false, input: false, reply: false, failed: false, process: false, job: false }]
+  ])('starts each kind where its group was in the first file, %j', (groups, kinds) => {
+    expect(readPreference(NOTICES, text({ version: 1, notices: groups }))).toEqual(kinds)
+  })
+
+  it.each([
+    ['a group of the wrong type', { asks: 'no', replies: true, jobs: true }],
+    ['a missing group', { asks: false, replies: true }],
+    ['a group Highwing never had', { asks: false, replies: true, jobs: true, sounds: false }],
+    ['half the new switches', { enabled: false, toasts: true }],
+    ['no object', ['asks']]
+  ])('reads %s as every switch on', (_what, notices) => {
+    expect(readPreference(NOTICES, text({ version: 1, notices }))).toEqual(ALL)
+  })
+
+  it('reads the first file of a later version as every switch on', () => {
+    expect(readPreference(NOTICES, text({ version: 2, notices: { asks: false, replies: false, jobs: false } }))).toEqual(ALL)
+  })
+
+  it('keeps a migrated off switch across a save', async () => {
+    const dir = emptyDir()
+    writeFileSync(join(dir, 'notices.json'), text({ version: 1, notices: { asks: true, replies: false, jobs: true } }))
+    const store = await preferenceStore(dir, NOTICES)
+    store.set({ ...store.get(), credits: false })
+    await store.settled()
+    expect(JSON.parse(readFileSync(join(dir, 'notices.json'), 'utf8'))).toEqual({ version: 1, notices: { ...ALL, reply: false, failed: false, process: false, credits: false } })
+  })
+})
+
+describe('the sounds.json preference', () => {
+  it('reads what this build wrote, starts unmuted on the chime, and reads anything else as that', () => {
+    expect(readPreference(SOUNDS, text({ version: 1, sounds: { muted: true, cue: 'blip' } }))).toEqual({ muted: true, cue: 'blip' })
+    for (const sounds of [{ muted: 'yes', cue: 'bell' }, { muted: true, cue: 'gong' }, { muted: true }, { muted: true, cue: 'bell', volume: 3 }, null]) {
+      expect(readPreference(SOUNDS, text({ version: 1, sounds })), JSON.stringify(sounds)).toEqual({ muted: false, cue: 'chime' })
+    }
   })
 })
 

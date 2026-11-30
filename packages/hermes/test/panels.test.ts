@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Outcome } from '../src/domain/command'
 import { emptyTracked, reduce, type SessionEvent, type SessionInput, type Snapshot, type Tracked } from '../src/domain/reduce'
-import type { BackgroundProcess, CheckpointId, Generation, HelperId, ProcessId, SessionControl, TurnId } from '../src/domain/session'
+import { runsProcesses, type BackgroundProcess, type CheckpointId, type Generation, type HelperId, type ProcessId, type SessionControl, type TurnId } from '../src/domain/session'
 import { settle } from '../src/testing/clock'
 import { parseEvent, parseRows } from '../src/wire/parse'
 import { EPOCH, ID, refusal, stage, started } from './support/actor'
@@ -38,6 +38,24 @@ describe('the processes', () => {
     await answer('process.list', { processes: [] })
     event(started)
     expect(calls.some(call => call.method === 'process.list')).toBe(false)
+    event(ended(null))
+    expect(calls.filter(call => call.method === 'process.list')).toHaveLength(1)
+  })
+
+  it('are read again for a chat no window watches while Hermes last listed one running, and not once none runs', async () => {
+    const { actor, calls, answer, event, unwatch } = await stage({ watched: true })
+    await answer('process.list', { processes: [BUILD] })
+    unwatch()
+    event({ type: 'processes.ended', text: 'Background Process Terminated: npm run build' }, null)
+    await answer('process.list', { processes: [BUILT] })
+    expect(runsProcesses(actor.session)).toBe(false)
+    event({ type: 'processes.changed' }, null)
+    expect(calls.map(call => call.method)).not.toContain('process.list')
+  })
+
+  it('are read when a turn ends in a chat no window watches, since the turn can leave one running', async () => {
+    const { calls, event } = await stage()
+    event(started)
     event(ended(null))
     expect(calls.filter(call => call.method === 'process.list')).toHaveLength(1)
   })
@@ -351,6 +369,24 @@ describe('the panel through attaches and turns', () => {
     expect(rebuilt.gate).toMatchObject({ at: 'attaching', plan: { mode: 'rebuild' } })
     const seeded = reduce(rebuilt, { in: 'attached', attempt: 2, replay: null, snapshot: { ...SNAPSHOT, subscriptionId: 'sub-2', history: { turns: [], unfinished: null, older: null } } })
     expect([seeded.content.processes, seeded.content.control]).toEqual([[LISTED], CONTROL])
+  })
+
+  it('counts the ends of background processes heard live, with the newest one\'s title, and drops them on a rebuild', () => {
+    const heard = (seq: number, text: string, seenAt: number | null) => ({ in: 'event', frame: { stamp: { epoch: EPOCH, seq, generation: null }, event: { type: 'processes.ended', text }, seenAt } }) as const
+    const ended = feed(live(), heard(1, 'Background Process Finished: npm test', 1_000), heard(2, 'Background Process Failed (exit 2): make', 2_000))
+    expect(ended.content.processEnds).toEqual({ count: 2, last: { text: 'Background Process Failed (exit 2): make', at: 2_000 } })
+    expect(ended.fence.heard.processes, 'an end makes the list old too').toBe(2)
+    const replayed = reduce(ended, heard(3, 'Background Process Finished: ls', null))
+    expect(replayed.content.processEnds, 'a replayed end is not news').toBe(ended.content.processEnds)
+    const woke = (seq: number, generation: number, seenAt: number | null) =>
+      ({ in: 'event', frame: { stamp: { epoch: EPOCH, seq, generation: generation as Generation }, event: { type: 'turn.started', turnId: `w${generation}` as TurnId, admissionId: null, requestText: 'Background Process Finished: make', processEnd: 'Background Process Finished: make' }, seenAt } }) as const
+    const woken = reduce(ended, woke(5, 7, 3_000))
+    expect(woken.content.processEnds, 'the turn a process end starts counts it at its start').toEqual({ count: 3, last: { text: 'Background Process Finished: make', at: 3_000 } })
+    expect(reduce(ended, woke(5, 7, null)).content.processEnds, 'a replayed start is not news').toBe(ended.content.processEnds)
+    expect(replayed.fence.heard.processes).toBe(3)
+    const rebuilt = feed(ended, { in: 'local', action: { did: 'rewritten' } })
+    const seeded = reduce(rebuilt, { in: 'attached', attempt: 2, replay: null, snapshot: { ...SNAPSHOT, subscriptionId: 'sub-2', history: { turns: [], unfinished: null, older: null } } })
+    expect(seeded.content.processEnds).toEqual({ count: 0, last: null })
   })
 
   it('names the stored row of a live turn\'s answer, which takes this client\'s reaction, and changes nothing for a row no turn answered with', () => {
