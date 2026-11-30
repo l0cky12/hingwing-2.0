@@ -256,6 +256,7 @@ export type LocalAction =
   | { readonly did: 'send.failed'; readonly inputId: InputId; readonly message: string }
   | { readonly did: 'send.discarded'; readonly inputId: InputId }
   | { readonly did: 'stop' }
+  | { readonly did: 'stop.failed'; readonly during: Generation }
   | { readonly did: 'steered'; readonly text: string; readonly during: Generation; readonly by: 'steer' | 'redirect' }
   /** A denial's words went to Hermes, which has them (`turn`) or may have them (`unsure`). */
   | { readonly did: 'told'; readonly promptId: PromptId; readonly text: string; readonly went: Exclude<Told, 'next'> }
@@ -755,6 +756,10 @@ function act(state: Tracked, action: LocalAction): Tracked {
     case 'stop':
       return content.run.state === 'running' && content.run.stop === 'none'
         ? { ...state, content: { ...content, run: { ...content.run, stop: 'requested' } } }
+        : state
+    case 'stop.failed':
+      return content.run.state === 'running' && content.run.generation === action.during && content.run.stop === 'requested'
+        ? { ...state, content: { ...content, run: { ...content.run, stop: 'none' } } }
         : state
     case 'steered': {
       const { run } = content

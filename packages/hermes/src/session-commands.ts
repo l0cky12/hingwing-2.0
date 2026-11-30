@@ -234,7 +234,9 @@ const sessionCommands: { readonly [K in SessionCommand['do']]: Row<Extract<Sessi
     if (run.state !== 'running') return refused('stale', 'Nothing is running in this chat.')
     port.act({ did: 'stop' })
     const stopped = await port.call('session.interrupt', { session_id: port.id, execution_generation: run.generation })
-    return stopped.ok || stopped.refusal.kind === 'stale' ? DONE : stopped
+    if (stopped.ok || stopped.refusal.kind === 'stale') return DONE
+    port.act({ did: 'stop.failed', during: run.generation })
+    return { ok: false, refusal: { ...stopped.refusal, message: `The turn was not stopped. ${stopped.refusal.message}` } }
   }),
 
   answer: (port, command) => port.whenLive(() =>
