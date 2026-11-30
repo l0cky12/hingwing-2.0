@@ -2,7 +2,7 @@
  * Which chat is open, and every move it can make. Plain JSON data and pure functions, like
  * `session.ts`, because `OpenChat` crosses Electron IPC.
  */
-import type { BotId, Bots } from './bots'
+import { botsIn, type BotId, type Bots } from './bots'
 import type { GroupId } from './groups'
 import type { SessionId } from './session'
 
@@ -300,20 +300,22 @@ function gone(desk: Desk, sessionId: SessionId): Desk {
 
 /**
  * The chat a connection shows before any click.
- * - A socket that reaches every profile, and a roster with a default bot: that bot's Bot Chat, or
- *   its unstarted chat when it has none.
+ * - A socket that reaches every profile, and a roster that lists `last` or a default bot: that bot's
+ *   Bot Chat, `last` first, or its unstarted chat when it has none.
  * - Not connected, or no answer about the bots yet: null, to wait.
- * - Otherwise (no roster, no default bot, or a socket bound to one profile): the newest chat of the
- *   list, which is what Highwing opened before it knew bots.
+ * - Otherwise (no roster, neither bot listed, or a socket bound to one profile): the newest chat of
+ *   the list, which is what Highwing opened before it knew bots.
  */
 export function launchChat(
   reach: 'host' | 'profile' | null,
   bots: Bots,
   named: BotChats,
-  list: { readonly status: 'loading' | 'ready' | 'stale'; readonly newest: SessionId | null }
+  list: { readonly status: 'loading' | 'ready' | 'stale'; readonly newest: SessionId | null },
+  last: BotId | null
 ): Shown | null {
   if (reach === null || bots.state === 'loading' || bots.state === 'offline') return null
-  const home = reach === 'host' && bots.state === 'listed' ? bots.roster.featured : null
+  const listed = reach === 'host' && bots.state === 'listed' ? bots.roster : null
+  const home = listed === null ? null : botsIn(listed).find(bot => bot.id === last) ?? listed.featured
   if (home !== null) return { kind: 'bot', bot: home.id, sessionId: named[home.id] ?? null }
   return list.status === 'loading' || list.newest === null ? null : { kind: 'chat', bot: null, sessionId: list.newest }
 }

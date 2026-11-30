@@ -67,6 +67,7 @@ export interface DeskDeps {
   readonly conn: Pick<Connection, 'reach' | 'creation' | 'as' | 'call'>
   readonly client: { readonly name: string; readonly version: string }
   readonly mintId: () => string
+  readonly lastBot: BotId | null
   /** Runs after every change of `open`, and of the Bot Chats Highwing knows. */
   readonly changed: () => void
 }
@@ -250,7 +251,7 @@ export function chatDesk(deps: DeskDeps): ChatDesk {
     settle: facts => {
       bots = facts.bots
       const roster = bots.state === 'listed' ? { bots: botsIn(bots.roster).map(bot => bot.id), home: bots.roster.featured?.id ?? null } : null
-      take({ on: 'facts', named: facts.named, launch: launchChat(conn.reach, bots, facts.named, facts.list), roster })
+      take({ on: 'facts', named: facts.named, launch: launchChat(conn.reach, bots, facts.named, facts.list, deps.lastBot), roster })
       if (bots.state !== 'loading' && bots.state !== 'offline') rosterKnown()
     },
     ask: async ref => {

@@ -9,7 +9,7 @@ import {
 import type { BotActivities, UnreadChat } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
 import { BOT_TEMPLATES, templatePlan } from './domain/bot-templates'
-import { botsIn, MARK_SETS, type Bot, type Bots } from './domain/bots'
+import { botsIn, MARK_SETS, type Bot, type BotId, type Bots } from './domain/bots'
 import type { Command, Outcome, ResultOf } from './domain/command'
 import type { GroupChat, Groups } from './domain/groups'
 import type { Job } from './domain/jobs'
@@ -167,6 +167,8 @@ export interface HermesOptions {
   readonly uploads?: { read(id: AttachmentId): Promise<Upload | null> }
   /** The unread chats kept from the last run, and where each change to them goes. Default: none kept. */
   readonly unread?: { readonly chats: readonly UnreadChat[]; keep(chats: readonly UnreadChat[]): void }
+  /** The bot this connection showed last run, which launch opens again, and where each bot shown since goes. Default: none kept. */
+  readonly lastBot?: { readonly bot: BotId | null; keep(bot: BotId): void }
 }
 
 /** How long a session nothing retains stays attached. */
@@ -419,16 +421,22 @@ export function openHermes(options: HermesOptions): Hermes {
     activities.update()
   }
 
+  let lastBot = options.lastBot?.bot ?? null
   const desk = chatDesk({
-    conn, client: options.client, mintId,
+    conn, client: options.client, mintId, lastBot,
     changed: () => {
       open.set(desk.open)
-      list.follow(shownBot(desk.open))
+      const bot = shownBot(desk.open)
+      if (bot !== null && bot !== lastBot) {
+        lastBot = bot
+        options.lastBot?.keep(bot)
+      }
+      list.follow(bot)
       book.follow(shownGroup(desk.open))
       const shown = desk.open.shown
       screens.follow(shown === null || shown.kind === 'group' ? undefined : shown.bot)
       publishSidebar()
-      if (shownBot(desk.open) !== library.bot) void readLibrary()
+      if (bot !== library.bot) void readLibrary()
     }
   })
   const open = feed<OpenChat>(desk.open, sameOpen)
