@@ -4,3 +4,5 @@ packages:
 allowBuilds:
   electron: true
   esbuild: true
+  # Only the Squirrel.Windows target uses it. The NSIS installer does not.
+  electron-winstaller: false
