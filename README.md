@@ -84,6 +84,13 @@ To build the package yourself, for example to try a change, build it from a chec
 
 The `Release` workflow builds the package and signs the package and the repository with the key in the `PACMAN_SIGNING_KEY` secret. It then publishes them to a GitHub Release with notes generated from the merged pull requests. A version with a prerelease part, such as `0.2.0-rc.1`, makes a prerelease. pacman and the update check skip a prerelease.
 
+### Update Electron
+
+The desktop app, the Arch package and the Windows installer use the same Electron version, and CI fails when they disagree. A Dependabot pull request changes only `apps/desktop/package.json` and the lockfile, so change the other two files in the same pull request:
+
+1. In `packaging/windows/electron-builder.yml`, set `electronVersion`.
+2. In `packaging/arch/PKGBUILD`, set `_electron`, and set the second value of `sha256sums` to the SHA-256 of `electron-v<version>-linux-x64.zip`. The `SHASUMS256.txt` file of that Electron release lists it.
+
 ## Install on Windows
 
 Highwing has an installer for 64-bit Windows 10 and 11. It installs Highwing for your user only, so it does not ask for administrator rights.
