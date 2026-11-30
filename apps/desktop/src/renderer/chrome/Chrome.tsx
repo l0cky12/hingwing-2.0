@@ -1,4 +1,4 @@
-import { shownChat, shownGroup, type Bot, type Link, type Shown, type Target } from '@highwing/hermes/domain'
+import { shownChat, shownGroup, type Bot, type Link, type SessionId, type Shown, type Target } from '@highwing/hermes/domain'
 import { useCallback, useEffect, useRef, type ReactNode, type Ref, type RefObject } from 'react'
 import type { WindowCommand } from '../../ipc-contract'
 import { isShortcut, titled, useChord } from '../keys'
@@ -11,6 +11,7 @@ import { GroupMembers } from '../groups/GroupThread'
 import { faceOf } from '../groups/group-rows'
 import { newChatIn } from '../new-chat'
 import { useHermesName } from './HermesFoot'
+import { Icon } from './icons'
 import { NewChatButton } from './SidebarHead'
 import { run, useTopic } from '../store'
 
@@ -110,6 +111,16 @@ export function ChatBar({ bar, shown, group, target, children }: ChatBarProps) {
   )
 }
 
+const poppable = (shown: Shown | null): shown is Shown & { readonly sessionId: SessionId } => shown !== null && shown.sessionId !== null && shown.kind !== 'run'
+
+function PopOutButton({ shown }: { readonly shown: Shown & { readonly sessionId: SessionId } }) {
+  return (
+    <button type="button" className="pop-out" aria-label="Open in new window" title="Open in new window" onClick={() => void run({ do: 'popOut', sessionId: shown.sessionId, bot: shown.bot })}>
+      <Icon name="popOut" />
+    </button>
+  )
+}
+
 export function TopBar({ target }: { readonly target: Target | null }) {
   const bar = useRef<HTMLElement>(null)
   useNewChatKey(bar)
@@ -117,7 +128,7 @@ export function TopBar({ target }: { readonly target: Target | null }) {
   const group = useOpenGroup()
   return (
     <ChatBar bar={bar} shown={shown} group={group} target={target}>
-      {group === null ? <NewChatButton /> : <GroupMembers faces={group.faces} />}
+      {group === null ? <>{poppable(shown) && <PopOutButton shown={shown} />}<NewChatButton /></> : <GroupMembers faces={group.faces} />}
     </ChatBar>
   )
 }

@@ -45,16 +45,28 @@ describe("a bot chat's top bar", () => {
     expect(bar()).toMatch(/<h1><span class="brand">Hermes<\/span> Bot Chat<\/h1>/)
   })
 
-  it('holds only the New chat pencil at its right end', () => {
+  it('holds Open in new window and the New chat pencil at its right end', () => {
     const target: Target = { kind: 'remote', host: 'hermes-host.example-tailnet.ts.net' as SshHost }
     topics.values = { ...topics.values, screen: { bot: RAE, screen: { state: 'off' } } }
     const html = renderToStaticMarkup(<TopBar target={target} />)
-    expect(html.slice(html.indexOf('</h1>'))).toMatch(/^<\/h1><button type="button" class="pencil" aria-label="New chat" title="New chat \(Ctrl\+N\)" aria-keyshortcuts="Control\+N"><svg[^>]*>.*<\/svg><\/button><\/header>$/)
+    expect(html.slice(html.indexOf('</h1>'))).toMatch(/^<\/h1><button type="button" class="pop-out" aria-label="Open in new window" title="Open in new window"><svg[^>]*>.*<\/svg><\/button><button type="button" class="pencil" aria-label="New chat" title="New chat \(Ctrl\+N\)" aria-keyshortcuts="Control\+N"><svg[^>]*>.*<\/svg><\/button><\/header>$/)
   })
 
   it('draws no bot button over a group chat', () => {
     topics.values = { ...topics.values, open: open({ kind: 'group', group: 'plan' as GroupId, over: RAE }), groups: { state: 'listed', driver: true, seatable: null, rows: [] } }
     expect(bar()).not.toContain('bot-pill')
+  })
+
+  it("offers no new window for a chat with no session yet, a routine's run or a group chat", () => {
+    const cases: readonly OpenChat['shown'][] = [
+      { kind: 'new', bot: RAE, draftId: 'd1', sessionId: null },
+      { kind: 'run', bot: RAE, sessionId: 's1' as never },
+      { kind: 'group', group: 'plan' as GroupId, over: RAE }
+    ]
+    for (const shown of cases) {
+      topics.values = { ...topics.values, open: open(shown), groups: { state: 'listed', driver: true, seatable: null, rows: [] } }
+      expect(bar(), shown?.kind).not.toContain('Open in new window')
+    }
   })
 })
 

@@ -172,7 +172,7 @@ describe('the accent in app.css', () => {
   const TONES = ['ink', 'slate', 'plum', 'olive', 'mauve', 'umber']
   const tokenOf = (tone: string) => /^var\(--([\w-]+)\)$/.exec(accentRules.find(rule => rule.selector === `[data-accent="${tone}"]`)?.declarations.get('--accent') ?? '')?.[1] ?? ''
   const fillOf = (tone: string) => /^var\(--([\w-]+)\)$/.exec(rules.find(rule => rule.media.length === 0 && rule.selector === `.tone-${tone}`)?.declarations.get('background') ?? '')?.[1] ?? ''
-  const bandShare = Number(/color-mix\(in srgb, var\(--accent, var\(--sheet\)\) ([\d.]+)%, var\(--sheet\)\)/.exec(rules.find(rule => rule.selector === '.top .bar :is(h1, .members, .pencil)')?.declarations.get('background') ?? '')?.[1]) / 100
+  const bandShare = Number(/color-mix\(in srgb, var\(--accent, var\(--sheet\)\) ([\d.]+)%, var\(--sheet\)\)/.exec(rules.find(rule => rule.selector === '.top .bar :is(h1, .members, .pencil, .pop-out)')?.declarations.get('background') ?? '')?.[1]) / 100
   const mixed = (accent: string, sheet: string) => {
     const [a, b] = [channels(accent), channels(sheet)]
     return '#' + a.map((c, at) => Math.round((c * bandShare + b[at]! * (1 - bandShare)) * 255).toString(16).padStart(2, '0')).join('')

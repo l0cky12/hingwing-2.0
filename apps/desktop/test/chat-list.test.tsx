@@ -26,25 +26,25 @@ const NO_SNOOZES: Snoozes = {}
 const listOf = (rows: readonly SidebarRow[], snoozes: Snoozes = NO_SNOOZES, now = NOW) => chatsOf(listing(RESEARCH, rows), showing(RESEARCH), now, NO_DRAFTS, snoozes)
 const rowsOf = (view: ChatsView) => (view.show === 'rows' ? [...view.pinned, ...view.sessions, ...view.snoozed] : [])
 const words = (view: ChatsView) => rowsOf(view).map(held => held.menu.map(group => group.map(action => ACTION_LABELS[action])))
-const CHAT_MENU = [['pin', 'snooze'], ['rename', 'retitle'], ['export-md', 'export-json', 'export-html', 'link'], ['archive', 'delete']]
+const CHAT_MENU = [['window'], ['pin', 'snooze'], ['rename', 'retitle'], ['export-md', 'export-json', 'export-html', 'link'], ['archive', 'delete']]
 const HOUR = 3_600_000
 
 describe('what a row offers', () => {
-  it('is Pin and Snooze, then the two renames, then the exports and the link, then Archive and Delete…', () => {
+  it('is Open in new window, then Pin and Snooze, then the two renames, then the exports and the link, then Archive and Delete…', () => {
     expect(words(listOf([row('s1', 'a')]))).toEqual([[
-      ['Pin', 'Snooze'], ['Rename…', 'Rename with AI'], ['Export as Markdown', 'Export as JSON', 'Export as HTML', 'Copy link'], ['Archive', 'Delete…']
+      ['Open in new window'], ['Pin', 'Snooze'], ['Rename…', 'Rename with AI'], ['Export as Markdown', 'Export as JSON', 'Export as HTML', 'Copy link'], ['Archive', 'Delete…']
     ]])
   })
 
   it('offers Unpin on a pinned chat and Wake on a snoozed one', () => {
     const rows = [row('s1', 'a', { pinned: true }), row('s2', 'b'), row('s3', 'c', { pinned: true })]
     const view = listOf(rows, { ['s2' as SessionId]: NOW + HOUR, ['s3' as SessionId]: NOW + HOUR })
-    expect(rowsOf(view).map(held => [held.id, held.menu[0]])).toEqual([['s1', ['unpin', 'snooze']], ['s2', ['pin', 'wake']], ['s3', ['unpin', 'wake']]])
-    expect(rowsOf(view).every(held => JSON.stringify(held.menu.slice(1)) === JSON.stringify(CHAT_MENU.slice(1)))).toBe(true)
+    expect(rowsOf(view).map(held => [held.id, held.menu[1]])).toEqual([['s1', ['unpin', 'snooze']], ['s2', ['pin', 'wake']], ['s3', ['unpin', 'wake']]])
+    expect(rowsOf(view).every(held => JSON.stringify([held.menu[0], ...held.menu.slice(2)]) === JSON.stringify([CHAT_MENU[0], ...CHAT_MENU.slice(2)]))).toBe(true)
   })
 
-  it("leaves Pin, Snooze, Archive and Delete… off the bot's own chat, pinned or snoozed or not, whatever it is titled", () => {
-    const kept = [['rename', 'retitle'], ['export-md', 'export-json', 'export-html', 'link']]
+  it("leaves Pin, Snooze, Archive and Delete… off the bot's own chat, pinned or snoozed or not, whatever it is titled, and still opens it in a new window", () => {
+    const kept = [['window'], ['rename', 'retitle'], ['export-md', 'export-json', 'export-html', 'link']]
     const rows = [row('s1', 'Bot Chat', { botChat: true, pinned: true }), row('s2', 'Bot Chat', { botChat: true }), row('s3', 'Bot Chat')]
     expect(rowsOf(listOf(rows, { ['s1' as SessionId]: NOW + HOUR })).map(held => held.menu)).toEqual([kept, kept, CHAT_MENU])
   })
@@ -216,7 +216,7 @@ describe('the chat list', () => {
   const render = (sidebar: Sidebar | undefined, open: OpenChat | undefined, drafts = NO_DRAFTS, live = true, snoozes = NO_SNOOZES) =>
     renderToStaticMarkup(
       <ChatsPanel
-        head={<h2>Chats</h2>} sidebar={sidebar} open={open} now={NOW} drafts={drafts} snoozes={snoozes} live={live} onOpen={() => {}}
+        head={<h2>Chats</h2>} sidebar={sidebar} open={open} now={NOW} drafts={drafts} snoozes={snoozes} live={live} onOpen={() => {}} onPopOut={() => {}}
         onRename={async () => ({ ok: true, value: undefined })} onRetitle={async () => ({ ok: true, value: 'A title' })} onExport={async () => ({ ok: true, value: null })}
         onPin={async () => ({ ok: true, value: undefined })} onSnooze={async () => ({ ok: true, value: undefined })}
         onArchive={async () => ({ ok: true, value: undefined })} onDelete={async () => ({ ok: true, value: undefined })}
