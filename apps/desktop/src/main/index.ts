@@ -36,6 +36,7 @@ import { loadSettings, saveSettings } from './settings'
 import { startupTiming, timeHermes } from './timing'
 import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
+import { keepUpdated } from './updates'
 import { grantsPermission, isAppUrl, openChatWindow, openWindow } from './windows'
 import { isLoopbackPage } from './web-get'
 import { isWebPage } from '../ipc-contract'
@@ -232,6 +233,8 @@ app.whenReady().then(async () => {
   const stopTray = installTray(window, owner, onClose, raise, HIGHWING_TRAY_LOG)
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
+  // Only the Windows installer can replace the app's own files. Loaded here so no other build parses the updater or lets it patch fs.
+  if (app.isPackaged && process.platform === 'win32') void import('electron-updater').then(({ autoUpdater }) => keepUpdated(autoUpdater))
   let closed: Promise<void> | null = null
   const close = () => (closed ??= (stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))

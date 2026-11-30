@@ -1,0 +1,44 @@
+# Builds the Windows installer from the app that scripts/package-linux.mjs stages:
+#
+#   pnpm --filter @highwing/desktop build
+#   node scripts/package-linux.mjs packaging/windows/app --version <version>
+#   pnpm exec electron-builder --win --config packaging/windows/electron-builder.yml
+appId: io.github.l0cky12.highwing
+# The install folder and the updater's cache are named after the package, which would be @highwingdesktop.
+extraMetadata:
+  name: highwing
+productName: Highwing
+copyright: Copyright © Highwing authors
+electronVersion: 45.4.1
+# The staged bundle imports nothing outside itself, so there is nothing to install or rebuild.
+npmRebuild: false
+# Same layout as the Arch package: resources/app, not an archive.
+asar: false
+directories:
+  app: packaging/windows/app
+  output: packaging/windows/dist
+# electron-builder finds @highwing/desktop in the workspace and would copy its packages, which the bundle already holds.
+files:
+  - '**/*'
+  - '!node_modules{,/**/*}'
+publish:
+  provider: github
+  owner: l0cky12
+  repo: hingwing-2.0
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: apps/desktop/build/icon.svg
+  executableName: Highwing
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Highwing-Setup-${version}.${ext}
+  shortcutName: Highwing
+  uninstallDisplayName: Highwing
+  createStartMenuShortcut: true
+  createDesktopShortcut: false
+  deleteAppDataOnUninstall: false
+  # electron-builder registers URL schemes on macOS only, so the installer registers highwing:// itself.
+  include: packaging/windows/installer.nsh
