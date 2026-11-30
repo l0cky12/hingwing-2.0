@@ -12,6 +12,7 @@ import { HERMES_LIMITS, type AttachmentStore, type AttachSources, type StageSour
 import type { ChatWindows } from './chat-windows'
 import type { ConnectionOwner } from './connection'
 import type { IntroOwner } from './intro'
+import type { UpdateChecker } from './updates'
 import type { LibraryOwner } from './library'
 import type { LinkCards } from './link-cards'
 import type { PluginCatalog } from './plugin-catalog'
@@ -62,7 +63,7 @@ const NEVER: Source = () => () => {}
 /** The pane's side of a window: its topic, its commands, and the files a window previews. */
 export type PreviewOwner = Pick<PreviewPane, 'preview' | 'show' | 'run'>
 type Shown<T> = Pick<PreferenceStore<T>, 'get' | 'subscribe' | 'set'>
-export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly linkPreviews: Shown<boolean>; readonly followScreen: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
+export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly linkPreviews: Shown<boolean>; readonly followScreen: Shown<boolean>; readonly updateCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
 /** What main shows of its notices inside the window, and the test alert Settings sends. */
 export interface Alerts {
   readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss'>
@@ -70,7 +71,8 @@ export interface Alerts {
   readonly chatCovered: { set(covered: boolean): void }
   test(): void
 }
-interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts }
+export type Updates = Pick<UpdateChecker, 'get' | 'subscribe' | 'check'>
+interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts; readonly updates: Updates }
 
 /** A Hermes topic is bound to the connection that is live when the window asks. A window that sees a new epoch asks again. */
 const onHermes = (source: (hermes: Hermes, topic: Topic) => Source) => ({ owner }: Owners, topic: Topic): Source =>
@@ -89,6 +91,7 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   spellCheck: ({ preferences }) => current(preferences.spellCheck),
   linkPreviews: ({ preferences }) => current(preferences.linkPreviews),
   followScreen: ({ preferences }) => current(preferences.followScreen),
+  update: ({ updates }) => current(updates),
   snoozes: ({ preferences }) => current(preferences.snoozes),
   notices: ({ preferences }) => current(preferences.notices),
   sounds: ({ preferences }) => current(preferences.sounds),
@@ -209,13 +212,13 @@ export interface Pictures {
 export function serveWindows(
   owner: ConnectionOwner, ipc: IpcMainLike, isAppUrl: (url: string) => boolean, opener: Opener, images: ImageLoader, drafts: Pick<DraftStore, 'keep' | 'load'>,
   pane: PreviewOwner, pictures: Pictures, attaching: Attaching,
-  saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts,
+  saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts, updates: Updates,
   chats: Pick<ChatWindows, 'open'>,
   previews: LinkCards,
   clipboard: ImageClipboard
 ): { dispose(): void } {
   const windows = new Map<number, Map<number, Served>>()
-  const owners: Owners = { owner, pane, preferences, intro, alerts }
+  const owners: Owners = { owner, pane, preferences, intro, alerts, updates }
   const files = fileActions(opener, pane)
   const trusted = ({ senderFrame }: IpcEvent) => senderFrame !== null && senderFrame.parent === null && isAppUrl(senderFrame.url)
   const servedLive = (served: Served | undefined) => served !== undefined && served.servedBy === owner.hermes
@@ -299,6 +302,14 @@ export function serveWindows(
     }
     if (command.do === 'setFollowScreen') {
       preferences.followScreen.set(command.followScreen)
+      return DONE
+    }
+    if (command.do === 'setUpdateCheck') {
+      preferences.updateCheck.set(command.updateCheck)
+      return DONE
+    }
+    if (command.do === 'checkUpdate') {
+      void updates.check()
       return DONE
     }
     if (command.do === 'setAppearance') {

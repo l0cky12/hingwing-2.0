@@ -13,6 +13,7 @@ import { TypesetMath } from './chat/text'
 import { GroupPane } from './groups/GroupPane'
 import { accentTone, toneOfBot } from './chrome/accent'
 import { Banner, TopBar } from './chrome/Chrome'
+import { UpdateNotice } from './chrome/UpdateNotice'
 import { HermesFoot } from './chrome/HermesFoot'
 import { ModeToggle } from './chrome/ModeSwitch'
 import { NewChatButton, SearchField } from './chrome/SidebarHead'
@@ -66,6 +67,7 @@ function ChatScreen({ target }: { readonly target: Target | null }) {
       <div className="top">
         <TopBar target={target} />
         {link !== undefined && <Banner link={link} target={target} />}
+        <UpdateNotice />
       </div>
       <OpenPane />
     </>
