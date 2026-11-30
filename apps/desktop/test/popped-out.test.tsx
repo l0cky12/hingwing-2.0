@@ -33,7 +33,8 @@ describe('a chat in its own window', () => {
   it('shows the chat it was opened for and the question it waits on, whatever the main window has open, with no sidebar', () => {
     topics.values = {
       setup: { at: 'pinned' }, accent: 'bot', appearance: DEFAULT_APPEARANCE, open: OTHER,
-      bots: listed(fact('rae', 'Rae'), fact('sam', 'Sam')), 'session:story': STORY
+      bots: listed(fact('rae', 'Rae'), fact('sam', 'Sam')), 'session:story': STORY,
+      screen: { bot: 'sam', screen: { state: 'on', control: 'agent', thumbnail: null } }
     }
     const html = renderToStaticMarkup(<PoppedOut chat={{ sessionId: 'story' as SessionId, bot: 'rae' as BotId }} />)
     expect(html).toContain('<h1 aria-label="Hermes Rae · Story">')
@@ -41,6 +42,7 @@ describe('a chat in its own window', () => {
     expect(html).toContain('Which environment should I deploy to?')
     expect(html).not.toContain('Sam')
     expect(html, "the main window's missing chat is not this window's").not.toContain("That chat isn't on this Hermes.")
+    expect(html, "the main window's bot's screen is not this chat's").not.toContain('computer-card')
     expect(html).not.toMatch(/<nav|aria-label="New chat"|aria-label="Open in new window"/)
   })
 })

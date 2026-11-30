@@ -1,4 +1,4 @@
-import { activityOf, modelViewOf, sendPlan, type Attachment, type AttachmentId, type BackgroundProcess, type BranchId, type BusyMode, type ChatVersions, type CommandOutcome, type HelperId, type ModelMenu, type PromptId, type PromptReply, type QueuedAction, type Quote, type Relay, type SessionId, type Shown, type SideId, type TurnId, type Version } from '@highwing/hermes/domain'
+import { activityOf, modelViewOf, sendPlan, type Attachment, type AttachmentId, type BackgroundProcess, type BranchId, type BusyMode, type ChatVersions, type CommandOutcome, type HelperId, type ModelMenu, type PromptId, type PromptReply, type QueuedAction, type Quote, type Relay, type Screen, type SessionId, type Shown, type SideId, type TurnId, type Version } from '@highwing/hermes/domain'
 import { threadView } from '@highwing/thread'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { isLocal } from '../../ipc-contract'
@@ -50,8 +50,11 @@ function RunNote() {
   return <p className="run-note" role="note">This is a routine's past run. Highwing shows it to read, and it takes no messages.</p>
 }
 
-/** `chat.sessionId` null: the chat is not started. The thread is empty, and the first message makes the session. `missing`: as the composer takes it. */
-export function Chat({ chat, missing = false }: { readonly chat: Shown; readonly missing?: boolean }) {
+/**
+ * `chat.sessionId` null: the chat is not started. The thread is empty, and the first message makes the session. `missing`: as the composer takes it.
+ * `screen`: the computer of the bot the main window shows, which only that window can open. A chat in its own window has none.
+ */
+export function Chat({ chat, missing = false, screen = null }: { readonly chat: Shown; readonly missing?: boolean; readonly screen?: Screen | null }) {
   const id = chat.sessionId
   const readOnly = chat.kind === 'run'
   const session = useTopic(id === null ? null : `session:${id}`)
@@ -352,7 +355,6 @@ export function Chat({ chat, missing = false }: { readonly chat: Shown; readonly
   const planFor = (held: readonly Attachment[], busy?: BusyMode) => (session !== undefined && live && session.run.state === 'running' ? sendPlan(session, held, busy).by : 'idle')
   const tuning = session !== undefined && thinkingShown(session.tuning) ? session.tuning : null
   const cwd = session?.cwd ?? null
-  const screen = useTopic('screen')?.screen
   const setup = useTopic('setup')
   const target = setup === undefined || setup.at === 'pinned' ? null : (setup.live?.target ?? null)
   const hermes = useHermesName(target)
