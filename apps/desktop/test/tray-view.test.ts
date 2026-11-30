@@ -7,7 +7,7 @@ import { decideClose, trayView } from '../src/main/tray-view'
 
 vi.mock('electron', () => ({ app: {}, Menu: {}, nativeImage: {}, Tray: class Tray {} }))
 
-const row = (id: string, title: string, badge: 'none' | 'running' | 'asking') => ({ id: id as SessionId, title, badge })
+const row = (chat: string, title: string, busy: 'working' | 'waiting') => ({ chat: chat as SessionId, title, busy })
 const show = { kind: 'action', label: 'Show Highwing', action: { do: 'raise' } }
 const bar = { kind: 'separator' }
 const quit = { kind: 'action', label: 'Quit', action: { do: 'quit' } }
@@ -17,15 +17,14 @@ describe('trayView', () => {
   it('offers Show Highwing and Quit when no chat is waiting', () => {
     const expected = { count: 0, tooltip: 'Highwing', items: [show, bar, quit] }
     expect(trayView([])).toEqual(expected)
-    expect(trayView([row('a', 'Alpha', 'running'), row('b', 'Beta', 'none')])).toEqual(expected)
+    expect(trayView([row('a', 'Alpha', 'working')])).toEqual(expected)
   })
 
-  it('lists the asking chats in sidebar order and leaves a running chat out', () => {
+  it('lists the waiting chats in the order given and leaves a working chat out', () => {
     expect(trayView([
-      row('a', 'Alpha', 'asking'),
-      row('b', 'Beta', 'running'),
-      row('c', 'Gamma', 'none'),
-      row('d', 'Delta', 'asking')
+      row('a', 'Alpha', 'waiting'),
+      row('b', 'Beta', 'working'),
+      row('d', 'Delta', 'waiting')
     ])).toEqual({
       count: 2,
       tooltip: '2 chats waiting for your OK',
@@ -34,7 +33,7 @@ describe('trayView', () => {
   })
 
   it('says one chat when a single chat is waiting', () => {
-    expect(trayView([row('a', 'Alpha', 'asking')])).toEqual({
+    expect(trayView([row('a', 'Alpha', 'waiting')])).toEqual({
       count: 1,
       tooltip: '1 chat waiting for your OK',
       items: [show, bar, open('a', 'Alpha'), bar, quit]
@@ -42,13 +41,13 @@ describe('trayView', () => {
   })
 
   it('shows Untitled chat for a blank title', () => {
-    expect(trayView([row('a', '', 'asking'), row('b', '   ', 'asking')]).items).toEqual([
+    expect(trayView([row('a', '', 'waiting'), row('b', '   ', 'waiting')]).items).toEqual([
       show, bar, open('a', 'Untitled chat'), open('b', 'Untitled chat'), bar, quit
     ])
   })
 
   it('lists two waiting chats that share a title', () => {
-    expect(trayView([row('a', 'Notes', 'asking'), row('b', 'Notes', 'asking')]).items).toEqual([
+    expect(trayView([row('a', 'Notes', 'waiting'), row('b', 'Notes', 'waiting')]).items).toEqual([
       show, bar, open('a', 'Notes'), open('b', 'Notes'), bar, quit
     ])
   })

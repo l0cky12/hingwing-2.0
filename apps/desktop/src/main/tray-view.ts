@@ -1,9 +1,9 @@
-import type { SidebarRow } from '@highwing/hermes/domain'
+import type { ChatAttention, SessionId } from '@highwing/hermes/domain'
 import type { OnClose } from '../ipc-contract'
 
 export type TrayAction =
   | { readonly do: 'raise' }
-  | { readonly do: 'open'; readonly sessionId: SidebarRow['id'] }
+  | { readonly do: 'open'; readonly sessionId: SessionId }
   | { readonly do: 'quit' }
 
 export type TrayItem =
@@ -24,12 +24,12 @@ const titleOf = (title: string) => (title.trim() === '' ? 'Untitled chat' : titl
 
 const tooltipOf = (count: number) => (count === 0 ? 'Highwing' : `${count} ${count === 1 ? 'chat' : 'chats'} waiting for your OK`)
 
-export function trayView(rows: readonly Pick<SidebarRow, 'id' | 'title' | 'badge'>[]): TrayView {
-  const asking = rows.filter(row => row.badge === 'asking')
-  const chats: readonly TrayItem[] = asking.map(row => ({ kind: 'action', label: titleOf(row.title), action: { do: 'open', sessionId: row.id } }))
+export function trayView(rows: readonly Pick<ChatAttention, 'chat' | 'title' | 'busy'>[]): TrayView {
+  const waiting = rows.filter(row => row.busy === 'waiting')
+  const chats: readonly TrayItem[] = waiting.map(row => ({ kind: 'action', label: titleOf(row.title), action: { do: 'open', sessionId: row.chat } }))
   return {
-    count: asking.length,
-    tooltip: tooltipOf(asking.length),
+    count: waiting.length,
+    tooltip: tooltipOf(waiting.length),
     items: chats.length === 0 ? [SHOW, SEPARATOR, QUIT] : [SHOW, SEPARATOR, ...chats, SEPARATOR, QUIT]
   }
 }

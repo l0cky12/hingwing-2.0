@@ -10,6 +10,25 @@ export type ChatBusy = 'working' | 'waiting'
 export interface Busy { readonly bot: BotId; readonly busy: ChatBusy }
 export type BusyChats = ReadonlyMap<SessionId, Busy>
 
+/** A chat of any bot with a turn under way. Plain JSON. */
+export interface ChatAttention {
+  readonly chat: SessionId
+  /** null: a chat of the socket's own profile that no listed bot owns. */
+  readonly bot: BotId | null
+  readonly busy: ChatBusy
+  /** Empty while neither Hermes's live list nor the attached chat names it. */
+  readonly title: string
+  /** Epoch ms of the chat's last activity, as Hermes's live list gives it. null for a chat that list has not named. */
+  readonly since: number | null
+}
+
+export function sameAttention(a: readonly ChatAttention[], b: readonly ChatAttention[]): boolean {
+  return a.length === b.length && a.every((row, index) => {
+    const other = b[index]
+    return other !== undefined && row.chat === other.chat && row.bot === other.bot && row.busy === other.busy && row.title === other.title && row.since === other.since
+  })
+}
+
 /** What a bot's row shows beyond its roster line. The three are independent: a muted bot still waits, and a working bot can hold an unread reply. */
 export interface BotStatus {
   /** A turn under way in one of its chats. Waiting over working. */
