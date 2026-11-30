@@ -1,7 +1,7 @@
 import { checkTarget, gatewaysByUrl, liveRoute, openHermes, pickedRoute, remoteRoute, sshRead, timeWay, type Dialer, type Hermes, type Route } from '@highwing/hermes'
 import { byKind, type BotId, type GatewayUrl, type ServerId, type Servers, type SshHost, type Target } from '@highwing/hermes/domain'
 import { fixtureDownload, fixtureLatency, fixtureCall, fixtureTranscribe, loadFixture, maskedFrame, recordingDialer, scriptedDialer } from '@highwing/hermes/testing'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, safeStorage, session, shell, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, session, shell, type OpenDialogOptions } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -14,7 +14,7 @@ import { ownIntro } from './intro'
 import { desktopMenus, recordingMenus } from './context-menu'
 import { seedDictionary } from './dictionary'
 import { desktopOpener, recordingOpener, type Opener } from './files'
-import { desktopImageDeps, fixtureImageDeps, imageLoader } from './images'
+import { desktopImageClipboard, desktopImageDeps, fixtureImageDeps, imageLoader } from './images'
 import { draftStore, DRAFTS_DIR } from './drafts'
 import { serveWindows } from './ipc'
 import { desktopLinkCardDeps, linkCards } from './link-cards'
@@ -205,7 +205,8 @@ app.whenReady().then(async () => {
     { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
     pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
     { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }, chats,
-    linkCards(desktopLinkCardDeps(net, fixture ? isLoopbackPage : isWebPage, linkPreviews.get))
+    linkCards(desktopLinkCardDeps(net, fixture ? isLoopbackPage : isWebPage, linkPreviews.get)),
+    desktopImageClipboard({ clipboard, nativeImage, ClipboardItem })
   )
   const stopScreen = serveScreen(owner, ipcMain, isAppUrl)
   const stopNotices = notify(owner, intro.intro, {

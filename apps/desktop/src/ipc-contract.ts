@@ -358,6 +358,10 @@ export type ImageRequest =
 export type ImageType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/avif'
 /** Every refusal looks the same to the window: the loader says nothing about why. */
 export type ImageOutcome = { readonly ok: true; readonly type: ImageType; readonly bytes: Uint8Array } | { readonly ok: false }
+/** A picture the window asks main to keep. Main reads the type from `bytes` and makes `name` only a name. */
+export interface ImageFile { readonly name: string; readonly bytes: Uint8Array }
+/** Types Electron decodes on every platform, so main can put them on the clipboard. The window draws any other type to PNG first. */
+export const CLIPBOARD_TYPES: ReadonlySet<string> = new Set<ImageType>(['image/png', 'image/jpeg'])
 
 /**
  * One place to type a message: a chat that has a session, a bot's unstarted chat, the one
@@ -387,6 +391,10 @@ export interface Bridge {
   file(request: FileRequest): Promise<FileOutcome>
   inlinePage(request: InlinePageRequest): Promise<InlinePageOutcome>
   image(request: ImageRequest): Promise<ImageOutcome>
+  /** Asks where to save the picture, or takes a verify run's folder. Answers where it went, or null when the user cancelled. */
+  saveImage(image: ImageFile): Promise<CommandOutcome<string | null>>
+  /** Puts the picture on the clipboard. PNG or JPEG only. */
+  copyImage(image: ImageFile): Promise<CommandOutcome<void>>
   drafts(): Promise<readonly Draft[]>
   /** Keeps the draft on disk, or deletes it when it is empty. Applied in the order a window sends them. */
   keepDraft(draft: Draft): void
@@ -437,7 +445,7 @@ export const SCREEN_PORT = 'highwing:screen-port'
 export type ScreenFrame = 'open' | ArrayBuffer | { readonly closed: number }
 
 export const CHANNEL = {
-  watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', inlinePage: 'highwing:inline-page', image: 'highwing:image',
+  watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', inlinePage: 'highwing:inline-page', image: 'highwing:image', saveImage: 'highwing:save-image', copyImage: 'highwing:copy-image',
   drafts: 'highwing:drafts', keepDraft: 'highwing:keep-draft', pickPicture: 'highwing:pick-picture', choosePicture: 'highwing:choose-picture', attachPick: 'highwing:attach-pick',
   attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
 } as const
