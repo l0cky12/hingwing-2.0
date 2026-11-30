@@ -242,6 +242,12 @@ export interface Fixture {
      * this long after, so the bot is seen working. A profile not here answers before the next frame is read.
      */
     readonly turnMs?: { readonly [profile: string]: number }
+    /**
+     * How the stored `session.list` pages. `failOnce`: the first read of a page after the first fails with these words, and
+     * the next read of it works. `noCursor`: as a Hermes older than `session-list-cursor-v1`, a page carries no `next_cursor`
+     * and a call with `cursor` is refused as `invalid_params`.
+     */
+    readonly storedPages?: { readonly failOnce?: string; readonly noCursor?: boolean }
     /** false: the gateway refuses `session.active_list` as an unknown method, as a Hermes older than it does. Default true. */
     readonly activeList?: boolean
     /**
@@ -914,6 +920,11 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     return '"turnMs" must map a profile to a whole number of ms'
   }
   if (activeList !== undefined && typeof activeList !== 'boolean') return '"activeList" must be true or false'
+  const { storedPages } = value
+  if (storedPages !== undefined && !(isObject(storedPages) && Object.keys(storedPages).every(key => key === 'failOnce' || key === 'noCursor')
+    && (storedPages.failOnce === undefined || isText(storedPages.failOnce)) && (storedPages.noCursor === undefined || typeof storedPages.noCursor === 'boolean'))) {
+    return '"storedPages" may hold only "failOnce" (words) and "noCursor" (true or false)'
+  }
   const { groups } = value
   if (groups !== undefined && !isGroupsScript(groups)) {
     return '"groups" may hold only "driver", "seatable", "rooms", "change_events" and "turns": each room { id, name, members, epoch?, log? } seating 2 to 6 { profile, handle }, and each turn { reply, delay_ms? }, { fail, delay_ms? } or { hold: true }'
@@ -962,6 +973,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),
     ...(relay === undefined ? {} : { relay: relay as { readonly [profile: string]: RelayScript } }),
     ...(turnMs === undefined ? {} : { turnMs: turnMs as { readonly [profile: string]: number } }), ...(activeList === undefined ? {} : { activeList }),
+    ...(storedPages === undefined ? {} : { storedPages: storedPages as NonNullable<Fixture['header']['storedPages']> }),
     ...(groups === undefined ? {} : { groups }),
     ...(cron === undefined ? {} : { cron }),
     ...(paths === undefined ? {} : { paths: paths as NonNullable<Fixture['header']['paths']> }),

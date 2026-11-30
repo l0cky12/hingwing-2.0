@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { manualClock, settle } from '../src/testing/clock'
 import { fixtureLatency, MASKED, scriptedDialer, type Fixture, type FixtureStep, type Images, type Pets, type ScriptOptions } from '../src/testing/fixture'
 import {
-  BOUND, BRANCH, BRANCH_OLD, DOWNLOADS, ERRAND, INVOICES, LAUNCH, LAUNCH_NO_GROUPS, NO_HOME_CHAT, paramsOf, PICK_ASK, PROFILES, RAE_SAID, REMINDER, RESEARCH_CHAT, RESEARCH_SAID, SESSION, SLASH,
+  BOUND, BRANCH, BRANCH_OLD, DOWNLOADS, ERRAND, INVOICES, LAUNCH, LAUNCH_NO_GROUPS, MANY_CHATS, NO_HOME_CHAT, paramsOf, PICK_ASK, PROFILES, RAE_SAID, REMINDER, RESEARCH_CHAT, RESEARCH_SAID, SESSION, SLASH,
   SORTED, SORTED_2, SORTED_3, SUDO, SUDO_ASK, TEAM, TEAM_NO_RELAY, WITH_BOTS, WITH_CHATS, WITH_VERSIONS, withGroups, type Added
 } from './support/errand'
 
@@ -322,6 +322,36 @@ describe("the scripted gateway lists a bot's chats", () => {
     })
     expect(await call('session.list', { profile: 'research', scope: 'live', picker: true })).toMatchObject({ result: { scope: 'live', sessions: [{ session_id: REMINDER, running: true }] } })
     expect((await call('session.list', { profile: 'research', scope: 'stored' })).result?.sessions, 'a picker field only for a picker').not.toContainEqual(expect.objectContaining({ preview: expect.anything() as unknown }))
+  })
+
+  it('pages the stored list by a cursor that counts rows from the top, so a chat that moves up repeats a row on the next page', async () => {
+    const { call } = await rawSocket({ clock: manualClock(1_795_260_000_000) }, MANY_CHATS)
+    const page = (cursor?: string) => call('session.list', { profile: 'research', scope: 'stored', limit: 100, picker: true, ...(cursor === undefined ? {} : { cursor }) })
+    const first = await page()
+    expect(ids(first)).toHaveLength(100)
+    expect(first.result?.next_cursor).toBe('stored:100')
+    await call('session.resume', { profile: 'research', session_id: 'local-1150', display_projection: true })
+    await call('prompt.submit', { profile: 'research', session_id: 'local-1150', text: 'hello', input_id: 'input-1' })
+    const second = await page('stored:100')
+    expect(ids(second)[0], 'the 100th chat again, pushed down by the one that moved up').toBe('local-1100')
+    expect(second.result?.next_cursor).toBe('stored:200')
+    const last = await page('stored:200')
+    expect(ids(last)).toHaveLength(50)
+    expect(last.result?.next_cursor).toBeNull()
+    expect(await page('100')).toMatchObject(refusal('invalid_params'))
+  })
+
+  it('fails the first later page once when told to, and plays a Hermes with no cursor', async () => {
+    const failing = await rawSocket({}, { ...MANY_CHATS, header: { ...MANY_CHATS.header, storedPages: { failOnce: 'store busy' } } })
+    const later = { profile: 'research', scope: 'stored', limit: 100, cursor: 'stored:100' }
+    expect(await failing.call('session.list', later)).toMatchObject({ error: { code: 5000, message: 'store busy' } })
+    expect(ids(await failing.call('session.list', later))).toHaveLength(100)
+
+    const old = await rawSocket({}, { ...MANY_CHATS, header: { ...MANY_CHATS.header, storedPages: { noCursor: true } } })
+    const first = await old.call('session.list', { profile: 'research', scope: 'stored', limit: 100 })
+    expect(ids(first)).toHaveLength(100)
+    expect(first.result).not.toHaveProperty('next_cursor')
+    expect(await old.call('session.list', later)).toMatchObject(refusal('invalid_params'))
   })
 
   it('lists a hidden Bot Chat only when the call asks for hidden chats', async () => {

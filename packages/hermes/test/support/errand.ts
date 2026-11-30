@@ -22,6 +22,9 @@ export const RESEARCH_SAID = "In Let's talk about QAing your"
 
 const { chats: SEEDS, ...SEEDED_PROFILES } = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../fixtures/profiles/chats.json', import.meta.url)), 'utf8')) as { chats: NonNullable<Fixture['header']['chats']> }
 export const WITH_CHATS: Fixture = { ...ERRAND, header: { ...ERRAND.header, profiles: SEEDED_PROFILES, chats: SEEDS } }
+const { chats: MANY, ...MANY_PROFILES } = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../fixtures/profiles/many-chats.json', import.meta.url)), 'utf8')) as { chats: NonNullable<Fixture['header']['chats']> }
+/** Research with 250 chats, an hour apart, newest first. The 150th is pinned. */
+export const MANY_CHATS: Fixture = { ...ERRAND, header: { ...ERRAND.header, profiles: MANY_PROFILES, chats: MANY } }
 export const [REMINDER, INVOICES, DOWNLOADS] = ['local-0101', 'local-0102', 'local-0103'] as (typeof SESSION)[] as [typeof SESSION, typeof SESSION, typeof SESSION]
 
 const { relay: RELAY, ...TEAM_PROFILES } = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../fixtures/profiles/team.json', import.meta.url)), 'utf8')) as { relay: NonNullable<Fixture['header']['relay']> }

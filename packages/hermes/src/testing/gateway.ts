@@ -800,8 +800,11 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
       throw new Refused('invalid_params')
     }
     if ('title' in params) return { sessions: params.title === BOT_CHAT ? gateway.titledRows(routed) : [], scope: 'stored' }
-    if (routed !== gateway.home) return gateway.listed(routed, scope, params.include_hidden === true, params.picker === true)
-    if (scope === 'stored') return { sessions: gateway.branchRows(routed, params.picker === true), scope, next_cursor: null }
+    if (routed !== gateway.home) {
+      const listed = gateway.listed(routed, scope, params.include_hidden === true, params.picker === true)
+      return scope === 'stored' ? gateway.storedPage(listed, params) : { sessions: listed, scope }
+    }
+    if (scope === 'stored') return gateway.storedPage(gateway.branchRows(routed, params.picker === true), params)
     const { list } = gateway.fixture.header
     const rows = isObject(list) && Array.isArray(list.sessions) ? list.sessions.filter(isObject) : []
     const shown = rows.filter(row => row.session_id !== gateway.sessionId || gateway.storyListed(params.include_hidden === true))
@@ -1100,6 +1103,8 @@ export class ScriptedGateway {
   private readonly newChats = new Map<string, EchoChat>()
   private readonly branchChats: EchoChat[] = []
   private readonly removed = new Set<EchoChat>()
+  /** Whether `storedPages.failOnce` has failed its page read. */
+  private storedFailed = false
   private readonly fate = { archived: false, pinned: false, removed: false }
   private readonly receipts = new Map<string, { readonly digest: string; readonly result: Obj }>()
   /** delivery id -> the receipt `bot_relay.deliver` answers for it now. */
@@ -1516,11 +1521,35 @@ export class ScriptedGateway {
    * Live lists only running chats, where Hermes lists every open one (gateway/session_live_listing.py:77-100). An archived
    * chat is only in a live list that asks for hidden chats, and never in a stored one.
    */
-  listed(routed: string, scope: 'live' | 'stored', hidden: boolean, picker: boolean): Obj {
+  listed(routed: string, scope: 'live' | 'stored', hidden: boolean, picker: boolean): readonly Obj[] {
     const chats = this.echoChats().filter(chat =>
       chat.profile === routed && (hidden || !chat.hidden) && (scope === 'stored' || chat.running) && (!chat.archived || (hidden && scope === 'live')))
     const rows = chats.map(chat => chat.listRow(picker)).sort((a, b) => Number(b.last_active_at ?? b.started_at ?? 0) - Number(a.last_active_at ?? a.started_at ?? 0))
-    return scope === 'live' ? { sessions: rows, scope } : { sessions: rows.map(row => ({ ...row, running: false })), scope, next_cursor: null }
+    return scope === 'live' ? rows : rows.map(row => ({ ...row, running: false }))
+  }
+
+  /**
+   * One stored page of `rows`, which are in Hermes's last-activity order. The cursor is the offset of the first row no page
+   * has read yet, so a chat that moves to the top between two pages makes the next page repeat a row
+   * (gateway/session_listing.py:103-175). `next_cursor` is null once the page reaches the last row. `storedPages` can fail
+   * the first page read with a cursor, or play a Hermes that sends no `next_cursor` and refuses `cursor`.
+   */
+  storedPage(rows: readonly Obj[], params: Obj): Obj {
+    const { limit = 200, cursor } = params
+    const pages = this.fixture.header.storedPages
+    if (pages?.noCursor === true) {
+      if (cursor !== undefined) throw new Refused('invalid_params')
+      return { sessions: rows.slice(0, limit as number), scope: 'stored' }
+    }
+    const [, held] = typeof cursor === 'string' ? /^stored:(\d+)$/.exec(cursor) ?? [] : []
+    if (cursor !== undefined && held === undefined) throw new Refused('invalid_params')
+    if (held !== undefined && pages?.failOnce !== undefined && !this.storedFailed) {
+      this.storedFailed = true
+      throw new Refused('failed', { code: 5000, message: pages.failOnce })
+    }
+    const from = held === undefined ? 0 : Number(held)
+    const to = from + (limit as number)
+    return { sessions: rows.slice(from, to), scope: 'stored', next_cursor: to < rows.length ? `stored:${to}` : null }
   }
 
   /**
