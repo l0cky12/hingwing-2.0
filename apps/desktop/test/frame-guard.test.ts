@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -29,26 +29,28 @@ describe('who gets a permission on the window session', () => {
 })
 
 describe("which frame is the window's own page", () => {
-  const isApp = isPage(pathToFileURL('/opt/Highwing [beta]/a%41b/out/renderer/index.html'))
-  const folder = 'file:///opt/Highwing%20[beta]/a%2541b/out/renderer'
+  const page = pathToFileURL(resolve('/opt/Highwing [beta]/a%41b/out/renderer/index.html'))
+  const isApp = isPage(page)
+  const chromium = page.href.replaceAll('%5B', '[').replaceAll('%5D', ']')
+  const folder = chromium.slice(0, chromium.lastIndexOf('/'))
 
   it.each([
-    `${folder}/index.html`,
-    `${folder}/index.html?chat=s1&bot=b2`,
-    `${folder}/index.html#top`,
-    'file:///opt/Highwing%20%5Bbeta%5D/a%2541b/out/renderer/index.html'
+    chromium,
+    `${chromium}?chat=s1&bot=b2`,
+    `${chromium}#top`,
+    page.href
   ])('knows the page in a folder named with brackets and a percent sign: %s', url => {
     expect(isApp(url)).toBe(true)
   })
 
   it.each([
-    'file:///opt/Highwing%20[beta]/aAb/out/renderer/index.html',
-    'file:///opt/Highwing%20[beta]/a%41b/out/renderer/index.html',
+    `${folder.replace('a%2541b', 'aAb')}/index.html`,
+    `${folder.replace('a%2541b', 'a%41b')}/index.html`,
     `${folder}/other.html`,
-    `${folder}/index.html%3Fchat=s1`,
-    `${folder}/index.html/`,
-    'file://elsewhere/opt/Highwing%20[beta]/a%2541b/out/renderer/index.html',
-    'https://example.com/opt/Highwing%20[beta]/a%2541b/out/renderer/index.html',
+    `${chromium}%3Fchat=s1`,
+    `${chromium}/`,
+    chromium.replace('file:///', 'file://elsewhere/'),
+    chromium.replace('file:', 'https:'),
     'highwing-inline://0b6c3f1e-1f7a-4c1e-9d2a-3c4b5a6d7e8f/index.html',
     'about:blank',
     'not a url'
@@ -59,6 +61,6 @@ describe("which frame is the window's own page", () => {
   it('knows the dev server page by its address, whatever its query', () => {
     const isDev = isPage(new URL('http://localhost:5173'))
     expect(isDev('http://localhost:5173/?chat=s1#top')).toBe(true)
-    expect(['http://localhost:5174/', 'http://localhost:5173/other', 'https://localhost:5173/', `${folder}/index.html`].filter(isDev)).toEqual([])
+    expect(['http://localhost:5174/', 'http://localhost:5173/other', 'https://localhost:5173/', chromium].filter(isDev)).toEqual([])
   })
 })
