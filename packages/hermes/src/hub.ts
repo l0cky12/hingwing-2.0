@@ -15,7 +15,7 @@ import type { GroupChat, Groups } from './domain/groups'
 import type { Job } from './domain/jobs'
 import { mentionedBots } from './domain/mention'
 import { quoteOf } from './domain/quote'
-import { shownBot, shownChat, shownGroup, type OpenChat } from './domain/open'
+import { shownBot, shownChat, shownGroup, shows, type OpenChat } from './domain/open'
 import type { PaneAsk } from './domain/pane'
 import type { BridgeRequest, ServerRequest } from './domain/reduce'
 import type { RelayDesk } from './domain/relay'
@@ -682,10 +682,8 @@ export function openHermes(options: HermesOptions): Hermes {
     }
     if (command.do === 'open') {
       const opened = await ('upFront' in command ? desk.askUpFront(command.ref) : desk.ask(command.ref))
-      // A link to a chat Hermes no longer has opens nothing and leaves the shown chat in place.
-      const landed = opened.ok && !(command.ref.kind === 'link' && opened.value === null)
-      const shown = landed ? shownChat(desk.open) : null
-      const bot = shown === null ? null : shown.bot ?? homeBotOf(bots.get())
+      const shown = shownChat(desk.open)
+      const bot = opened.ok && shown !== null && shows(shown, command.ref) ? shown.bot ?? homeBotOf(bots.get()) : null
       if (bot !== null) activities.opened(bot)
       return opened
     }
