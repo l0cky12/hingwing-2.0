@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Release, UpdateCheck, UpdateStatus } from '../src/ipc-contract'
 import { feed } from '../src/main/connection'
 import { type Download, installUpdates, joinUpdate, type Updater } from '../src/main/self-update'
@@ -233,5 +233,80 @@ describe('installing updates on the installer way', () => {
     expect(h.installs, 'the installer waits until everything is written and Highwing exits').toEqual([])
     h.quit()
     expect(h.installs).toEqual([[true, true]])
+  })
+})
+
+describe('an updater request that stalls', () => {
+  const STALL_MS = 60_000
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  // Like electron-updater: a check or download asked while one runs gets the running one's promise, and a download ends
+  // early only when its token is cancelled.
+  function stalling() {
+    const enabled = feed(true)
+    const checker = feed<UpdateStatus>(status({ state: 'checking' }))
+    const stall = { check: false }
+    const downloads: { readonly token: unknown; resolve(): void; reject(error: Error): void }[] = []
+    const progress: (() => void)[] = []
+    const make = (): Updater & { on(event: 'download-progress', listener: () => void): void } => {
+      let checking: ReturnType<Updater['checkForUpdates']> | null = null
+      let downloading: Promise<unknown> | null = null
+      return {
+        autoDownload: true,
+        autoInstallOnAppQuit: true,
+        allowPrerelease: true,
+        checkForUpdates: () => (checking ??= (stall.check ? new Promise<never>(() => {}) : Promise.resolve({ isUpdateAvailable: true, updateInfo: { version: V2.version } }))
+          .finally(() => { checking = null })),
+        downloadUpdate: (token?: unknown) => (downloading ??= new Promise<unknown>((resolve, reject) => downloads.push({ token, resolve: () => resolve([]), reject }))
+          .finally(() => { downloading = null })),
+        on: (_, listener) => void progress.push(listener),
+        install: () => true
+      }
+    }
+    const load = vi.fn(async () => make())
+    const installer = installUpdates(load, checker, enabled, () => {})
+    return { checker, stall, downloads, progress, load, shown: () => installer.get().check }
+  }
+
+  it('says the download failed when the check stalls, and checks again with a fresh request next time', async () => {
+    const h = stalling()
+    h.stall.check = true
+    h.checker.set(status(available(V2)))
+    await vi.waitFor(() => expect(h.load).toHaveBeenCalledTimes(1))
+    await vi.advanceTimersByTimeAsync(STALL_MS - 1_000)
+    expect(h.shown(), 'still waiting on the check').toEqual(available(V2))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(h.shown()).toEqual({ state: 'failed', problem: 'download' })
+    h.stall.check = false
+    h.checker.set(status(available(V2)))
+    await vi.waitFor(() => expect(h.downloads, 'the next check is not handed the stalled one').toHaveLength(1))
+    h.downloads[0]!.resolve()
+    await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'ready', ...V2 }))
+  })
+
+  it('cancels a download that receives nothing, says it failed, and downloads afresh at the next check', async () => {
+    const h = stalling()
+    h.checker.set(status(available(V2)))
+    await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(STALL_MS)
+    expect(h.shown()).toEqual({ state: 'failed', problem: 'download' })
+    h.checker.set(status(available(V2)))
+    await vi.waitFor(() => expect(h.downloads, 'the cancelled download is not handed to the next one').toHaveLength(2))
+    h.downloads[1]!.resolve()
+    await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'ready', ...V2 }))
+  })
+
+  it('keeps a slow download that still receives bytes', async () => {
+    const h = stalling()
+    h.checker.set(status(available(V2)))
+    await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(STALL_MS - 1_000)
+      for (const heard of h.progress) heard()
+    }
+    expect(h.shown()).toEqual(available(V2))
+    h.downloads[0]!.resolve()
+    await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'ready', ...V2 }))
   })
 })
