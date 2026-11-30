@@ -32,23 +32,36 @@ export interface RelayBook {
   send(sessionId: SessionId, after: TurnId | null, to: Bot, text: string): void
   /** Moves each message of `sessionId` to the turn `moved` names for the turn it sat after. */
   reanchor(sessionId: SessionId, moved: (after: TurnId) => TurnId | null): void
+  /** Stops asking after every message, for a hub that is closing. */
+  close(): void
 }
 
 /** Owns the messages handed to other bots, for the hub's lifetime. `changed` runs after every change of `desk`. */
 export function relayBook(conn: Pick<Connection, 'call' | 'as' | 'link'>, clock: Clock, changed: () => void): RelayBook {
   let desk: RelayDesk = { supported: false, bySession: {} }
+  let closed = false
   const put = (next: RelayDesk) => {
     desk = next
     changed()
   }
   const settle = (sessionId: SessionId, id: RelayId, state: RelayState) =>
     put({ ...desk, bySession: { ...desk.bySession, [sessionId]: (desk.bySession[sessionId] ?? []).map(relay => (relay.id === id ? { ...relay, state } : relay)) } })
-  /** Repeats `deliver` with the same id until its receipt is final, all within `RELAY_TIMEOUT_MS`. */
+  /**
+   * Repeats `deliver` with the same id until its receipt is final, all within `RELAY_TIMEOUT_MS`.
+   * Hermes admits an id once and answers it again with its receipt (`_receipt_answer`, gateway/session_bot.py:838-847).
+   */
   const follow = async (relay: Relay, to: Bot): Promise<RelayState> => {
     const deadline = clock.now() + RELAY_TIMEOUT_MS
     for (let left = RELAY_TIMEOUT_MS; ; left = deadline - clock.now()) {
+      if (closed) throw new Offline('The connection to Hermes was closed.')
       if (left <= 0) throw new Offline(`bot_relay.deliver gave no final answer in ${RELAY_TIMEOUT_MS} ms`)
-      const state = parseDelivery(await conn.as(to.id).call('bot_relay.deliver', { id: relay.id, message: relay.text }, left), to.name)
+      const state = await conn.as(to.id).call('bot_relay.deliver', { id: relay.id, message: relay.text }, left).then(
+        receipt => parseDelivery(receipt, to.name),
+        (error: unknown): RelayState => {
+          if (error instanceof Offline) return { s: 'waiting' }
+          throw error
+        }
+      )
       if (state.s !== 'waiting') return state
       await new Promise<void>(resolve => clock.setTimeout(resolve, Math.min(RELAY_POLL_MS, deadline - clock.now())))
     }
@@ -79,6 +92,7 @@ export function relayBook(conn: Pick<Connection, 'call' | 'as' | 'link'>, clock:
         return after === relay.after ? relay : { ...relay, after }
       })
       if (placed.some((relay, at) => relay !== held[at])) put({ ...desk, bySession: { ...desk.bySession, [sessionId]: placed } })
-    }
+    },
+    close: () => { closed = true }
   }
 }
