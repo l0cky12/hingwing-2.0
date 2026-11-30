@@ -42,7 +42,7 @@ function served(fixture: Fixture, notices: Notices = ON) {
   const intro = { get: (): Intro => OFF, subscribe: () => () => {} }
   const stop = notify(owner, intro, {
     notifier: { show: (notice, { click, press }) => shown.push({ notice, click, press }) }, toasts: { add: () => {}, clear: () => {} },
-    focused: () => false, chatCovered: () => false, raise: () => void raised++, notices: () => notices, sounds: () => ({ muted: false, cue: 'chime' }), cue: () => {}
+    focused: () => false, chatCovered: () => false, focusedChat: () => null, raise: () => void raised++, notices: () => notices, sounds: () => ({ muted: false, cue: 'chime' }), cue: () => {}
   })
   const unwatch = hermes.changes(session => {
     if (session.id === STORY) story = session

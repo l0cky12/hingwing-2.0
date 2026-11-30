@@ -228,7 +228,12 @@ export type LibraryCommand =
 const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibrary: true, previewLibraryItem: true, saveLibraryItem: true }
 export const isLibraryCommand = (command: AppCommand): command is LibraryCommand => Object.hasOwn(LIBRARY_VERBS, command.do)
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
+/** A chat shown in a window of its own, beside the main window. It stays that chat whatever the main window opens. */
+export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId | null }
+/** Opens the chat in its own window, or brings forward the window it already has. */
+export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
+
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -442,6 +447,16 @@ const text = (value: unknown): value is string => typeof value === 'string'
 const filled = (value: unknown): value is string => text(value) && value.trim() !== ''
 const sessionIdOf = (raw: Obj) => (filled(raw.sessionId) ? (raw.sessionId as SessionId) : null)
 const botIdOf = (raw: unknown) => (filled(raw) ? (raw as BotId) : null)
+
+/** The query a chat's own window loads with. */
+export const poppedQuery = ({ sessionId, bot }: PoppedChat): Record<string, string> => (bot === null ? { chat: sessionId } : { chat: sessionId, bot })
+
+/** The chat a window's query names. null: the query names none, so the window is the main one. */
+export function poppedChatOf(search: string): PoppedChat | null {
+  const query = new URLSearchParams(search)
+  const sessionId = query.get('chat')
+  return filled(sessionId) ? { sessionId: sessionId as SessionId, bot: botIdOf(query.get('bot')) } : null
+}
 const isBotMark = (raw: unknown): raw is BotMark => (BOT_MARKS as readonly unknown[]).includes(raw)
 const modelOptionOf = (raw: unknown): ModelOption | null =>
   isObject(raw) && filled(raw.id) && filled(raw.provider) && text(raw.providerName)
@@ -997,6 +1012,11 @@ export const validators: Validators = {
     return rect && { do: 'placePreview', rect }
   },
   pluginCatalog: () => ({ do: 'pluginCatalog' }),
+  popOut: raw => {
+    const sessionId = sessionIdOf(raw)
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return sessionId && (raw.bot === null || bot !== null) ? { do: 'popOut', sessionId, bot } : null
+  },
   examples: () => ({ do: 'examples' }),
   done: () => ({ do: 'done' }),
   setMode: raw => (isMode(raw.mode) ? { do: 'setMode', mode: raw.mode } : null),

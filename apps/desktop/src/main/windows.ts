@@ -1,7 +1,7 @@
 import { BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { isWebLink } from '../ipc-contract'
+import { isWebLink, poppedQuery, type PoppedChat } from '../ipc-contract'
 import { attachContextMenu, type ShowMenu } from './context-menu'
 import type { Opener } from './files'
 import { INLINE_SCHEME } from './inline-page'
@@ -29,15 +29,17 @@ const DESIGN_SIZE = { width: 1180, height: 860 } as const
 const APP_CSS_PAPER = { light: '#F7F7F8', dark: '#15161A' } as const
 const paper = () => APP_CSS_PAPER[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']
 
-export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPane, 'attach'>, show: ShowMenu): BrowserWindow {
+const CHAT_SIZE = { width: 760, height: DESIGN_SIZE.height } as const
+
+function appWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, size: { readonly width: number; readonly height: number }): BrowserWindow {
   const window = new BrowserWindow({
-    ...DESIGN_SIZE, useContentSize: true,
+    ...size, useContentSize: true,
     title: 'Highwing', backgroundColor: paper(),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true }
   })
-  // Hidden rather than removed, so the default menu's keys such as Ctrl+Q still work. The window was sized with the bar, so its content is put back to the design size.
+  // Hidden rather than removed, so the default menu's keys such as Ctrl+Q still work. The window was sized with the bar, so its content is put back to its size.
   window.setMenuBarVisibility(false)
-  window.setContentSize(DESIGN_SIZE.width, DESIGN_SIZE.height)
+  window.setContentSize(size.width, size.height)
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (isWebLink(url)) void opener.browse(url)
     return { action: 'deny' }
@@ -50,8 +52,27 @@ export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPan
   nativeTheme.on('updated', repaint)
   window.once('closed', () => nativeTheme.off('updated', repaint))
   attachContextMenu(window, show)
+  return window
+}
+
+function load(window: BrowserWindow, query: Record<string, string>): void {
+  if (DEV_URL) {
+    const url = new URL(DEV_URL)
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
+    void window.loadURL(url.href)
+  } else void window.loadFile(INDEX_HTML, { query })
+}
+
+export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPane, 'attach'>, show: ShowMenu): BrowserWindow {
+  const window = appWindow(opener, show, DESIGN_SIZE)
   pane.attach(window)
-  if (DEV_URL) void window.loadURL(DEV_URL)
-  else void window.loadFile(INDEX_HTML)
+  load(window, {})
+  return window
+}
+
+/** The preview pane stays with the main window, so a chat's own window draws none. */
+export function openChatWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, chat: PoppedChat): BrowserWindow {
+  const window = appWindow(opener, show, CHAT_SIZE)
+  load(window, poppedQuery(chat))
   return window
 }

@@ -51,8 +51,11 @@ export function routeOf(kind: NoticeKind, { onScreen, focused, notices }: { read
 export interface NotifyDeps {
   readonly notifier: Notifier
   readonly toasts: Pick<ToastShelf, 'add' | 'clear'>
+  /** Whether the main window has focus. */
   focused(): boolean
   chatCovered(): boolean
+  /** The chat whose own window has focus. null: none has. */
+  focusedChat(): SessionId | null
   raise(): void
   notices(): Notices
   sounds(): Sounds
@@ -159,17 +162,18 @@ export function jobNotices(before: readonly Job[] | null, after: readonly Job[])
 }
 
 /**
- * Shows each notice once, at its first sight, where `routeOf` sends it. A chat is on screen when it is shown in a focused window, with no
- * Settings, setup screen, first-run intro or view the window draws over it. A notice first seen on screen is not shown later, and one of a
- * kind switched off is not shown when it is switched on. Every finished reply plays the completion cue, wherever it is. A button press
- * answers on the Hermes that raised the notice and leaves the window alone. A press Hermes refuses, or one from a connection that was
- * replaced, does what a click does.
+ * Shows each notice once, at its first sight, where `routeOf` sends it. A chat is on screen when its own window has focus, or when the
+ * focused main window shows it with no Settings, setup screen, first-run intro or view the window draws over it. A notice first seen on
+ * screen is not shown later, and one of a kind switched off is not shown when it is switched on. Every finished reply plays the completion
+ * cue, wherever it is. A button press answers on the Hermes that raised the notice and leaves the window alone. A press Hermes refuses, or
+ * one from a connection that was replaced, does what a click does.
  */
 export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>, intro: Feed<Intro>, deps: NotifyDeps): () => void {
   const told = new Set<string>()
 
   const serve = (hermes: Hermes) => {
     const onScreen = (id: SessionId) => {
+      if (deps.focusedChat() === id) return true
       const setup = owner.setup.get()
       return deps.focused() && (setup.at === 'chat' || setup.at === 'pinned') && !introInFront(setup, intro.get()) && shownChat(hermes.open.get())?.sessionId === id && !deps.chatCovered()
     }

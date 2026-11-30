@@ -8,6 +8,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { version } from '../../package.json'
 import { attachmentStore, ATTACHMENTS_DIR, desktopSources, HERMES_LIMITS } from './attachments'
+import { bringForward, chatWindows, closeOnNewConnection } from './chat-windows'
 import { feed, ownConnection, pinnedConnection, refreshBotsOnFocus, type ConnectionOwner } from './connection'
 import { ownIntro } from './intro'
 import { desktopMenus, recordingMenus } from './context-menu'
@@ -34,7 +35,7 @@ import { loadSettings, saveSettings } from './settings'
 import { startupTiming, timeHermes } from './timing'
 import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
-import { grantsPermission, isAppUrl, openWindow } from './windows'
+import { grantsPermission, isAppUrl, openChatWindow, openWindow } from './windows'
 import dictionary from '../../dictionaries/en-US-10-2.bdic?asset'
 
 const { HIGHWING_FIXTURE, HIGHWING_FIXTURE_CALLS, HIGHWING_FIXTURE_LATENCY_MS, HIGHWING_RECORD, HIGHWING_OPEN_LOG, HIGHWING_PICK_FILE, HIGHWING_PICK_FILES, HIGHWING_SAVE_DIR, HIGHWING_NOTIFY_LOG, HIGHWING_MENU_LOG, HIGHWING_MENU_PICK, HIGHWING_SIGN_IN_MS, HIGHWING_TEST_KEYRING, HIGHWING_TIMING, HIGHWING_TRAY_LOG } = process.env
@@ -97,12 +98,9 @@ async function savedConnection(
   })
 }
 
+let main: BrowserWindow | null = null
 const raise = () => {
-  const window = BrowserWindow.getAllWindows()[0]
-  if (window === undefined) return
-  if (window.isMinimized()) window.restore()
-  window.show()
-  window.focus()
+  if (main !== null) bringForward(main)
 }
 
 const links = chatLinks()
@@ -194,18 +192,21 @@ app.whenReady().then(async () => {
   const cues = feed(0)
   const chatCovered = feed(false)
   const recordCue = HIGHWING_NOTIFY_LOG ? recordingCue(HIGHWING_NOTIFY_LOG) : null
+  const menus = HIGHWING_MENU_LOG ? recordingMenus(HIGHWING_MENU_LOG, HIGHWING_MENU_PICK) : desktopMenus(Menu)
+  const chats = chatWindows(chat => openChatWindow(opener, menus, chat))
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
     { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
     pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
-    { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }
+    { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }, chats
   )
   const stopScreen = serveScreen(owner, ipcMain, isAppUrl)
   const stopNotices = notify(owner, intro.intro, {
     notifier,
     toasts,
-    focused: () => BrowserWindow.getFocusedWindow() !== null,
+    focused: () => main !== null && !main.isDestroyed() && main.isFocused(),
     chatCovered: () => chatCovered.get(),
+    focusedChat: chats.focused,
     raise,
     notices: () => notices.get(),
     sounds: () => sounds.get(),
@@ -214,13 +215,16 @@ app.whenReady().then(async () => {
       recordCue?.(cue)
     }
   })
-  const window = openWindow(opener, pane, HIGHWING_MENU_LOG ? recordingMenus(HIGHWING_MENU_LOG, HIGHWING_MENU_PICK) : desktopMenus(Menu))
+  const window = openWindow(opener, pane, menus)
+  main = window
+  window.once('closed', chats.closeAll)
+  const stopChats = closeOnNewConnection(owner.setup, chats)
   if (mark !== null) window.once('ready-to-show', () => mark('window'))
   const stopTray = installTray(window, owner, onClose, raise, HIGHWING_TRAY_LOG)
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled()]).then(() => {})))
+  const close = () => (closed ??= (stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.
