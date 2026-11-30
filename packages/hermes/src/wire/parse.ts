@@ -27,6 +27,7 @@ import type { Toolset } from '../domain/toolsets'
 import type { Routine, RoutineAction, RoutineId } from '../domain/routines'
 import { OWN_COMMANDS, type SlashCatalog, type SlashEntry } from '../domain/slash'
 import type { Said, TreeRow } from '../domain/versions'
+import type { FolderChats, Project, ProjectChat, ProjectId } from '../domain/projects'
 import type {
   AgentPrintPayload, CanonicalBotDeliverResult, CanonicalConfigGetResult, CanonicalCorrectionResult, CanonicalEventsResult, CanonicalListResult, CanonicalPendingAdmission,
   CanonicalPendingPrompt, CanonicalProfilesResult, CanonicalReplayEvent, CanonicalSessionListRow, CanonicalSnapshot, ClarifyQuestion, ClarifyRequestParams,
@@ -35,7 +36,7 @@ import type {
   McpRuntimeStatus, McpServersListResult, McpServersStatusResult, McpServersTestResult, MessageCompletePayload, MessageDeltaPayload, MessageInterimPayload, MessageReaction, MessageStartPayload, MoaAggregatingPayload, MoaPhasePayload,
   MoaProgressPayload, MoaReferencePayload, ModelOptionProvider, ModelOptionsResult, NotificationClearPayload, NotificationShowPayload, PersistedTurn, PetGalleryResult, PetGenerateResult, PetThumbResult,
   PreviewClosePayload, PreviewOpenPayload, ProcessEntry, ProcessListResult, ProfilesConfigureResult, ProfilesCreateResult, ProfilesDescribeResult,
-  PluginsManageResult, ProfilesGetAssetResult, ProjectsTreeResult, ProjectTreeLane, ProjectTreeNode, ProjectTreeRepo, ProjectTreeSession, RequestCancelPayload, RollbackCheckpoint,
+  PluginsManageResult, ProfilesGetAssetResult, ProjectsTreeResult, ProjectTreeLane, ProjectTreeNode, ProjectTreeRepo, ProjectTreeSession, ProjectsProjectSessionsResult, RequestCancelPayload, RollbackCheckpoint,
   RollbackDiffResult, RollbackListResult, RollbackRestoreResult, SecretRequestParams, SessionContextBreakdownResult, SessionControlDispatch,
   SessionControlSnapshot, SessionLiveInfo, SessionMutateResult, SessionStats, SessionTitlePayload, SessionUsagePayload, SideAgentCompletePayload,
   StatusUpdatePayload, StoredTranscriptResult, StoredTranscriptRow, StreamDeltaPayload, ToolsetsListResult,
@@ -1307,6 +1308,62 @@ export function parseTreeRows(reply: ProjectsTreeResult): TreeRow[] | null {
       }
     }
     return [...rows.values()]
+  })
+}
+
+/** `sessionIds` lists every chat a project holds (tui_gateway/project_tree.py:364-367), and is no key of the generated contract. */
+type TreeNode = ProjectTreeNode & { sessionIds?: string[] }
+
+/** Home is `isNoProject`, and a project Hermes made from a folder its chats work in is `isAuto` (tui_gateway/project_tree.py:348-367). */
+function projectOf(value: unknown): Project {
+  const node = fields<TreeNode>(value)
+  const id = node.str('id')
+  if (id === '') throw new Unusable()
+  const kind = node.optBool('isNoProject') === true ? 'home' : node.optBool('isAuto') === true ? 'found' : 'made'
+  const previews = (node.optList('previewSessions') ?? []).map(row => fields<ProjectTreeSession>(row).str('id'))
+  const listed = node.optList('sessionIds')
+  const chats = [...new Set((listed === null ? previews : listed.filter(isString)).filter(chat => chat !== ''))] as SessionId[]
+  const path = node.optStr('path')
+  return {
+    id: id as ProjectId, name: node.optStr('label') || id, kind, folder: kind === 'home' || path === null || path === '' ? null : path,
+    chatCount: node.optInt('sessionCount') ?? chats.length, chats
+  }
+}
+
+/** Home leads the list when it holds a chat (tui_gateway/project_tree.py:496-499). */
+export function parseProjects(reply: ProjectsTreeResult): readonly Project[] | null {
+  return usable(() => (fields<ProjectsTreeResult>(reply).optList('projects') ?? []).map(projectOf))
+}
+
+function projectChatOf(value: unknown): ProjectChat | null {
+  const row = fields<ProjectTreeSession>(value)
+  const id = row.str('id')
+  if (id === '' || row.optBool('archived') === true) return null
+  const seconds = row.optNum('last_active') ?? row.optNum('started_at')
+  return { id: id as SessionId, title: row.optStr('title') ?? '', preview: row.optStr('preview') || null, lastActiveAt: seconds === null ? null : Math.round(seconds * 1000) }
+}
+
+/**
+ * A project's chats by the folder they work in: each lane of each repo (tui_gateway/project_tree.py:400-412), merged by
+ * folder, newest chat first. `gone`: Hermes no longer has the project. null: an answer Highwing can't read.
+ */
+export function parseProjectChats(reply: ProjectsProjectSessionsResult): readonly FolderChats[] | 'gone' | null {
+  return usable(() => {
+    const project = fields<ProjectsProjectSessionsResult>(reply).optObj('project')
+    if (project === null) return 'gone'
+    const folders = new Map<string | null, ProjectChat[]>()
+    for (const repo of fields<ProjectTreeNode>(project).optList('repos') ?? []) {
+      const held = fields<ProjectTreeRepo>(repo)
+      for (const lane of held.optList('groups') ?? []) {
+        const group = fields<ProjectTreeLane>(lane)
+        const folder = group.optStr('path') || held.optStr('path') || null
+        const chats = (group.optList('sessions') ?? []).flatMap(row => projectChatOf(row) ?? [])
+        if (chats.length > 0) folders.set(folder, [...(folders.get(folder) ?? []), ...chats])
+      }
+    }
+    const newest = (chats: readonly ProjectChat[]) => Math.max(...chats.map(chat => chat.lastActiveAt ?? 0))
+    return [...folders].map(([folder, chats]) => ({ folder, chats: [...chats].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)) }))
+      .sort((a, b) => newest(b.chats) - newest(a.chats))
   })
 }
 

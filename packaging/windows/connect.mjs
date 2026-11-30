@@ -122,8 +122,8 @@ const overSsh = ({ launch, quit, out }) => withFake(out, ['fake-host.ts', 'ok', 
 function withBots() {
   const file = join(scratch('fixture'), 'errand-bots.jsonl')
   const [head, ...steps] = readFileSync(ERRAND, 'utf8').split('\n')
-  const { chats, ...reply } = JSON.parse(readFileSync(BOTS, 'utf8'))
-  writeFileSync(file, [JSON.stringify({ ...JSON.parse(head), profiles: reply, chats }), ...steps].join('\n'))
+  const { chats, projects, ...reply } = JSON.parse(readFileSync(BOTS, 'utf8'))
+  writeFileSync(file, [JSON.stringify({ ...JSON.parse(head), profiles: reply, chats, projects }), ...steps].join('\n'))
   return file
 }
 

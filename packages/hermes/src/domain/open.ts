@@ -12,8 +12,11 @@ import type { SessionId } from './session'
  */
 export type ChatRef =
   | { readonly kind: 'bot'; readonly bot: BotId }
-  /** A new, empty chat in this bot's profile (null: the socket's own profile). The window mints `draftId`. */
-  | { readonly kind: 'new'; readonly bot: BotId | null; readonly draftId: string }
+  /**
+   * A new, empty chat in this bot's profile (null: the socket's own profile). The window mints `draftId`. `folder`: the folder on
+   * the Hermes machine it works in, a project's. Absent: the one Hermes picks.
+   */
+  | { readonly kind: 'new'; readonly bot: BotId | null; readonly draftId: string; readonly folder?: string }
   /** A chat picked from the list of a bot's chats. `bot`: the bot whose profile it lives in, from a caller that knows it when no list does, as the Tasks view does for a kanban worker's chat. */
   | { readonly kind: 'chat'; readonly sessionId: SessionId; readonly bot?: BotId }
   /** A routine's run, opened from its run history. Hermes refuses messages there, so it shows with no composer. */
@@ -26,14 +29,14 @@ export type ChatRef =
 /** A chat no message has made yet. Its first message makes it. */
 export type Unstarted =
   | { readonly kind: 'bot'; readonly bot: BotId; readonly sessionId: null }
-  | { readonly kind: 'new'; readonly bot: BotId | null; readonly draftId: string; readonly sessionId: null }
+  | { readonly kind: 'new'; readonly bot: BotId | null; readonly draftId: string; readonly folder?: string; readonly sessionId: null }
 
 export type Shown =
   | Unstarted
   /** A bot's Bot Chat. */
   | { readonly kind: 'bot'; readonly bot: BotId; readonly sessionId: SessionId }
   /** A new chat the user started, once its first message made it. It stays shown until the user opens another chat. */
-  | { readonly kind: 'new'; readonly bot: BotId | null; readonly draftId: string; readonly sessionId: SessionId }
+  | { readonly kind: 'new'; readonly bot: BotId | null; readonly draftId: string; readonly folder?: string; readonly sessionId: SessionId }
   /**
    * A chat picked from the list, in the bot whose profile it lives in. Or the newest chat of the
    * socket's own profile, on a Hermes that can't say which bot it belongs to (bot null).
@@ -172,7 +175,7 @@ function asked(desk: Desk, ref: ChatRef): { readonly desk: Desk; readonly effect
       return desk.finding.includes(bot) ? done(waiting) : { desk: { ...waiting, finding: [...desk.finding, bot] }, effects: [{ find: bot }] }
     }
     case 'new':
-      return done({ ...desk, open: { shown: { kind: 'new', bot: ref.bot, draftId: ref.draftId, sessionId: null }, opening: null, missing: null } })
+      return done({ ...desk, open: { shown: { kind: 'new', bot: ref.bot, draftId: ref.draftId, ...(ref.folder === undefined ? {} : { folder: ref.folder }), sessionId: null }, opening: null, missing: null } })
     case 'chat': {
       const { bot, sessionId } = ref
       const owned: Desk = bot === undefined || ownerOf(desk, sessionId) !== undefined ? desk : { ...desk, owners: { ...desk.owners, [sessionId]: bot } }

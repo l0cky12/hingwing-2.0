@@ -215,7 +215,8 @@
         "asking": {
           "command": "send-mail --to billing@acme.example --subject \"Invoice 1042\"",
           "description": "send an email"
-        }
+        },
+        "cwd": "/srv/site"
       },
       {
         "id": "local-0102",
@@ -230,7 +231,8 @@
             "role": "assistant",
             "text": "Sorted fourteen invoices by due date; the oldest is due Friday."
           }
-        ]
+        ],
+        "cwd": "/srv/site/invoices"
       },
       {
         "id": "local-0103",
@@ -246,6 +248,21 @@
             "text": "Moved forty installers to the trash and kept your photos."
           }
         ]
+      }
+    ]
+  },
+  "projects": {
+    "research": [
+      {
+        "id": "project-site",
+        "name": "Website",
+        "folder": "/srv/site"
+      },
+      {
+        "id": "/home/me/notes",
+        "name": "notes",
+        "folder": "/home/me/notes",
+        "found": true
       }
     ]
   }

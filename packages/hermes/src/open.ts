@@ -184,9 +184,12 @@ export function chatDesk(deps: DeskDeps): ChatDesk {
     return (await conn.as(bot).call('session.create', { ...offered(asked, parameters), hidden: true })).session_id as SessionId
   }
 
-  /** Hermes answers an exact retry of a `request_id` with the session it made (gateway/session_local.py:308, :365), so the draft's `draftId` is the `request_id`. */
-  const makeNew = async (bot: BotId | null, draftId: string, creation: Creation): Promise<Outcome<SessionId>> => {
-    const asked = { source: 'gui', request_id: draftId, follow_profile_config: true, client: deps.client }
+  /**
+   * Hermes answers an exact retry of a `request_id` with the session it made (gateway/session_local.py:308, :365), so the draft's `draftId` is the `request_id`.
+   * A folder the user picked is `cwd_explicit`, so it wins over the profile's own working folder (gateway/session_policy.py:463-490).
+   */
+  const makeNew = async (bot: BotId | null, draftId: string, folder: string | undefined, creation: Creation): Promise<Outcome<SessionId>> => {
+    const asked = { source: 'gui', request_id: draftId, follow_profile_config: true, client: deps.client, ...(folder === undefined ? {} : { cwd: folder, cwd_explicit: true }) }
     try {
       const made = await (bot === null ? conn : conn.as(bot)).call('session.create', offered(asked, creation.parameters))
       const sessionId = made.session_id as SessionId
@@ -233,12 +236,12 @@ export function chatDesk(deps: DeskDeps): ChatDesk {
     return started
   }
 
-  const startNew = (bot: BotId | null, draftId: string): Promise<Outcome<SessionId>> => {
+  const startNew = (bot: BotId | null, draftId: string, folder: string | undefined): Promise<Outcome<SessionId>> => {
     const able = startable(bot)
     if (!able.ok) return Promise.resolve(able)
     const held = draftSessions.get(draftId)
     if (held !== undefined) return held
-    const started = makeNew(bot, draftId, able.value).then(outcome => {
+    const started = makeNew(bot, draftId, folder, able.value).then(outcome => {
       if (!outcome.ok) draftSessions.delete(draftId)
       return outcome
     })
@@ -282,7 +285,7 @@ export function chatDesk(deps: DeskDeps): ChatDesk {
       take({ on: 'asked', ref })
       return { ok: true, value: null }
     },
-    start: chat => (chat.kind === 'bot' ? startBot(chat.bot) : startNew(chat.bot, chat.draftId)),
+    start: chat => (chat.kind === 'bot' ? startBot(chat.bot) : startNew(chat.bot, chat.draftId, chat.folder)),
     botOf: id => ownerOf(desk, id),
     isBotChat: id => Object.values(desk.chats).includes(id),
     gone: sessionId => void take({ on: 'gone', sessionId }),

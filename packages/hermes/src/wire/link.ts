@@ -285,10 +285,13 @@ export class TimedOut extends Offline {}
  * sends only its `status` action, and a -32601 from it means this Hermes cannot say whether it has speech-to-text before a recording.
  * `pet.generate` reaches its legacy handler the same way (tui_gateway/methods_session.py:1613-1663, tui_gateway/ws_legacy_fallback.py:53-62),
  * and a -32601 from it means this Hermes cannot draw a bot a pet.
+ * The `projects.*` calls reach their legacy handlers the same way, in the profile the call names (tui_gateway/methods_projects.py,
+ * tui_gateway/methods_config.py:137-165), and a -32601 from them means this Hermes cannot show its projects to Highwing.
  */
 export type Served = CanonicalRpcMethods & Pick<RpcMethods,
   'commands.catalog' | 'command.dispatch' | 'model.options' | 'session.context_breakdown' | 'connection.respond' | 'connectors.connect' | 'complete.path' | 'file.attach' |
   'profiles.create' | 'profiles.describe' | 'profiles.configure' | 'profiles.set_asset' | 'profiles.get_asset' | 'projects.tree' |
+  'projects.project_sessions' | 'projects.create' | 'projects.update' | 'projects.delete' |
   'prompt.btw' | 'prompt.background' | 'process.list' | 'process.kill' | 'subagent.interrupt' | 'session.control.read' | 'session.control' | 'rollback.list' |
   'rollback.diff' | 'rollback.restore' | 'message.react' | 'groups.capabilities' | 'groups.list' | 'groups.state' | 'groups.log' | 'groups.send' | 'groups.stop' |
   'groups.rename' | 'groups.disband' |

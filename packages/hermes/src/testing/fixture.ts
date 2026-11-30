@@ -63,6 +63,11 @@ export interface Fixture {
      */
     readonly tree?: true
     /**
+     * profile -> the projects Hermes keeps for it, which `tree` serves. A chat belongs to the project whose folder holds its `cwd`, the
+     * longest match winning, and every other chat to Home. Absent: every chat is in Home.
+     */
+    readonly projects?: { readonly [profile: string]: readonly ProjectSeed[] }
+    /**
      * Canned usage. `before` and `after` are `session.stats` replies: the gateway answers `before` until the
      * story's first turn ends and `after` from then on, and every turn end carries `after` as Hermes's usage
      * view. `breakdown` is the `session.context_breakdown` reply. Absent: the gateway refuses both calls as
@@ -522,6 +527,16 @@ export interface ChatSeed {
   readonly branched_from?: string
   /** How many of its newest rows a resume shows, as Hermes trims a long chat. `session.transcript` still pages every row. */
   readonly shown?: number
+  /** The folder on the Hermes machine it works in, which puts it in a project. */
+  readonly cwd?: string
+}
+
+/** A project of a profile. `found`: Hermes made it from a folder its chats work in, so it can't be renamed or deleted. */
+export interface ProjectSeed {
+  readonly id: string
+  readonly name: string
+  readonly folder: string
+  readonly found?: true
 }
 
 export type FixtureStep =
@@ -622,6 +637,11 @@ const isSeed = (value: unknown): value is ChatSeed =>
   && (value.asking === undefined || (isObject(value.asking) && typeof value.asking.command === 'string' && typeof value.asking.description === 'string'))
   && (value.branched_from === undefined || (typeof value.branched_from === 'string' && value.branched_from !== '' && value.branched_from !== value.id))
   && (value.shown === undefined || (Number.isInteger(value.shown) && (value.shown as number) > 0))
+  && (value.cwd === undefined || (typeof value.cwd === 'string' && value.cwd.startsWith('/')))
+
+const isProjectSeed = (value: unknown): value is ProjectSeed =>
+  isObject(value) && Object.keys(value).every(key => ['id', 'name', 'folder', 'found'].includes(key)) && isText(value.id) && isText(value.name)
+  && typeof value.folder === 'string' && value.folder.startsWith('/') && (value.found === undefined || value.found === true)
 
 const parentsListed = (seeds: readonly ChatSeed[]) => seeds.every(seed => seed.branched_from === undefined || seeds.some(other => other.id === seed.branched_from))
 
@@ -901,6 +921,10 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (chats !== undefined && !Object.values(chats as { readonly [profile: string]: readonly ChatSeed[] }).every(parentsListed)) {
     return '"branched_from" must name another chat of the same profile'
   }
+  const { projects } = value
+  if (projects !== undefined && !(isObject(projects) && Object.values(projects).every(seeds => Array.isArray(seeds) && seeds.every(isProjectSeed)))) {
+    return '"projects" must map a profile to its projects, each { id, name, folder, found? } with an absolute folder'
+  }
   const { relay } = value
   if (relay !== undefined && !(isObject(relay) && Object.values(relay).every(isRelayScript))) {
     return '"relay" must map a profile to { reply, delay_ms? } or { refuse }'
@@ -960,6 +984,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(messages === undefined ? {} : { messages }), ...(transcribe === undefined ? {} : { transcribe }), ...(speechToText === undefined ? {} : { speechToText }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),
+    ...(projects === undefined ? {} : { projects: projects as { readonly [profile: string]: readonly ProjectSeed[] } }),
     ...(relay === undefined ? {} : { relay: relay as { readonly [profile: string]: RelayScript } }),
     ...(turnMs === undefined ? {} : { turnMs: turnMs as { readonly [profile: string]: number } }), ...(activeList === undefined ? {} : { activeList }),
     ...(groups === undefined ? {} : { groups }),

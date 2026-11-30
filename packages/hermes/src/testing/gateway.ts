@@ -10,7 +10,7 @@ import type { SessionEvent } from '../domain/reduce'
 import { APPROVAL_MODES, type ApprovalMode } from '../domain/session'
 import { GATEWAY_PROTOCOL, type Clock, type Reach } from '../wire/link'
 import { parseEvent } from '../wire/parse'
-import { BACKUP_KEYS, MASKED, type ChatSeed, type Fixture, type FixtureStep, type PluginSeed, type Reads } from './fixture'
+import { BACKUP_KEYS, MASKED, type ChatSeed, type Fixture, type FixtureStep, type PluginSeed, type ProjectSeed, type Reads } from './fixture'
 import { launchBookOf, type MemoryBook } from './memory-book'
 import { checkParams } from './params'
 import type { ProfileRegistry } from './profile-rest'
@@ -457,6 +457,8 @@ class EchoChat implements Stream {
   startedAt = 0
   /** How many of the newest rows a resume shows. null: all of them. */
   shown: number | null = null
+  /** The folder it works in. null: none was named, so it is in Home. */
+  cwd: string | null = null
 
   /** `hidden`: out of `session.list` unless it asks for hidden chats, as a Bot Chat is (hermes-bots/canonical-chat.ts:319). */
   constructor(readonly id: string, readonly profile: string, public title: string, public hidden = false) {
@@ -507,7 +509,7 @@ class EchoChat implements Stream {
       id: this.id, _lineage_root_id: this.id, _lineage_ids: null, parent_session_id: parent, _reset_from: null, _branched_from: parent,
       title: this.title, preview: this.rows.at(-1)?.text ?? null, started_at: this.startedAt, ended_at: null,
       last_active: typeof lastActive === 'number' ? lastActive : this.startedAt, source: 'gui', archived: false, message_count: this.rows.length,
-      tool_call_count: 0, is_active: false, profile: this.profile
+      tool_call_count: 0, is_active: false, profile: this.profile, cwd: this.cwd
     }
   }
 }
@@ -519,6 +521,7 @@ function seeded(profile: string, seed: ChatSeed): EchoChat {
     : { role: row.role, text: row.text, timestamp: 'timestamp' in row && row.timestamp !== undefined ? row.timestamp : seed.last_active, row_id: at + 1 }))
   chat.parent = seed.branched_from ?? null
   chat.shown = seed.shown ?? null
+  chat.cwd = seed.cwd ?? null
   chat.startedAt = seed.last_active
   chat.pinned = seed.pinned === true
   if (seed.asking === undefined) return chat
@@ -824,7 +827,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
    */
   'session.create': (gateway, socket, params, routed) => {
     if ('hidden' in params && typeof params.hidden !== 'boolean') throw new Refused('invalid_params')
-    if (params.title === undefined) return gateway.open(socket, gateway.newChat(routed, params.request_id), {})
+    if (params.title === undefined) return gateway.open(socket, gateway.newChat(routed, params.request_id, params.cwd), {})
     if (params.title !== BOT_CHAT) throw new Refused('unsupported_command')
     return gateway.botChat(socket, routed) ?? gateway.open(socket, gateway.newBotChat(routed), {})
   },
@@ -881,6 +884,10 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   /** tui_gateway/methods_profiles.py:296-347 */
   'profiles.create': (gateway, socket, params) => gateway.create(socket, params),
   'projects.tree': (gateway, socket, params, routed) => gateway.tree(socket, params, routed),
+  'projects.project_sessions': (gateway, socket, params, routed) => gateway.projectSessions(socket, params, routed),
+  'projects.create': (gateway, socket, params, routed) => gateway.createProject(socket, params, routed),
+  'projects.update': (gateway, socket, params, routed) => gateway.updateProject(socket, params, routed),
+  'projects.delete': (gateway, socket, params, routed) => gateway.deleteProject(socket, params, routed),
   /** tui_gateway/methods_profiles.py:350-384 */
   'profiles.describe': (gateway, socket, params) => gateway.describeProfile(socket, params),
   /** tui_gateway/methods_profiles.py:387-410 */
@@ -1028,6 +1035,7 @@ const CHAT_HANDLERS: Readonly<Record<string, ChatHandler>> = {
     if (params.operation === 'archive') return gateway.archive(params, gateway.chatKept(chat))
     if (params.operation === 'delete') return gateway.remove(params, gateway.chatKept(chat))
     if (params.operation === 'sidebar') return gateway.sidebar(params, gateway.chatKept(chat))
+    if (params.operation === 'workspace') return gateway.workspace(params, chat)
     if (params.operation !== 'branch') throw new Refused('unsupported_command')
     return gateway.branch(gateway.chatParent(chat), params, routed)
   },
@@ -1100,6 +1108,9 @@ export class ScriptedGateway {
   private readonly newChats = new Map<string, EchoChat>()
   private readonly branchChats: EchoChat[] = []
   private readonly removed = new Set<EchoChat>()
+  /** profile -> its projects, from the header's `projects`, as `projects.create`, `.update` and `.delete` leave them. */
+  private readonly projects = new Map<string, ProjectSeed[]>()
+  private projectsMade = 0
   private readonly fate = { archived: false, pinned: false, removed: false }
   private readonly receipts = new Map<string, { readonly digest: string; readonly result: Obj }>()
   /** delivery id -> the receipt `bot_relay.deliver` answers for it now. */
@@ -1663,6 +1674,18 @@ export class ScriptedGateway {
     return { session_id: params.session_id, operation: 'delete' }
   }
 
+  /** `workspace`, fenced by the generation and refused while a turn runs (gateway/session_mutations.py:20,154). Hermes pushes the new folder in a session.info. */
+  workspace(params: Obj, chat: EchoChat): unknown {
+    const reason = mutationReason(params)
+    if (reason !== null) throw new Refused(reason)
+    if (params.expected_generation !== chat.generation) throw fenced('stale_generation', this.chatKept(chat))
+    if (chat.running) throw new Refused('session_busy')
+    chat.cwd = String((params.payload as Obj).cwd)
+    chat.revision++
+    this.say(chat, 'session.info', { revision: chat.revision, cwd: chat.cwd, running: chat.running })
+    return { session_id: chat.id, operation: 'workspace', revision: chat.revision }
+  }
+
   /** `rename`, a metadata write: no busy gate and no generation (gateway/session_mutations.py:18,212). */
   rename(socket: Socket, params: Obj, routed: string, chat: EchoChat): unknown {
     const reason = mutation(this, socket, params, routed)
@@ -1906,7 +1929,8 @@ export class ScriptedGateway {
     socket.subscriptions.set(chat.id, socket.subscriptionId)
     return snapshotOf({
       id: chat.id, rows: chat.shown === null || chat.shown >= chat.rows.length ? chat.rows : trimmed(chat.rows.slice(-chat.shown)), ring: chat.ring, epoch: chat.epoch, running: chat.running, generation: chat.generation,
-      revision: chat.revision, title: chat.title, model: chat.model, yolo: this.yoloAt(chat.yolo), info: {}, pending: [], prompts: chat.asking === null ? [] : [chat.asking], openRequests: [], connection: null, todos: null
+      revision: chat.revision, title: chat.title, model: chat.model, yolo: this.yoloAt(chat.yolo), info: {}, pending: [], prompts: chat.asking === null ? [] : [chat.asking], openRequests: [], connection: null, todos: null,
+      ...(chat.cwd === null ? {} : { cwd: chat.cwd })
     }, socket.subscriptionId, params)
   }
 
@@ -1924,11 +1948,12 @@ export class ScriptedGateway {
   }
 
   /** An untitled create makes a new, empty chat in the routed profile. A retry with the same `request_id` gets the chat the first one made (gateway/session_local.py:308, :365). */
-  newChat(routed: string, requestId: unknown): EchoChat {
+  newChat(routed: string, requestId: unknown, cwd: unknown): EchoChat {
     const key = isText(requestId) ? JSON.stringify([routed, requestId]) : null
     const held = key === null ? undefined : this.newChats.get(key)
     if (held !== undefined) return held
     const chat = new EchoChat(`chat-${routed}-${this.newChats.size + 1}`, routed, '')
+    if (isText(cwd)) chat.cwd = cwd
     this.newChats.set(key ?? chat.id, chat)
     return chat
   }
@@ -2087,18 +2112,90 @@ export class ScriptedGateway {
   /**
    * `projects.tree` (tui_gateway/methods_config.py:137-150). It is no canonical method (gateway/session_controls.py:239-247
    * lists the handlers), so like `profiles.create` only a socket with the interactive grant reaches it. A project previews
-   * its three newest chats unless `preview_limit` asks for more (tui_gateway/project_tree.py:439-442).
+   * its three newest chats unless `preview_limit` asks for more (tui_gateway/project_tree.py:439-442). Home holds the chats
+   * no project's folder holds, and leads the list (:496-499). Without seeded projects it is always listed, so a chat's versions read there.
    */
   tree(socket: Socket, params: Obj, routed: string): unknown {
-    if (this.fixture.header.tree !== true || socket.reach === 'profile') throw unknownMethod('projects.tree')
-    const chats = this.echoChats().filter(chat => chat.profile === routed && !chat.hidden)
-    const rows = chats.map(chat => chat.treeRow(chats.some(other => other.id === chat.parent) ? chat.parent : null))
-      .sort((a, b) => Number(b.last_active) - Number(a.last_active))
+    const nodes = this.projectNodes(socket, 'projects.tree', routed)
     const previews = isInt(params.preview_limit) && params.preview_limit !== 0 ? Math.max(0, params.preview_limit) : 3
     return {
-      projects: [{ id: 'home', label: 'Home', isNoProject: true, sessionCount: rows.length, repos: [], previewSessions: rows.slice(0, previews), sessionIds: rows.map(row => row.id) }],
-      active_id: null, scoped_session_ids: []
+      projects: nodes.map(({ rows, ...node }) => ({ ...node, repos: [], previewSessions: rows.slice(0, previews) })),
+      active_id: null, scoped_session_ids: nodes.flatMap(node => node.sessionIds)
     }
+  }
+
+  /** `projects.project_sessions` (tui_gateway/methods_config.py:152-165): one project with its chats in a lane per folder, or null for an id that names none. */
+  projectSessions(socket: Socket, params: Obj, routed: string): unknown {
+    const node = this.projectNodes(socket, 'projects.project_sessions', routed).find(held => held.id === params.project_id)
+    if (!isText(params.project_id)) throw new Refused('invalid_params', { code: 5063, message: 'project_id required' })
+    if (node === undefined) return { project: null }
+    const lanes = new Map<string | null, Obj[]>()
+    for (const row of node.rows) lanes.set(node.isNoProject ? null : row.cwd as string, [...(lanes.get(node.isNoProject ? null : row.cwd as string) ?? []), row])
+    return {
+      project: {
+        ...node, rows: undefined, previewSessions: [],
+        repos: [...lanes].map(([path, sessions]) => ({
+          id: path ?? '__no_project__', label: path ?? 'Home', path, sessionCount: sessions.length,
+          groups: [{ id: path ?? '__no_project__', label: path ?? 'Home', path, isMain: path !== null, isKanban: false, isGit: false, sessions }]
+        }))
+      }
+    }
+  }
+
+  /** `projects.create` (tui_gateway/methods_projects.py:91-101): a blank name or a folder another project has is 5063. */
+  createProject(socket: Socket, params: Obj, routed: string): unknown {
+    const held = this.projectsOf(socket, 'projects.create', routed)
+    const name = typeof params.name === 'string' ? params.name.trim() : ''
+    const folder = isText(params.primary_path) ? params.primary_path : Array.isArray(params.folders) && isText(params.folders[0]) ? params.folders[0] : ''
+    if (name === '') throw new Refused('invalid_params', { code: 5063, message: 'project name must not be empty' })
+    const owner = held.find(project => project.folder === folder)
+    if (owner !== undefined) throw new Refused('invalid_params', { code: 5063, message: `folder already belongs to project '${owner.id}' (${owner.id}); switch to it instead of creating a duplicate` })
+    const made: ProjectSeed = { id: `project-${++this.projectsMade}`, name, folder }
+    this.projects.set(routed, [...held, made])
+    return { project: { id: made.id, slug: made.id, name, primary_path: folder || null, archived: false, created_at: 0, folders: folder === '' ? [] : [{ path: folder, is_primary: true }] }, branch: '' }
+  }
+
+  /** `projects.update` (tui_gateway/methods_projects.py:58-73): an id that names no stored project is 5062. */
+  updateProject(socket: Socket, params: Obj, routed: string): unknown {
+    const held = this.projectsOf(socket, 'projects.update', routed)
+    const project = held.find(each => each.id === params.id && each.found !== true)
+    if (project === undefined) throw new Refused('not_found', { code: 5062, message: 'no such project' })
+    const name = typeof params.name === 'string' ? params.name : project.name
+    this.projects.set(routed, held.map(each => (each === project ? { ...each, name } : each)))
+    return { project: { id: project.id, slug: project.id, name, primary_path: project.folder, archived: false, created_at: 0, folders: [] } }
+  }
+
+  /** `projects.delete` (tui_gateway/methods_projects.py:111-114): the chats stay, and fall to Home or another project. */
+  deleteProject(socket: Socket, params: Obj, routed: string): unknown {
+    const held = this.projectsOf(socket, 'projects.delete', routed)
+    if (!held.some(each => each.id === params.id && each.found !== true)) throw new Refused('not_found', { code: 5062, message: 'no such project' })
+    this.projects.set(routed, held.filter(each => each.id !== params.id))
+    return { projects: [], active_id: null }
+  }
+
+  private projectsOf(socket: Socket, method: string, routed: string): ProjectSeed[] {
+    if (this.fixture.header.tree !== true || socket.reach === 'profile') throw unknownMethod(method)
+    if (!this.projects.has(routed)) this.projects.set(routed, [...(this.fixture.header.projects?.[routed] ?? [])])
+    return this.projects.get(routed)!
+  }
+
+  /** Each chat goes to the project whose folder holds its folder, the longest winning (tui_gateway/project_tree.py:336-345), else to Home. */
+  private projectNodes(socket: Socket, method: string, routed: string) {
+    const projects = this.projectsOf(socket, method, routed)
+    const chats = this.echoChats().filter(chat => chat.profile === routed && !chat.hidden && !chat.archived)
+    const rows = chats.map(chat => chat.treeRow(chats.some(other => other.id === chat.parent) ? chat.parent : null))
+      .sort((a, b) => Number(b.last_active) - Number(a.last_active))
+    const holds = (folder: string, cwd: unknown) => typeof cwd === 'string' && (cwd === folder || cwd.startsWith(`${folder.replace(/\/+$/, '')}/`))
+    const ownerOf = (row: Obj) => projects.filter(project => holds(project.folder, row.cwd)).sort((a, b) => b.folder.length - a.folder.length)[0]
+    const node = (id: string, label: string, path: string | null, held: Obj[], flags: Obj) => ({
+      id, label, path, color: null, icon: null, isAuto: false, isNoProject: false, ...flags,
+      sessionCount: held.length, lastActive: Number(held[0]?.last_active ?? 0), sessionIds: held.map(row => String(row.id)), rows: held
+    })
+    const home = rows.filter(row => ownerOf(row) === undefined)
+    return [
+      ...(home.length > 0 || projects.length === 0 ? [node('__no_project__', 'Home', null, home, { isNoProject: true })] : []),
+      ...projects.map(project => node(project.id, project.name, project.folder, rows.filter(row => ownerOf(row) === project), { isAuto: project.found === true }))
+    ]
   }
 
   /**

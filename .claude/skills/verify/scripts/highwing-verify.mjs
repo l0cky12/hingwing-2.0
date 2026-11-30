@@ -1815,9 +1815,10 @@ function withEdits(fixturePath, { dropAfter, models, catalog, connectors, guarde
   if (guarded) header.guarded = guarded.split(',')
   if (usage) header.usage = JSON.parse(readFileSync(resolve(process.cwd(), usage), 'utf8'))
   if (profiles) {
-    const { chats, relay, souls, groups, cron, skills, skillsElsewhere, turn_ms: turnMs, files, ...reply } = JSON.parse(readFileSync(resolve(process.cwd(), profiles), 'utf8'))
+    const { chats, projects, relay, souls, groups, cron, skills, skillsElsewhere, turn_ms: turnMs, files, ...reply } = JSON.parse(readFileSync(resolve(process.cwd(), profiles), 'utf8'))
     header.profiles = reply
     if (chats !== undefined) header.chats = chats
+    if (projects !== undefined) header.projects = projects
     if (files !== undefined) header.files = files
     if (relay !== undefined) header.relay = relay
     if (turnMs !== undefined) header.turnMs = turnMs

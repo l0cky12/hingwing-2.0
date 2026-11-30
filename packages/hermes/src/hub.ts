@@ -36,6 +36,7 @@ import { screenDesk } from './screens'
 import { controlRoutine, listRoutines } from './routines'
 import { deriveSidebar, sessionList } from './sidebar'
 import { readVersions } from './versions'
+import { createProject, deleteProject, listProjects, projectChats, renameProject } from './projects'
 import { connect, systemClock, type CallHermes, type Clock, type Dialer } from './wire/link'
 import { NOTHING_TO_SHOW, runSessionCommand, type BranchPin, type Hub } from './session-commands'
 import { speechToText } from './wire/transcribe'
@@ -776,6 +777,11 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'computerUse') return readComputerUse(options.call, command.bot)
     if (command.do === 'startToolsetSetup') return startToolsetSetup(options.call, command.bot, command.toolset, command.key)
     if (command.do === 'toolsetSetup') return readToolsetSetup(options.call, command.bot)
+    if (command.do === 'projects') return listProjects(conn, command.bot)
+    if (command.do === 'projectChats') return projectChats(conn, command.bot, command.project)
+    if (command.do === 'createProject') return createProject(conn, command.bot, command.name, command.folder)
+    if (command.do === 'renameProject') return renameProject(conn, command.bot, command.project, command.name)
+    if (command.do === 'deleteProject') return deleteProject(conn, command.bot, command.project)
     if (command.do === 'listRoutines') return listRoutines(conn, command.bot)
     if (command.do === 'readMade') return readMade({ bot: command.bot, via: conn.as(command.bot) }, command.step, desk.listed)
     if (command.do === 'controlRoutine') return controlRoutine(conn, command.bot, command.routine, command.action)

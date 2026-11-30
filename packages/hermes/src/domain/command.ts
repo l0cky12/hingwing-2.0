@@ -14,6 +14,7 @@ import type { ToolsetsRead, ToolsetSwitched } from './toolsets'
 import type { Added, ServerSetup, ToolServer } from './tool-servers'
 import type { Routine, RoutineAction, RoutineId } from './routines'
 import type { ChatVersions } from './versions'
+import type { FolderChats, Project, ProjectId } from './projects'
 import type { AccountReport } from './usage'
 export type { AccountReport }
 import type {
@@ -69,6 +70,15 @@ export type Command =
    */
   | { readonly do: 'readMessages'; readonly step: number }
   | { readonly do: 'stop'; readonly sessionId: SessionId }
+  /** The projects of `bot`, or of the socket's own profile for null, read on each ask. `unsupported` from a Hermes without projects. */
+  | { readonly do: 'projects'; readonly bot: BotId | null }
+  /** One project's chats by the folder they work in, read on each ask. */
+  | { readonly do: 'projectChats'; readonly bot: BotId | null; readonly project: ProjectId }
+  /** Makes a project whose main folder, on the machine Hermes runs on, is `folder`. */
+  | { readonly do: 'createProject'; readonly bot: BotId | null; readonly name: string; readonly folder: string }
+  /** Only a project someone made can be renamed or deleted. Hermes keeps the ones it found while their chats work there. */
+  | { readonly do: 'renameProject'; readonly bot: BotId | null; readonly project: ProjectId; readonly name: string }
+  | { readonly do: 'deleteProject'; readonly bot: BotId | null; readonly project: ProjectId }
   /** Moves the chat to another folder on the machine Hermes runs on. Refused while a turn runs. */
   | { readonly do: 'move'; readonly sessionId: SessionId; readonly cwd: string }
   /**
@@ -361,6 +371,8 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'export' } ? Exported
   : C extends { do: 'branch' } ? SessionId
   : C extends { do: 'versions' } ? ChatVersions
+  : C extends { do: 'projects' } ? readonly Project[]
+  : C extends { do: 'projectChats' } ? readonly FolderChats[]
   : C extends { do: 'readMessages' } ? MessagesRead
   : C extends { do: 'answer' } ? Told | undefined
   : C extends { do: 'models' | 'botModels' } ? ModelMenu

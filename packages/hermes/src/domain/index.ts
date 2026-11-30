@@ -28,6 +28,7 @@ export {
 export { parseBotToolsets, toolsetPath, TOOLSETS_PATH, webNote, type Toolset, type ToolsetsRead, type ToolsetSwitched } from './toolsets'
 export { parseTaskModels, SET_MODEL_PATH, TASK_MODELS_PATH, type TaskModel, type TaskRoute } from './task-models'
 export type { Skill, SkillLibrary } from './skills'
+export type { FolderChats, Project, ProjectChat, ProjectId, ProjectKind } from './projects'
 export { ROUTINE_ACTIONS, type Routine, type RoutineAction, type RoutineId } from './routines'
 export { mentionedBots, mentionOf, typedMention } from './mention'
 export type { Job, JobId } from './jobs'

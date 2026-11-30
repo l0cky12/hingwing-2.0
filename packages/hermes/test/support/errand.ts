@@ -20,8 +20,10 @@ export const NO_HOME_CHAT: Fixture = { ...WITH_BOTS, header: { ...WITH_BOTS.head
 export const RESEARCH_CHAT = 'local-0001' as typeof SESSION
 export const RESEARCH_SAID = "In Let's talk about QAing your"
 
-const { chats: SEEDS, ...SEEDED_PROFILES } = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../fixtures/profiles/chats.json', import.meta.url)), 'utf8')) as { chats: NonNullable<Fixture['header']['chats']> }
+const { chats: SEEDS, projects: PROJECTS, ...SEEDED_PROFILES } = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../fixtures/profiles/chats.json', import.meta.url)), 'utf8')) as { chats: NonNullable<Fixture['header']['chats']>; projects: NonNullable<Fixture['header']['projects']> }
 export const WITH_CHATS: Fixture = { ...ERRAND, header: { ...ERRAND.header, profiles: SEEDED_PROFILES, chats: SEEDS } }
+/** `WITH_CHATS` with a Hermes that serves its projects: Research's Website holds two of its chats, and Notes, which Hermes found, none. */
+export const WITH_PROJECTS: Fixture = { ...WITH_CHATS, header: { ...WITH_CHATS.header, tree: true, projects: PROJECTS } }
 export const [REMINDER, INVOICES, DOWNLOADS] = ['local-0101', 'local-0102', 'local-0103'] as (typeof SESSION)[] as [typeof SESSION, typeof SESSION, typeof SESSION]
 
 const { relay: RELAY, ...TEAM_PROFILES } = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../fixtures/profiles/team.json', import.meta.url)), 'utf8')) as { relay: NonNullable<Fixture['header']['relay']> }
