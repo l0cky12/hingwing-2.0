@@ -63,8 +63,8 @@ beforeEach(() => {
 })
 
 describe('the Chat page of Settings', () => {
-  it('lists Follow-up behavior on its own page, and finds it by busy, steer and queue', () => {
-    expect([...settingsViewOf('chat', '', 'idle').rows]).toEqual(['follow-up'])
+  it('lists Follow-up behavior first on the Chat page, and finds it by busy, steer and queue', () => {
+    expect([...settingsViewOf('chat', '', 'idle').rows]).toEqual(['follow-up', 'link-previews'])
     for (const word of ['busy', 'steer', 'queue', 'interrupt', 'follow-up']) expect(settingsViewOf('chat', word, 'idle').rows.has('follow-up'), word).toBe(true)
   })
 

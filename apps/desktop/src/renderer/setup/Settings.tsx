@@ -251,6 +251,25 @@ export function ComposerRows({ off }: { readonly off: (row: RowId) => boolean })
   )
 }
 
+export function LinkPreviewsRow({ off }: { readonly off: (row: RowId) => boolean }) {
+  const ids = useId()
+  const linkPreviews = useTopic('linkPreviews')
+  return (
+    <div className="row" hidden={off('link-previews')}>
+      <div className="text">
+        <p className="label" id={`${ids}-link-previews`}>Show link previews</p>
+        <p className="desc" id={`${ids}-link-previews-desc`}>Resting on a link in a reply asks its site for the page title and icon. When off, Highwing asks nothing.</p>
+      </div>
+      <div className="control">
+        <Switch
+          aria-labelledby={`${ids}-link-previews`} aria-describedby={`${ids}-link-previews-desc`}
+          checked={linkPreviews ?? true} onChange={event => void run({ do: 'setLinkPreviews', linkPreviews: event.target.checked })}
+        />
+      </div>
+    </div>
+  )
+}
+
 function Usage() {
   const sessionId = shownChat(useTopic('open'))?.sessionId ?? null
   const live = useTopic(sessionId === null ? null : `session:${sessionId}`)?.sync.state === 'live'
@@ -378,7 +397,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
         <AppearanceRows off={off} />
       </div>
     ),
-    chat: <div className="card rows"><FollowUpRow off={off} /></div>,
+    chat: <div className="card rows"><FollowUpRow off={off} /><LinkPreviewsRow off={off} /></div>,
     composer: <div className="card rows"><ComposerRows off={off} /></div>,
     window: (
       <div className="card rows">
