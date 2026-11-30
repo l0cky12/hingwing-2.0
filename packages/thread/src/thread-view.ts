@@ -528,6 +528,8 @@ interface ToolWords {
   readonly doing: string
   readonly created: string | null
   readonly isCommand: boolean
+  readonly failed?: string
+  readonly titleCarriesInput?: true
   subject(args: ToolItem['args']): string | null
 }
 
@@ -548,7 +550,40 @@ const TOOL_WORDS: { readonly [toolName: string]: ToolWords } = {
 }
 const usedWords = (name: string): ToolWords => ({ done: 'Used', doing: 'Using', created: null, isCommand: false, subject: () => name })
 
-const wordsOf = (tool: ToolItem) => TOOL_WORDS[tool.name] ?? usedWords(tool.name)
+const own = <T>(table: { readonly [key: string]: T }, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined)
+
+const aimOf = (args: ToolItem['args']) => {
+  const { app, element, coordinate } = args
+  const target = typeof element === 'number' ? `element ${element}` : Array.isArray(coordinate) && coordinate.length === 2 ? coordinate.join(', ') : null
+  const where = text(app)
+  return target !== null && where !== null ? `${target} in ${where}` : target ?? where
+}
+
+type ComputerWords = Pick<ToolWords, 'done' | 'doing' | 'failed' | 'subject'>
+
+/** The `action` values of Hermes's `computer_use` tool (`tools/computer_use/schema.py`). */
+const COMPUTER_ACTIONS: { readonly [action: string]: ComputerWords } = {
+  capture: { done: 'Captured', doing: 'Capturing', failed: "Couldn't capture", subject: args => text(args.app) ?? 'the front window' },
+  click: { done: 'Clicked', doing: 'Clicking', failed: "Couldn't click", subject: args => aimOf(args) ?? 'the screen' },
+  double_click: { done: 'Double-clicked', doing: 'Double-clicking', failed: "Couldn't double-click", subject: args => aimOf(args) ?? 'the screen' },
+  right_click: { done: 'Right-clicked', doing: 'Right-clicking', failed: "Couldn't right-click", subject: args => aimOf(args) ?? 'the screen' },
+  middle_click: { done: 'Middle-clicked', doing: 'Middle-clicking', failed: "Couldn't middle-click", subject: args => aimOf(args) ?? 'the screen' },
+  drag: { done: 'Dragged', doing: 'Dragging', failed: "Couldn't drag", subject: args => aimOf(args) ?? 'on the screen' },
+  scroll: { done: 'Scrolled', doing: 'Scrolling', failed: "Couldn't scroll", subject: args => text(args.direction) ?? 'the screen' },
+  type: { done: 'Typed', doing: 'Typing', failed: "Couldn't type", subject: args => text(args.text) ?? 'text' },
+  key: { done: 'Pressed', doing: 'Pressing', failed: "Couldn't press", subject: args => text(args.keys) ?? 'keys' },
+  set_value: { done: 'Set', doing: 'Setting', failed: "Couldn't set", subject: args => text(args.value) ?? aimOf(args) ?? 'a value' },
+  wait: { done: 'Waited', doing: 'Waiting', failed: "Couldn't wait", subject: args => (typeof args.seconds === 'number' ? `${args.seconds} s` : 'a moment') },
+  list_apps: { done: 'Listed', doing: 'Listing', failed: "Couldn't list", subject: () => 'apps' },
+  list_windows: { done: 'Listed', doing: 'Listing', failed: "Couldn't list", subject: () => 'windows' },
+  focus_app: { done: 'Focused', doing: 'Focusing', failed: "Couldn't focus", subject: args => text(args.app) ?? 'an app' }
+}
+
+function wordsOf(tool: ToolItem): ToolWords {
+  const action = tool.name === 'computer_use' ? own(COMPUTER_ACTIONS, text(tool.args.action)?.trim().toLowerCase() ?? '') : undefined
+  return action === undefined ? own(TOOL_WORDS, tool.name) ?? usedWords(tool.name) : { ...action, created: null, isCommand: false, titleCarriesInput: true }
+}
+
 const diffsOf = (tool: ToolItem) => (tool.status.s === 'done' ? tool.status.diffs : [])
 
 const LABELS = { changes: 'Changes', output: 'Output', result: 'Result', input: 'Input' } as const
@@ -567,7 +602,8 @@ function stepView(tool: ToolItem, key: string, waited: boolean): StepView {
   const words = wordsOf(tool)
   const { status } = tool
   const diffs = diffsOf(tool)
-  const verb = status.s === 'running' ? words.doing : (diffs[0]?.createsFile && words.created) || words.done
+  const failed = status.s === 'done' && isError(status.result) ? words.failed : undefined
+  const verb = status.s === 'running' ? words.doing : failed ?? ((diffs[0]?.createsFile && words.created) || words.done)
   const subject = clip(words.subject(tool.args) ?? tool.name)
 
   const fix = foundNoDisplay(tool) ? 'screen' : null
@@ -577,7 +613,7 @@ function stepView(tool: ToolItem, key: string, waited: boolean): StepView {
     const body = resultBody(status.result, kind)
     if (body !== null && (diffs.length === 0 || isError(status.result))) sections.push({ kind, label: null, body, copy: copyOf(body) })
   }
-  if (diffs.length === 0 && !words.isCommand && Object.keys(tool.args).length > 0) {
+  if (diffs.length === 0 && !words.isCommand && !words.titleCarriesInput && Object.keys(tool.args).length > 0) {
     const body = { text: JSON.stringify(tool.args, null, 2), more: 0 }
     sections.push({ kind: 'input', label: null, body, copy: body.text })
   }
@@ -663,7 +699,7 @@ type ToolStep = Extract<HelperItem['steps'][number], { kind: 'tool' }>
 const started = (step: ToolStep): Phrase => [{ t: 'text', v: 'Started ' }, { t: 'code', v: clip(step.preview ?? step.name) }]
 
 function toolStepTitle(step: ToolStep): Phrase {
-  const words = TOOL_WORDS[step.name]
+  const words = own(TOOL_WORDS, step.name)
   if (words === undefined) return [{ t: 'text', v: 'Used ' }, { t: 'code', v: clip(step.name) }]
   return [{ t: 'text', v: `${words.done} ` }, { t: 'code', v: clip(step.preview ?? step.name) }]
 }

@@ -1010,13 +1010,12 @@ describe('reasoning, the plan and helpers', () => {
       const opened = (over: Partial<Snapshot>) => feed(emptyTracked('s1' as SessionId), { in: 'attach' }, { in: 'attached', attempt: 1, snapshot: snapshot({ plan: PLAN, ...over }), replay: null })
       const page = (turns: readonly SettledTurn[], unfinished: readonly Item<'settled'>[] | null = null): Snapshot['history'] =>
         ({ turns, unfinished: unfinished === null ? null : { request: 'Go on', began: null, items: unfinished, rows: [] }, older: null })
-      const bridged = (id: string, name: string) => tool(id, 'tool_call', { calls: [{ name, arguments: {} }] })
 
       it('puts the plan right after the newest todo call of the newest turn that made one', () => {
         const state = opened({ history: page([
           turn('a', tool('a1', 'todo'), said('first')),
-          turn('b', bridged('b1', 'todo_list'), tool('b2', 'terminal'), bridged('b3', 'todo_list'), said('second')),
-          turn('c', tool('c1', 'terminal'), bridged('c2', 'read_file'), said('third'))
+          turn('b', tool('b1', 'todo_list'), tool('b2', 'terminal'), tool('b3', 'todo_list'), said('second')),
+          turn('c', tool('c1', 'terminal'), tool('c2', 'read_file'), said('third'))
         ]) })
         expect(state.content.history.map(held => shapes(held.items))).toEqual([
           ['a1', 'first'], ['b1', 'b2', 'b3', 'plan', 'second'], ['c1', 'c2', 'third']

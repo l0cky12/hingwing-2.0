@@ -591,15 +591,7 @@ function withPlan(turns: readonly SettledTurn[], doing: readonly Item[] | null, 
 
 const TODO_TOOLS: ReadonlySet<string> = new Set(['todo', 'todo_list'])
 
-/** A call of Hermes's todo tool. Stored rows record one made through Hermes's `tool_call` bridge as a `tool_call` holding it. */
-function callsTodo(item: Item): boolean {
-  if (item.kind !== 'tool') return false
-  const calls = item.name === 'tool_call' ? item.args['calls'] : null
-  return TODO_TOOLS.has(item.name) || (Array.isArray(calls) && calls.some(call => isNamed(call) && TODO_TOOLS.has(call.name)))
-}
-
-const isNamed = (value: Json): value is { readonly name: string } =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) && typeof (value as { readonly [key: string]: Json })['name'] === 'string'
+const callsTodo = (item: Item): boolean => item.kind === 'tool' && TODO_TOOLS.has(item.name)
 
 function reanchor(
   before: Tracked, now: Pick<SessionContent, 'history' | 'run'>,

@@ -98,7 +98,7 @@ describe('the delegating errand, read again from a snapshot after its end', () =
     const [first, second] = reread.content.history as [SettledTurn, SettledTurn]
     expect(plansOf([first, second])).toEqual([[], plansOf(live.content.history)[1]])
     expect(plansOf([second])[0]?.[0]?.revision).toBe(3)
-    expect(second.items.map(shape)).toEqual(['reasoning', 'tool:terminal', 'reasoning', 'tool:tool_call', 'plan', 'text'])
+    expect(second.items.map(shape)).toEqual(['reasoning', 'tool:terminal', 'reasoning', 'tool:todo_list', 'plan', 'text'])
   })
 })
 

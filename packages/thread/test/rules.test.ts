@@ -249,7 +249,8 @@ describe('steps and groups', () => {
       stepOf(nodesOf(session({ history: [settled([tool(name, { action: 'capture' }, { result: { kind: 'text', text, isError: true, clipped: 0 } })])] }))[0])
     const driver = failed('{\n  "error": "capture failed: cua-driver get_desktop_state failed: Capture error: $DISPLAY variable not set and no value was provided explicitly — no usable display detected: neither $DISPLAY (X11) nor $WAYLAND_DISPLAY is set."\n}')
     expect(driver.fix).toBe('screen')
-    expect(driver.record?.sections.map(section => section.kind), 'the action stays, the error goes').toEqual(['input'])
+    expect(driver.title.map(run => run.v).join(''), 'the title names the action').toBe("Couldn't capture the front window")
+    expect(driver.record, 'the error goes').toBeNull()
     expect(failed('computer_use backend unavailable: no DISPLAY is set — X11/XWayland is not reachable from this process').fix).toBe('screen')
     expect(failed('{"ok": false, "code": "human_has_control"}').fix, 'another failure keeps its own words').toBeNull()
     expect(failed('$DISPLAY variable not set', 'terminal').fix, 'another tool keeps its output').toBeNull()
@@ -261,6 +262,75 @@ describe('steps and groups', () => {
     const step = stepOf(nodesOf(session({ history: [settled([tool('screenshot', {}, { image: '/tmp/shot.png' })])] }))[0])
     expect(step).toMatchObject({ image: '/tmp/shot.png', record: null })
     expect(stepOf(nodesOf(running([runningTool('screenshot', {})]))[0]).image).toBeNull()
+  })
+
+  describe('a computer_use step', () => {
+    const capture = { action: 'capture', app: 'screen', mode: 'vision' }
+    const SUMMARY = "capture mode=vision 1440x900 app=screen window='Full screen (composited)'\n0 interactable element(s):"
+    const read = (args: ToolItem['args'], over: Parameters<typeof tool>[2] = {}) => stepOf(nodesOf(session({ history: [settled([tool('computer_use', args, over)])] }))[0])
+    const titled = (step: StepView) => step.title.map(piece => piece.v).join('')
+
+    it('says what it did, not that it used computer_use', () => {
+      expect(read(capture).title).toEqual([{ t: 'text', v: 'Captured ' }, { t: 'code', v: 'screen' }])
+      expect(titled(read({ action: 'click', element: 4 }))).toBe('Clicked element 4')
+      expect(titled(read({ action: 'right_click', coordinate: [120, 340] }))).toBe('Right-clicked 120, 340')
+      expect(titled(read({ action: 'type', text: 'hello' }))).toBe('Typed hello')
+      expect(titled(read({ action: 'key', keys: 'ctrl+s' }))).toBe('Pressed ctrl+s')
+      expect(titled(read({ action: 'scroll', direction: 'down', amount: 5 }))).toBe('Scrolled down')
+      expect(titled(read({ action: 'wait', seconds: 2 }))).toBe('Waited 2 s')
+      expect(titled(read({ action: 'list_apps' }))).toBe('Listed apps')
+    })
+
+    it('names the element or point it clicked when the call also names the app', () => {
+      expect(titled(read({ action: 'click', app: 'Firefox', element: 7 }))).toBe('Clicked element 7 in Firefox')
+      expect(titled(read({ action: 'click', app: 'Firefox', coordinate: [10, 20] }))).toBe('Clicked 10, 20 in Firefox')
+      expect(titled(read({ action: 'click', app: 'Firefox' }))).toBe('Clicked Firefox')
+    })
+
+    it('says it is working while it runs', () => {
+      expect(titled(stepOf(nodesOf(running([runningTool('computer_use', capture)]))[0]))).toBe('Capturing screen')
+    })
+
+    it('puts the summary in the result and leaves the input JSON out', () => {
+      const step = read(capture, { result: { kind: 'text', text: SUMMARY, isError: false, clipped: 0 }, image: '/home/a/.hermes/cache/images/computer_use_1.png' })
+      expect(step.record).toEqual({ sections: [{ kind: 'result', label: null, body: { text: SUMMARY, more: 0 }, copy: SUMMARY }], command: null })
+      expect(step.image).toBe('/home/a/.hermes/cache/images/computer_use_1.png')
+    })
+
+    it('says it could not, and shows why, when the call failed', () => {
+      const why = 'capture failed: cua-driver timed out after 30 s'
+      const step = read(capture, { result: { kind: 'text', text: why, isError: true, clipped: 0 } })
+      expect(titled(step)).toBe("Couldn't capture screen")
+      expect(step.record?.sections).toEqual([{ kind: 'result', label: null, body: { text: why, more: 0 }, copy: why }])
+    })
+
+    it('shows a reopened step, which kept its action and no result, as having run with nothing to open', () => {
+      const step = read(capture)
+      expect(titled(step)).toBe('Captured screen')
+      expect(step).toMatchObject({ record: null, image: null })
+    })
+
+    it('reads an action as Hermes does, trimmed and in lower case', () => {
+      expect(titled(read({ action: ' Capture ', app: 'screen' }))).toBe('Captured screen')
+      expect(titled(read({ action: 'LIST_APPS' }))).toBe('Listed apps')
+    })
+
+    it('titles an action the model wrote as an Object property as Used computer_use', () => {
+      for (const action of ['toString', 'constructor', '__proto__', 'hasOwnProperty', 'valueOf']) {
+        expect(titled(read({ action })), action).toBe('Used computer_use')
+      }
+    })
+
+    it('titles a tool the model named as an Object property as Used <name>', () => {
+      for (const name of ['toString', 'constructor', '__proto__']) {
+        expect(stepOf(nodesOf(session({ history: [settled([tool(name, {})])] }))[0]).title, name).toEqual([{ t: 'text', v: 'Used ' }, { t: 'code', v: name }])
+      }
+    })
+
+    it('titles an action it does not know, or a call with none, as Used computer_use', () => {
+      expect(titled(read({ action: 'levitate' }))).toBe('Used computer_use')
+      expect(titled(read({}))).toBe('Used computer_use')
+    })
   })
 
   it('drops a leading cd from a command subject', () => {

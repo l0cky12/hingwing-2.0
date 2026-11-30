@@ -1170,6 +1170,40 @@ export function parseRows(rows: readonly unknown[]): Pick<HistoryPage, 'turns' |
 
 const HANDED = { handed: true } as const
 
+type ToolArgs = { readonly [key: string]: Json }
+type Called = { readonly name: string; readonly args: ToolArgs }
+
+/**
+ * A tool reached through Hermes's tool search is stored as a `tool_call` row holding `args.calls`, each `{name, arguments}`. A live `tool.start` names the tool itself for a built-in one and keeps the wrapper for a connector tool (`agent/tool_executor.py`).
+ * Hermes also accepts a bare `{name, arguments}`, and `calls` as one object or a JSON string (`normalize_tool_call_entries`, `tools/tool_search_validation.py`).
+ */
+function bridgedCalls(args: ToolArgs): readonly Called[] | null {
+  const given = args['calls'] ?? (args['name'] === undefined ? null : [{ name: args['name'], arguments: args['arguments'] ?? null }])
+  const parsed = typeof given === 'string' ? jsonOf(given) : given
+  const calls = isJsonObject(parsed) ? [parsed] : parsed
+  if (!Array.isArray(calls) || calls.length === 0) return null
+  const read = calls.map((call): Called | null => {
+    if (!isJsonObject(call) || typeof call['name'] !== 'string' || call['name'].trim() === '') return null
+    const callArgs = argumentsOf(call['arguments'])
+    return isJsonObject(callArgs) ? { name: call['name'].trim(), args: callArgs } : null
+  })
+  return read.every(call => call !== null) ? read : null
+}
+
+/** Hermes accepts `arguments` as an object, a JSON string, or empty for none (`tools/tool_search_validation.py`). */
+function argumentsOf(given: Json | undefined): Json | undefined {
+  if (given === undefined || given === null || (typeof given === 'string' && given.trim() === '')) return {}
+  return typeof given === 'string' ? jsonOf(given) : given
+}
+
+function jsonOf(text: string): Json | undefined {
+  try {
+    return JSON.parse(text) as Json
+  } catch {
+    return undefined
+  }
+}
+
 function storedRow(value: unknown, index: number) {
   const row = fields<StoredTranscriptRow>(value)
   const role = row.optStr('role')
@@ -1198,13 +1232,17 @@ function storedRow(value: unknown, index: number) {
     const args = row.raw('args') ?? {}
     if (!isJsonObject(args)) throw new Unusable()
     const content = row.raw('content')
-    return [{
+    const id = row.optStr('tool_call_id') || `stored-tool:${index}`
+    const name = row.optStr('name') || 'tool'
+    const called = (name === 'tool_call' ? bridgedCalls(args) : null) ?? [{ name, args }]
+    const result = content === undefined || called.length > 1 ? NO_RESULT : parseToolResult(content, null, false)
+    return called.map((call, at, calls): Item<'settled'> => ({
       kind: 'tool',
-      id: (row.optStr('tool_call_id') || `stored-tool:${index}`) as ToolId,
-      name: row.optStr('name') || 'tool',
-      args,
-      status: { s: 'done', durationS: null, diffs: [], image: null, result: content === undefined ? NO_RESULT : parseToolResult(content, null, false) }
-    }]
+      id: (calls.length === 1 ? id : `${id}:${at}`) as ToolId,
+      name: call.name,
+      args: call.args,
+      status: { s: 'done', durationS: null, diffs: [], image: null, result }
+    }))
   })()
   const metadata = row.raw('display_metadata')
   return {
@@ -1985,11 +2023,54 @@ export function parseToolResult(result: unknown, resultText: string | null, isEr
     const { text, clipped } = clip(value.output)
     return { kind: 'command', output: text, exitCode: Number.isSafeInteger(value.exit_code) ? value.exit_code as number : null, clipped }
   }
+  const multimodal = multimodalResult(value, isError)
+  if (multimodal !== undefined) return multimodal
+  const failure = failureMessage(resultText === null ? value : decodedJson(resultText), isError)
+  if (failure !== null) return { kind: 'text', isError: true, ...clip(withoutImageData(failure)) }
   const shown = resultText ?? (typeof value === 'string' ? value : value === undefined || value === null ? '' : JSON.stringify(value, null, 2))
   if (shown === '') return NO_RESULT
-  const { text, clipped } = clip(shown)
+  const { text, clipped } = clip(withoutImageData(shown))
   return { kind: 'text', text, isError, clipped }
 }
+
+const BARE_FAILURE_KEYS = new Set(['error', 'hint', 'action', 'code', 'ok', 'success', 'truncated'])
+
+/** A failed result carries its message under `error`, and often a `hint` and a few small keys (`tools/computer_use/tool.py`). */
+function failureMessage(value: unknown, isError: boolean): string | null {
+  if (!isObject(value) || typeof value.error !== 'string' || value.error === '') return null
+  const keys = Object.keys(value)
+  if (isError ? !keys.every(key => BARE_FAILURE_KEYS.has(key)) : keys.length !== 1) return null
+  const hint = typeof value.hint === 'string' && value.hint !== '' ? value.hint : null
+  return hint === null ? value.error : `${value.error}\n${hint}`
+}
+
+/**
+ * A `_multimodal` result (`tools/computer_use/tool.py`) reads as its `text_summary`. Past 64 KiB the gateway sends
+ * `{output, truncated: true}` holding the first 32 KiB of that JSON (`gateway/session_tool_events.py:25-30`), whose first text item is the summary.
+ */
+function multimodalResult(value: unknown, isError: boolean): ToolResult | undefined {
+  if (!isObject(value)) return undefined
+  const said = (summary: string): ToolResult => (summary.trim() === '' ? NO_RESULT : { kind: 'text', text: summary.trim(), isError, clipped: 0 })
+  if (value['_multimodal'] === true) {
+    if (typeof value['text_summary'] === 'string' && value['text_summary'] !== '') return said(value['text_summary'])
+    const items = Array.isArray(value['content']) ? value['content'] : []
+    return said(items.flatMap(item => (isObject(item) && item['type'] === 'text' && typeof item['text'] === 'string' ? [item['text']] : [])).join('\n'))
+  }
+  const cut = value['output']
+  if (value['truncated'] !== true || typeof cut !== 'string' || !/^\s*\{\s*"_multimodal"\s*:\s*true\b/.test(cut)) return undefined
+  const first = /"text"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(cut)?.[1]
+  if (first === undefined) return NO_RESULT
+  try {
+    const summary: unknown = JSON.parse(first)
+    return typeof summary === 'string' ? said(summary) : NO_RESULT
+  } catch {
+    return NO_RESULT
+  }
+}
+
+const IMAGE_DATA_URL = /data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi
+
+const withoutImageData = (text: string) => text.replace(IMAGE_DATA_URL, '[image data]')
 
 function decodedJson(text: string): Obj | readonly unknown[] | undefined {
   if (!/^\s*[[{]/.test(text)) return undefined

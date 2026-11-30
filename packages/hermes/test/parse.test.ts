@@ -529,6 +529,167 @@ describe('parseInlineDiff and parseToolResult', () => {
   })
 })
 
+describe('parseToolResult on a computer-use capture', () => {
+  const PNG = 'iVBORw0KGgo'.repeat(4000)
+  const SUMMARY = "capture mode=vision 1440x900 app=screen window='Full screen (composited)'\n0 interactable element(s):\n  (shareable screenshot saved to /home/liam/.hermes/cache/images/computer_use_8852.png)"
+  const envelope = (extra: object = {}) => JSON.stringify({
+    _multimodal: true,
+    content: [{ type: 'text', text: SUMMARY }, { type: 'image_url', image_url: { url: `data:image/png;base64,${PNG}` } }],
+    text_summary: SUMMARY,
+    meta: { mode: 'vision', width: 1440, height: 900, screenshot_path: '/home/liam/.hermes/cache/images/computer_use_8852.png' },
+    ...extra
+  })
+  const cutAt = (json: string, length: number) => JSON.stringify({ output: json.slice(0, length), truncated: true })
+
+  it('reads the summary of a whole result and none of its image', () => {
+    expect(parseToolResult(envelope(), null, false)).toEqual({ kind: 'text', text: SUMMARY, isError: false, clipped: 0 })
+  })
+
+  it('reads the summary from the text items when text_summary is empty', () => {
+    expect(parseToolResult(envelope({ text_summary: '' }), null, false)).toEqual({ kind: 'text', text: SUMMARY, isError: false, clipped: 0 })
+  })
+
+  it('reads the summary from the text items when the result has no text_summary', () => {
+    const bare: { text_summary?: string } = JSON.parse(envelope())
+    delete bare.text_summary
+    expect(parseToolResult(bare, null, false)).toEqual({ kind: 'text', text: SUMMARY, isError: false, clipped: 0 })
+  })
+
+  it('recovers the summary from the 32 KiB prefix the gateway sends past its cap', () => {
+    const result = parseToolResult(cutAt(envelope(), 32 * 1024), null, false)
+    expect(result).toEqual({ kind: 'text', text: SUMMARY, isError: false, clipped: 0 })
+  })
+
+  it('shows no base64 when the prefix ends inside the image', () => {
+    const result = parseToolResult(cutAt(envelope(), 32 * 1024), null, false)
+    expect(JSON.stringify(result)).not.toContain('iVBOR')
+  })
+
+  it('reads nothing from a prefix that ends before its summary does', () => {
+    expect(parseToolResult(cutAt(envelope(), 90), null, false)).toEqual({ kind: 'none' })
+  })
+
+  it('reads a failure as its message, marked as an error', () => {
+    const error = 'capture failed: cua-driver get_desktop_state failed: Capture error: $DISPLAY variable not set'
+    expect(parseToolResult(JSON.stringify({ error }), null, true)).toEqual({ kind: 'text', text: error, isError: true, clipped: 0 })
+    expect(parseToolResult({ error }, null, false)).toMatchObject({ text: error, isError: true })
+  })
+
+  it('prefers Hermes\'s own text to the message of a failure', () => {
+    expect(parseToolResult('{"error": "x"}', 'it failed', true)).toMatchObject({ text: 'it failed' })
+  })
+
+  it('leaves an object with more than an error to the pretty printer when nothing marks it a failure', () => {
+    expect(parseToolResult('{"error": "x", "path": "/a"}', null, false)).toMatchObject({ text: '{\n  "error": "x",\n  "path": "/a"\n}' })
+  })
+
+  it('reads a failure that carries more keys as its message, with the hint on its own line', () => {
+    const denied = { error: 'denied by user', action: 'click' }
+    const human = { ok: false, action: 'capture', code: 'human_has_control', error: 'A person is driving the screen' }
+    const hinted = { error: 'no backend', hint: 'Start the screen first' }
+    expect(parseToolResult(JSON.stringify(denied), null, true)).toEqual({ kind: 'text', text: 'denied by user', isError: true, clipped: 0 })
+    expect(parseToolResult(JSON.stringify(human), null, true)).toMatchObject({ text: 'A person is driving the screen', isError: true })
+    expect(parseToolResult(JSON.stringify(hinted), null, true)).toMatchObject({ text: 'no backend\nStart the screen first', isError: true })
+    expect(parseToolResult(JSON.stringify({ error: 'x'.repeat(10), truncated: true }), null, true)).toMatchObject({ text: 'xxxxxxxxxx' })
+  })
+
+  it('reads a failure from Hermes\'s own text when that is the same JSON', () => {
+    const raw = '{"error": "x"}'
+    expect(parseToolResult(raw, raw, true)).toEqual({ kind: 'text', text: 'x', isError: true, clipped: 0 })
+    const hinted = '{"error": "no backend", "hint": "Start it"}'
+    expect(parseToolResult(hinted, hinted, true)).toMatchObject({ text: 'no backend\nStart it', isError: true })
+  })
+
+  it('keeps a failure that carries more than a message whole, as a failed execute_code does', () => {
+    const failed = JSON.stringify({ status: 'error', output: 'row 2 ok\n--- stderr ---\nTraceback (most recent call last):\nZeroDivisionError: division by zero\n', tool_calls_made: 0, error: 'ZeroDivisionError: division by zero' })
+    for (const resultText of [null, failed]) {
+      const read = parseToolResult(failed, resultText, true)
+      expect(read.kind === 'text' && read.text).toContain('row 2 ok')
+      expect(read.kind === 'text' && read.text).toContain('Traceback')
+    }
+  })
+
+  it('draws no image data from a failure\'s message', () => {
+    const read = parseToolResult(JSON.stringify({ error: `refused data:image/png;base64,${PNG}`, truncated: true }), null, true)
+    expect(read).toMatchObject({ text: 'refused [image data]', isError: true })
+  })
+
+  it('keeps Hermes\'s own text when it is not that JSON', () => {
+    expect(parseToolResult('{"error": "x", "action": "click"}', 'it failed', true)).toMatchObject({ text: 'it failed' })
+  })
+
+  it('draws no image data from any other result', () => {
+    const other = parseToolResult(JSON.stringify({ shot: `data:image/png;base64,${PNG}`, n: 1 }), null, false)
+    expect(other.kind === 'text' && other.text).toContain('[image data]')
+    expect(JSON.stringify(other)).not.toContain('iVBOR')
+  })
+})
+
+describe('parseRows and a tool reached through tool search', () => {
+  const bridged = (calls: unknown, id = 'call_9a1c') => ({ role: 'tool', name: 'tool_call', context: 'Computer Use', tool_call_id: id, args: { calls } })
+  const capture = { action: 'capture', app: 'screen', mode: 'vision' }
+  const itemsOf = (...rows: readonly object[]) => only(parseRows([{ role: 'user', text: 'Show me', row_id: 1 }, ...rows, { role: 'assistant', text: 'Here.', row_id: 3 }]).turns).items.filter(item => item.kind === 'tool')
+
+  it('reads the call a wrapper holds as that tool, with the id the row had', () => {
+    expect(itemsOf(bridged([{ name: 'computer_use', arguments: capture }]))).toEqual([
+      { kind: 'tool', id: 'call_9a1c', name: 'computer_use', args: capture, status: { s: 'done', durationS: null, diffs: [], image: null, result: { kind: 'none' } } }
+    ])
+  })
+
+  it('reads each call of a wrapper as a step of its own, in order, under ids that stay apart', () => {
+    const steps = itemsOf(bridged([{ name: 'computer_use', arguments: capture }, { name: 'terminal', arguments: { command: 'ls' } }]))
+    expect(steps.map(step => [step.id, step.name, step.args])).toEqual([
+      ['call_9a1c:0', 'computer_use', capture], ['call_9a1c:1', 'terminal', { command: 'ls' }]
+    ])
+  })
+
+  it('gives no call of a wrapper with several the one result the row holds', () => {
+    const steps = itemsOf({ ...bridged([{ name: 'computer_use', arguments: capture }, { name: 'terminal', arguments: {} }]), content: 'both ran' })
+    expect(steps.map(step => step.status.s === 'done' && step.status.result)).toEqual([{ kind: 'none' }, { kind: 'none' }])
+  })
+
+  it('keeps a wrapper it cannot read as the tool_call it was', () => {
+    for (const calls of [[], [{ arguments: capture }], [{ name: 'computer_use', arguments: 'x' }], 'x', null]) {
+      expect(itemsOf(bridged(calls)).map(step => step.name)).toEqual(['tool_call'])
+    }
+  })
+
+  it('reads arguments Hermes sent as a JSON string, and an empty string as none', () => {
+    const named = (argumentsText: string) => itemsOf(bridged([{ name: 'computer_use', arguments: argumentsText }])).map(step => [step.name, step.args])
+    expect(named(JSON.stringify(capture))).toEqual([['computer_use', capture]])
+    expect(named('')).toEqual([['computer_use', {}]])
+    expect(named('  ')).toEqual([['computer_use', {}]])
+    expect(itemsOf(bridged([{ name: 'list_apps', arguments: null }])).map(step => step.args)).toEqual([{}])
+  })
+
+  it('keeps a wrapper whose string arguments are not a JSON object', () => {
+    for (const argumentsText of ['x', '[1]', '"x"', '3']) {
+      expect(itemsOf(bridged([{ name: 'computer_use', arguments: argumentsText }])).map(step => step.name), argumentsText).toEqual(['tool_call'])
+    }
+  })
+
+  it('reads every single-call envelope Hermes accepts, with the name trimmed', () => {
+    const wrapped = (args: object) => itemsOf({ role: 'tool', name: 'tool_call', tool_call_id: 'c1', args }).map(step => [step.name, step.args])
+    const call = { name: 'computer_use', arguments: capture }
+    expect(wrapped(call)).toEqual([['computer_use', capture]])
+    expect(wrapped({ calls: call })).toEqual([['computer_use', capture]])
+    expect(wrapped({ calls: JSON.stringify([call]) })).toEqual([['computer_use', capture]])
+    expect(wrapped({ calls: JSON.stringify(call) })).toEqual([['computer_use', capture]])
+    expect(wrapped({ calls: [{ ...call, name: ' computer_use ' }] })).toEqual([['computer_use', capture]])
+    for (const args of [{ name: ' ', arguments: capture }, { calls: '[' }, { calls: JSON.stringify([]) }, { calls: [{ name: ' ', arguments: capture }] }]) {
+      expect(wrapped(args).map(([name]) => name), JSON.stringify(args)).toEqual(['tool_call'])
+    }
+  })
+
+  it('reads a call with no arguments as one with none', () => {
+    expect(itemsOf(bridged([{ name: 'list_apps' }])).map(step => [step.name, step.args])).toEqual([['list_apps', {}]])
+  })
+
+  it('leaves a tool row that is no wrapper alone', () => {
+    expect(itemsOf({ role: 'tool', name: 'terminal', tool_call_id: 'c1', args: { command: 'ls' } }).map(step => [step.id, step.name])).toEqual([['c1', 'terminal']])
+  })
+})
+
 
 describe('usage', () => {
   const frame = (type: string, payload: Record<string, unknown>) => ({ type, session_id: SESSION, seq: 9, replay_epoch: EPOCH, execution_generation: 1, payload })
