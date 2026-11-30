@@ -22,6 +22,10 @@ describe('clashes', () => {
   it('passes a module beside a file of another kind, and the same name in two folders', () => {
     expect(clashes(['main/tray-icon.ts', 'main/tray-icon.png', 'chat/menu.ts', 'bots/menu.ts', 'computer/novnc.d.ts'])).toEqual([])
   })
+
+  it('passes a JavaScript module beside the declaration file that types it', () => {
+    expect(clashes(['scripts/version.mjs', 'scripts/version.d.mts'])).toEqual([])
+  })
 })
 
 describe('the tracked files', () => {
