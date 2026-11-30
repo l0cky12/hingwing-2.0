@@ -24,7 +24,7 @@ const showing = (
     <BotsPanel
       compact={compact} onCompact={() => {}} bots={bots} open={open} link={link} groups={groups} activity={activity} drafts={drafts} onOpen={async () => ({ ok: true, value: null })} onNewChat={() => {}} onNew={async () => ({ ok: true, value: null })}
       onMark={async () => ({ ok: true, value: { edition: 2 } })} onSwitch={async () => ({ ok: true, value: undefined })}
-      onCreate={async () => ({ ok: true, value: { bot: 'rae' as BotId, warnings: [] } })} onCreateGroup={async () => ({ ok: true, value: undefined })} onOpenGroup={() => {}}
+      onCreate={async () => ({ ok: true, value: { bot: 'rae' as BotId, warnings: [], unready: null } })} onDuplicate={async () => ({ ok: true, value: { bot: 'rae-2' as BotId, warnings: [], unready: null } })} onCreateGroup={async () => ({ ok: true, value: undefined })} onOpenGroup={() => {}}
       onRenameGroup={async () => ({ ok: true, value: undefined })} onDeleteGroup={async () => ({ ok: true, value: undefined })}
       onCanDeleteBots={async () => ({ ok: true, value: true })} onDeleteBot={async bot => ({ ok: true, value: { bot, retry: null } })}
       onModels={async () => ({ ok: true, value: { options: [], fallback: null } })}
@@ -219,7 +219,7 @@ describe('deleting a bot from its menu', () => {
   if (editor === undefined) throw new Error('expected Editor in the roster')
   const HOW = 'This Hermes can&#x27;t delete bots from Highwing. To delete Editor, run hermes profile delete editor on the Hermes machine.'
   const menu = (deletes: boolean) => renderToStaticMarkup(
-    <RowMenu name="Editor" items={botMenuOf(editor, 'section', false, deletes, NO_STATUS)} more={{ to: 'more', bot: editor.id }} anchor={() => ({ at: 'point', x: 0, y: 0 })} onChoose={() => {}} onBlocked={() => {}} onClose={() => {}} />
+    <RowMenu name="Editor" items={botMenuOf(editor, 'section', false, deletes, NO_STATUS, { state: 'online' })} more={{ to: 'more', bot: editor.id }} anchor={() => ({ at: 'point', x: 0, y: 0 })} onChoose={() => {}} onBlocked={() => {}} onClose={() => {}} />
   )
   const dialog = (state: BotDelete | null) => {
     if (state === null) throw new Error('expected the dialog to stay open')

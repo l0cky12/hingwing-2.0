@@ -14,11 +14,13 @@ interface BotFormProps {
   readonly children?: ReactNode | ((draft: BotDraft, sending: boolean) => ReactNode)
   readonly waitingFor?: string | null
   readonly className?: string | undefined
+  readonly afterPersona?: ReactNode
+  readonly sourceName?: string | null
 }
 
 const DEFAULT_MODEL = "Hermes's default"
 
-export function BotForm({ title, submitLabel, initial, problemOf, models, onSubmit, onClose, focusName = false, children, waitingFor = null, className }: BotFormProps) {
+export function BotForm({ title, submitLabel, initial, problemOf, models, onSubmit, onClose, focusName = false, children, waitingFor = null, className, afterPersona = null, sourceName = null }: BotFormProps) {
   const [{ draft, send }, dispatch] = useReducer(nextForm, initial, startForm)
   const dialog = useRef<HTMLDialogElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
@@ -76,7 +78,7 @@ export function BotForm({ title, submitLabel, initial, problemOf, models, onSubm
                 id={`${ids}-model`} value={picked < 0 ? '' : String(picked)}
                 onChange={event => type({ model: event.target.value === '' ? null : options[Number(event.target.value)] ?? null })}
               >
-                <option value="">{DEFAULT_MODEL}</option>
+                <option value="">{sourceName === null ? DEFAULT_MODEL : `${sourceName}'s model`}</option>
                 {groupModels(options).map(group => (
                   <optgroup key={group.provider} label={group.label}>
                     {group.options.map(({ index, option }) => <option key={index} value={index}>{option.id}</option>)}
@@ -87,8 +89,12 @@ export function BotForm({ title, submitLabel, initial, problemOf, models, onSubm
           )}
           <div className="field">
             <label htmlFor={`${ids}-persona`}>Persona</label>
-            <textarea id={`${ids}-persona`} rows={4} value={draft.persona} onChange={event => type({ persona: event.target.value })} />
+            <textarea
+              id={`${ids}-persona`} rows={4} value={draft.persona} placeholder={sourceName === null ? undefined : `${sourceName}'s persona`}
+              onChange={event => type({ persona: event.target.value })}
+            />
           </div>
+          {afterPersona}
         </div>
         {otherWords !== null && <p className="form-refused" role="alert">{otherWords}</p>}
         <div className="form-choices">

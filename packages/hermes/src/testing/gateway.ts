@@ -881,6 +881,8 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   /** tui_gateway/methods_profiles.py:296-347 */
   'profiles.create': (gateway, socket, params) => gateway.create(socket, params),
   'projects.tree': (gateway, socket, params, routed) => gateway.tree(socket, params, routed),
+  /** tui_gateway/methods_config.py:425-479 */
+  'setup.runtime_check': (gateway, _socket, _params, routed) => gateway.runtimeCheck(routed),
   /** tui_gateway/methods_profiles.py:350-384 */
   'profiles.describe': (gateway, socket, params) => gateway.describeProfile(socket, params),
   /** tui_gateway/methods_profiles.py:387-410 */
@@ -1176,6 +1178,12 @@ export class ScriptedGateway {
     const botChats = new Set(this.botChats.values())
     this.seeded = seededChats.filter(chat => !botChats.has(chat))
     this.souls = new Map(Object.entries(fixture.header.souls ?? {}))
+    for (const [profile, data] of Object.entries(fixture.header.pictures ?? {})) {
+      const blob = Buffer.from(data.split(',')[1] ?? '', 'base64')
+      this.pictures.set(profile, { mime: pictureTypeOf(blob) ?? 'image/png', size: blob.length, data })
+      const at = this.profiles.findIndex(row => row.name === profile)
+      if (at >= 0) this.patchRow(at, { has_avatar: true })
+    }
     this.skills = new Map(Object.entries(fixture.header.skills ?? {}).map(([profile, listed]) => [profile, listed.map(skill => ({ ...skill, enabled: skill.enabled !== false }))]))
     this.skillsElsewhere = fixture.header.skillsElsewhere
     const clash = fixture.header.configureClash
@@ -2114,8 +2122,16 @@ export class ScriptedGateway {
     const canon = asked('name').toLowerCase()
     const refusal = nameRefusal(canon, name => this.profiles.some(row => row.name === name))
     if (refusal !== null) throw refusal
-    const [model, provider] = [asked('model'), asked('provider')]
+    const source = asked('clone_from') === '' ? undefined : this.profiles.find(row => row.name === asked('clone_from').toLowerCase())
+    if (asked('clone_from') !== '' && source === undefined) throw refusedCreate(4062, `Profile '${asked('clone_from')}' does not exist.`, 'FileNotFoundError')
+    if (source !== undefined && truthy(params.no_skills)) {
+      throw refusedCreate(4062, '--no-skills is mutually exclusive with --clone / --clone-from / --clone-all (cloning explicitly copies skills from the source profile).', 'ValueError')
+    }
+    // A clone copies the source's config.yaml and SOUL.md (hermes_cli/profiles.py:47, :1327-1328), so its pin and persona stand unless the call names others.
+    const [model, provider] = asked('model') === '' && source !== undefined ? [String(source.model ?? ''), String(source.provider ?? '')] : [asked('model'), asked('provider')]
     const pinned = model !== '' && provider !== ''
+    const sourceSoul = source === undefined ? undefined : this.souls.get(source.name as string)
+    if (sourceSoul !== undefined) this.souls.set(canon, sourceSoul)
     const soulWritten = typeof params.soul === 'string' && params.soul.trim() !== ''
     const home = this.profiles.find(row => row.name === this.home)?.path
     const path = `${isText(home) ? home : '/hermes-home'}/profiles/${canon}`
@@ -2128,6 +2144,13 @@ export class ScriptedGateway {
       ok: true, name: asked('name'), path, soul_written: soulWritten, model_set: pinned,
       mirrored: { env: true, auth: 'shared', model_inherited: !pinned, voice: false }, warnings: createWarnings
     }
+  }
+
+  /** `setup.runtime_check` (tui_gateway/methods_config.py:425-479): the header's reply for every profile. Without one, a Hermes that has no such call. */
+  runtimeCheck(routed: string): unknown {
+    const { runtimeCheck } = this.fixture.header
+    if (runtimeCheck === undefined) throw unknownMethod('setup.runtime_check')
+    return { ...runtimeCheck, profile: routed }
   }
 
   /** `_resolve_profile` (tui_gateway/methods_profiles.py:67-79) for an editor call, which reaches only the legacy handler, as `profiles.create` does. */

@@ -1,6 +1,6 @@
 import {
   APPROVAL_MODES, BOT_MARKS, BOT_TEMPLATES, BOT_TONES, EFFORTS, EXPORT_FORMATS, GROUP_NAME_MAX, GROUP_SIZE, isGroupId, isManagerName, isPetSlug, onThisComputer, PICK_MODES, PICTURE_MAX_BYTES, pictureDataUrlOf, PLAIN_CONTROLS, ROUTINE_ACTIONS, SCHEDULE_MAX, targetOf,
-  type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
+  type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BotStart, type BranchId, type BusyMode, type ChatRef,
   type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
   type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
   type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenUse, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
@@ -542,6 +542,12 @@ const draftOf = (raw: unknown): BotDraft | null => {
   const model = raw.model === null ? null : modelOptionOf(raw.model)
   return raw.model !== null && model === null ? null : { name: raw.name, description: raw.description, model, persona: raw.persona }
 }
+const startOf = (raw: unknown): BotStart | null => {
+  if (!isObject(raw) || typeof raw.shareKeys !== 'boolean') return null
+  const bot = botIdOf(raw.bot)
+  if (raw.from === 'bot') return bot && { from: 'bot', bot, shareKeys: raw.shareKeys }
+  return raw.from === 'fresh' && typeof raw.skills === 'boolean' ? { from: 'fresh', skills: raw.skills, shareKeys: raw.shareKeys } : null
+}
 const editOf = (raw: unknown): BotEdit | null => {
   if (!isObject(raw)) return null
   const { name, description, persona } = raw
@@ -796,7 +802,12 @@ export const validators: Validators = {
   createBot: raw => {
     const draft = draftOf(raw.draft)
     const picture = raw.picture === null ? null : pictureDataUrlOf(raw.picture, PICTURE_MAX_BYTES)
-    return draft && (raw.picture === null || picture !== null) ? { do: 'createBot', draft, picture } : null
+    const start = startOf(raw.start)
+    return draft && start && (raw.picture === null || picture !== null) ? { do: 'createBot', draft, picture, start } : null
+  },
+  duplicateBot: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && { do: 'duplicateBot', bot }
   },
   createFromTemplate: raw => {
     const answers = isObject(raw.answers) ? raw.answers : null

@@ -1,6 +1,6 @@
 import type { AppSignIn, AppsBoard } from './apps'
 import type { BotTemplateId, TemplateAnswers } from './bot-templates'
-import type { BotCreated, BotDeleted, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch } from './bots'
+import type { BotCreated, BotDeleted, BotDetails, BotDraft, BotEdit, BotId, BotMark, BotStart, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch } from './bots'
 import type { GroupDraft, GroupId } from './groups'
 import type { MadeRead } from './library'
 import type { MessagesRead } from './messages'
@@ -118,7 +118,13 @@ export type Command =
    * Makes the profile, stores `picture` as its picture, asks for the roster again, then opens the new bot. `picture`: a PNG,
    * JPEG or WebP data URL, or null for none. A picture Hermes refuses leaves the bot made, with one more warning that says so.
    */
-  | { readonly do: 'createBot'; readonly draft: BotDraft; readonly picture: string | null }
+  | { readonly do: 'createBot'; readonly draft: BotDraft; readonly picture: string | null; readonly start: BotStart }
+  /**
+   * Makes a copy of `bot` under the first free id (`ada-2`, `ada-3`, …), titled "<name> (copy)", with its setup, picture and look,
+   * but not its pin, hidden state or chat. Asks for the roster again and opens the copy, as `createBot` does. A picture or look Hermes
+   * doesn't take leaves the copy made, with a warning for each.
+   */
+  | { readonly do: 'duplicateBot'; readonly bot: BotId }
   /**
    * Makes a bot from a template: the profile and its picture, then its tools, approval mode and, for a scheduled template, its nightly job. Asks for
    * the roster again and opens the new bot, as `createBot` does. A step after the profile that Hermes refuses leaves the bot made, with a warning for it.
@@ -364,7 +370,7 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'readMessages' } ? MessagesRead
   : C extends { do: 'answer' } ? Told | undefined
   : C extends { do: 'models' | 'botModels' } ? ModelMenu
-  : C extends { do: 'createBot' | 'createFromTemplate' } ? BotCreated
+  : C extends { do: 'createBot' | 'createFromTemplate' | 'duplicateBot' } ? BotCreated
   : C extends { do: 'botModelSettings' } ? BotModelSettings
   : C extends { do: 'setBotModel' | 'setTaskModel' } ? ModelSaved
   : C extends { do: 'taskModels' } ? readonly TaskModel[]

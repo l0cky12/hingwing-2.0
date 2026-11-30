@@ -116,10 +116,37 @@ export interface BotDraft {
   readonly persona: string
 }
 
-/** What Hermes made. `warnings`: Hermes's own words, e.g. a credential it could not mirror. The bot exists either way. */
+/**
+ * What a new bot starts from. `fresh`: a new profile, with Hermes's bundled skills unless `skills` is false. `bot`: a copy of
+ * that bot's config, keys, persona, skills and memory (hermes_cli/profiles.py:1312-1337), so the draft's empty Model and Persona
+ * mean the source's. `shareKeys`: Hermes gives the bot its main keys, logins and model, as it does when not told otherwise.
+ */
+export type BotStart =
+  | { readonly from: 'fresh'; readonly skills: boolean; readonly shareKeys: boolean }
+  | { readonly from: 'bot'; readonly bot: BotId; readonly shareKeys: boolean }
+
+export const FRESH_START: BotStart = { from: 'fresh', skills: true, shareKeys: true }
+
+/**
+ * What Hermes made. `warnings`: Hermes's own words, e.g. a credential it could not mirror. The bot exists either way.
+ * `unready`: why the bot has no model it can use yet, in Hermes's words. null: it has one, or this Hermes can't say.
+ */
 export interface BotCreated {
   readonly bot: BotId
   readonly warnings: readonly string[]
+  readonly unready: string | null
+}
+
+/** Hermes's longest profile id (hermes_constants.py:414). */
+const ID_MAX = 64
+
+/** The first of `ada-2`, `ada-3`, … no bot has. The id is cut, never the number, so a long id still gets one (hermes-bots/profile-ops.ts:359-366). */
+export function copyIdOf(bot: BotId, taken: ReadonlySet<string>): BotId {
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const id = `${bot.slice(0, ID_MAX - suffix.length)}${suffix}`
+    if (!taken.has(id)) return id as BotId
+  }
 }
 
 /**

@@ -1,4 +1,5 @@
-import type { BotDraft, BotId, OpenChat } from '@highwing/hermes/domain'
+import type { BotDraft, BotId, BotStart, OpenChat } from '@highwing/hermes/domain'
+import { FRESH_START } from '@highwing/hermes/domain'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WindowCommand } from '../src/ipc-contract'
@@ -70,7 +71,7 @@ interface Props {
   readonly onChange?: (event: { readonly target: { readonly value: string } }) => void
   readonly onSubmit?: (event: { readonly preventDefault: () => void }) => void
   readonly onClose?: () => void
-  readonly onCreate?: (draft: BotDraft, picture: string) => Promise<unknown>
+  readonly onCreate?: (draft: BotDraft, picture: string, start?: BotStart) => Promise<unknown>
   readonly onLook?: (look: unknown) => void
 }
 interface Drawn { readonly type: string; readonly props: Props }
@@ -141,8 +142,8 @@ describe("the open bot's profile panel", () => {
     expect(seen.commands.map(command => command.do)).toEqual(['describeBot', 'botModels'])
 
     const draft: BotDraft = { name: 'Sam', description: '', model: null, persona: '' }
-    await drawn.find(({ type }) => type === 'NewBotForm')!.props.onCreate!(draft, 'data:image/png;base64,')
-    expect(seen.commands.at(-1)).toEqual({ do: 'createBot', draft, picture: 'data:image/png;base64,' })
+    await drawn.find(({ type }) => type === 'NewBotForm')!.props.onCreate!(draft, 'data:image/png;base64,', FRESH_START)
+    expect(seen.commands.at(-1)).toEqual({ do: 'createBot', draft, picture: 'data:image/png;base64,', start: FRESH_START })
   })
 
   it('keeps New bot… off while Save is out, since the save landing closes the panel', async () => {
@@ -162,7 +163,7 @@ describe("the open bot's profile panel", () => {
     await settle()
     button('New bot…')!.props.onClick!()
     await settle()
-    seen.created = { ok: true, value: { bot: 'sam', warnings: ["Highwing couldn't save the picture."] } }
+    seen.created = { ok: true, value: { bot: 'sam', warnings: ["Highwing couldn't save the picture."], unready: null } }
     const form = screen().find(({ type }) => type === 'NewBotForm')!
     await form.props.onCreate!({ name: 'Sam', description: '', model: null, persona: '' }, 'data:image/png;base64,')
     form.props.onClose!()
@@ -171,6 +172,45 @@ describe("the open bot's profile panel", () => {
     expect(drawn.some(({ type }) => type === 'NewBotForm'), 'the form closed').toBe(false)
     const warned = drawn.find(({ type, props }) => type === 'p' && props['role'] === 'status' && textOf(props.children).includes('warning'))
     expect(textOf(warned?.props.children)).toBe("Hermes made sam, with a warning: Highwing couldn't save the picture.")
+  })
+
+  it("starts a new bot from another bot's setup, keeping the keys apart when asked", async () => {
+    button('Details for Rae')!.props.onClick!()
+    await settle()
+    button('New bot…')!.props.onClick!()
+    await settle()
+    const field = (id: string) => screen().filter(({ props }) => props['id'] === id).at(-1)!
+    const switchOf = (words: string) => screen().find(({ type, props }) => type === 'label' && textOf(props.children).includes(words))
+    const start = field('id-start')
+    const options = screen().filter(({ type }) => type === 'option').map(({ props }) => [props['value'], textOf(props.children)])
+    expect(options.slice(options.findIndex(([, words]) => words === 'A fresh bot'))).toEqual([['', 'A fresh bot'], ['rae', 'Rae']])
+    expect(switchOf('Skip bundled skills'), 'a fresh bot can skip the bundled skills').toBeDefined()
+
+    start.props.onChange!({ target: { value: 'rae' } })
+    expect(switchOf('Skip bundled skills'), 'a copy takes the source skills').toBeUndefined()
+    expect(screen().some(({ type, props }) => type === 'option' && textOf(props.children) === "Rae's model")).toBe(true)
+    expect(field('id-persona').props['placeholder']).toBe("Rae's persona")
+    const share = screen().find(({ type, props }) => type === 'input' && props['type'] === 'checkbox')!
+    expect(share.props['checked']).toBe(true)
+    expect(textOf(screen().find(({ props }) => props['id'] === 'id-share')!.props.children)).toContain('none of its main keys, logins or model')
+    ;(share.props.onChange as (event: unknown) => void)({ target: { checked: false } })
+
+    field('id-name').props.onChange!({ target: { value: 'Sam' } })
+    seen.created = { ok: true, value: { bot: 'sam', warnings: [], unready: null } }
+    screen().filter(({ type }) => type === 'form').at(-1)!.props.onSubmit!({ preventDefault: () => {} })
+    await settle()
+    expect(seen.commands.find(command => command.do === 'createBot')).toMatchObject({ start: { from: 'bot', bot: 'rae', shareKeys: false } })
+  })
+
+  it('says in the panel when the new bot has no model it can use yet', async () => {
+    button('Details for Rae')!.props.onClick!()
+    await settle()
+    button('New bot…')!.props.onClick!()
+    await settle()
+    seen.created = { ok: true, value: { bot: 'sam', warnings: [], unready: 'No usable credentials found for acme.' } }
+    await screen().find(({ type }) => type === 'NewBotForm')!.props.onCreate!({ name: 'Sam', description: '', model: null, persona: '' }, 'data:image/png;base64,')
+    const warned = screen().find(({ type, props }) => type === 'p' && props['role'] === 'status' && textOf(props.children).includes('sam'))
+    expect(textOf(warned?.props.children)).toBe('sam has no model it can use yet. No usable credentials found for acme.')
   })
 
   it('keeps an unsaved edit in the profile through a New bot form that is cancelled', async () => {
@@ -402,7 +442,7 @@ describe('a bot made from the New bot form', () => {
 
   it('gets a pet from Hermes once it is made with the default look', async () => {
     await newBotForm()
-    seen.created = { ok: true, value: { bot: 'sam', warnings: [] } }
+    seen.created = { ok: true, value: { bot: 'sam', warnings: [], unready: null } }
     await submit()
     expect(seen.commands.map(command => command.do).slice(-2)).toEqual(['createBot', 'drawBotPicture'])
     expect(asked()).toEqual([{ do: 'drawBotPicture', bot: 'sam' }])
@@ -411,7 +451,7 @@ describe('a bot made from the New bot form', () => {
   it('keeps the look the user picked, and asks for no pet', async () => {
     await newBotForm()
     lookPicker().props.onLook!({ from: 'face', shape: 'pill', color: 'coral' })
-    seen.created = { ok: true, value: { bot: 'sam', warnings: [] } }
+    seen.created = { ok: true, value: { bot: 'sam', warnings: [], unready: null } }
     await submit()
     expect(seen.commands.at(-1)?.do).toBe('createBot')
     expect(asked()).toEqual([])

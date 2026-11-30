@@ -1,4 +1,4 @@
-import { NO_STATUS, rosterOf, type BotFacts, type BotId, type BotMark, type Bots, type BotStatus, type GroupId } from '@highwing/hermes/domain'
+import { NO_STATUS, rosterOf, type BotFacts, type BotId, type BotMark, type Bots, type BotStatus, type GroupId, type Link } from '@highwing/hermes/domain'
 import { describe, expect, it } from 'vitest'
 import { afterDelete, anchorOf, botMenuOf, DELETE_WORDS, deleteRefusal, groupMenuOf, MENUS, SWITCH_COMMANDS, type MenuOwner, type OpenMenu } from '../src/renderer/bots/bot-menu'
 import { EDGE, GAP, isMenuKey, keyMove, placeMenu, type Box } from '../src/renderer/chrome/popup-menu'
@@ -13,22 +13,23 @@ const roster = listed(fact('default', 'Hermes', { isDefault: true, hidden: true 
 if (roster.state !== 'listed' || roster.roster.featured === null) throw new Error('expected a listed roster with a default bot')
 const hermes = roster.roster.featured
 const editor = roster.roster.sections.flatMap(section => section.bots).find(bot => bot.id === 'editor')!
-const words = (place: BotPlace, featured = false, status: BotStatus = NO_STATUS) => botMenuOf(featured ? hermes : editor, place, featured, true, status).map(group => group.map(item => item.label))
-const actions = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured, true, NO_STATUS).flat().map(item => item.action)
-const blocks = (place: BotPlace, featured: boolean, deletes: boolean) =>
-  botMenuOf(featured ? hermes : editor, place, featured, deletes, NO_STATUS).flat().flatMap(item => (item.block === null ? [] : [[item.action, item.block]]))
+const ONLINE: Link = { state: 'online' }
+const words = (place: BotPlace, featured = false, status: BotStatus = NO_STATUS) => botMenuOf(featured ? hermes : editor, place, featured, true, status, ONLINE).map(group => group.map(item => item.label))
+const actions = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured, true, NO_STATUS, ONLINE).flat().map(item => item.action)
+const blocks = (place: BotPlace, featured: boolean, deletes: boolean, link: Link | undefined = ONLINE) =>
+  botMenuOf(featured ? hermes : editor, place, featured, deletes, NO_STATUS, link).flat().flatMap(item => (item.block === null ? [] : [[item.action, item.block]]))
 const SWITCHES = ['Mark as unread', 'Mute notifications']
 
 describe("a bot's menu", () => {
-  it('offers a normal row Open chat and New chat, Mark as unread and Mute notifications, Edit…, then Pin to top and Hide from list', () => {
-    expect(words('section')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Pin to top', 'Hide from list'], ['Delete…']])
+  it('offers a normal row Open chat and New chat, Mark as unread and Mute notifications, Edit… and Duplicate, then Pin to top and Hide from list', () => {
+    expect(words('section')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Duplicate'], ['Pin to top', 'Hide from list'], ['Delete…']])
   })
 
   it('offers Unpin on a pinned row, no Pin on the default bot, and Show in list on a hidden row', () => {
-    expect(words('pinned')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Unpin', 'Hide from list'], ['Delete…']])
-    expect(words('card', true)).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Memory…'], ['Hide from list']])
-    expect(words('hidden', true)).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Memory…'], ['Show in list'], ['Delete…']])
-    expect(words('hidden')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Show in list'], ['Delete…']])
+    expect(words('pinned')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Duplicate'], ['Unpin', 'Hide from list'], ['Delete…']])
+    expect(words('card', true)).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Memory…', 'Duplicate'], ['Hide from list']])
+    expect(words('hidden', true)).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Memory…', 'Duplicate'], ['Show in list'], ['Delete…']])
+    expect(words('hidden')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Duplicate'], ['Show in list'], ['Delete…']])
   })
 
   it('offers Mark as read while the bot holds anything unread and Unmute while it is muted, whatever its face shows', () => {
@@ -86,6 +87,14 @@ describe("a bot's menu", () => {
     for (const place of ['card', 'pinned', 'section', 'hidden'] as const) expect(blocks(place, false, true), place).toEqual([])
     expect(blocks('hidden', true, true)).toEqual([['delete', "The default bot can't be deleted."]])
     expect(blocks('hidden', true, false)).toEqual([['delete', "The default bot can't be deleted."]])
+  })
+
+  it("blocks Duplicate while Highwing isn't connected, on every bot", () => {
+    const offline = "Highwing isn't connected to Hermes right now."
+    const connecting: Link = { state: 'connecting', attempt: 1 }
+    expect(blocks('section', false, true, connecting)).toEqual([['duplicate', offline]])
+    expect(blocks('card', true, true, connecting)).toEqual([['duplicate', offline]])
+    expect(botMenuOf(editor, 'section', false, true, NO_STATUS, undefined).flat().find(item => item.action === 'duplicate')?.block).toBe(offline)
   })
 })
 

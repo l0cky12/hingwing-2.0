@@ -218,6 +218,9 @@ describe('loadFixture', () => {
     const pets = { pets: [{ slug: 'tabby' }], thumbs: { tabby: 'data:image/png;base64,iVBORw0K' } }
     const oneshot = { text: 'Invoices sorted', delay_ms: 800 }
     expect(loadFixture(write([{ ...header, images, pets, oneshot, assetFails: 'disk full' }])).header).toMatchObject({ images, pets, oneshot, assetFails: 'disk full' })
+    const pictures = { research: `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]).toString('base64')}` }
+    const runtimeCheck = { ok: false, provider: 'acme', error: 'No usable credentials found for acme.' }
+    expect(loadFixture(write([{ ...header, pictures, runtimeCheck }])).header).toMatchObject({ pictures, runtimeCheck })
     expect(Object.keys(loadFixture(write([header])).header)).not.toContain('images')
     for (const [key, value, words] of [
       ['images', { picture: 'x' }, '"images" must be { available, picture?, error?, delay_ms? }'],
@@ -225,6 +228,9 @@ describe('loadFixture', () => {
       ['pets', { pets: [], thumbs: {}, refused_once: 'tabby' }, '"pets" must be { pets, thumbs, delay_ms?, refused_once? } with "thumbs" mapping a slug to a data URL'],
       ['pets', { pets: [], thumbs: { tabby: 7 } }, '"pets" must be { pets, thumbs, delay_ms?, refused_once? } with "thumbs" mapping a slug to a data URL'],
       ['assetFails', ' ', '"assetFails" must be the words a failed write gives'],
+      ['pictures', { research: 'not a picture' }, '"pictures" must map a profile to a PNG, JPEG or WebP data URL'],
+      ['runtimeCheck', { error: 'no key' }, '"runtimeCheck" must be { ok, provider?, model?, error? }'],
+      ['runtimeCheck', { ok: false, error: 7 }, '"runtimeCheck" must be { ok, provider?, model?, error? }'],
       ['oneshot', { text: 7 }, '"oneshot" must be { text?, error?, delay_ms? }'],
       ['oneshot', { delay_ms: 'soon' }, '"oneshot" must be { text?, error?, delay_ms? }'],
       ['connectors', { catalog: [], accounts: [], signInUrl: 'not a url' }, '"connectors" must be { catalog, accounts, signInUrl } with a unique slug on every app and an http(s) sign-in page']

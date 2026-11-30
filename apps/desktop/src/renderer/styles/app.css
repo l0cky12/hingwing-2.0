@@ -723,6 +723,10 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .bot-form :is(input, select, textarea):focus { outline: none; border-color: var(--signal); box-shadow: var(--ring); }
 .bot-form [aria-invalid] { border-color: var(--brick); }
 .bot-form .field-words { grid-column: 2; margin: 4px 0 0; font-size: var(--text-sm); color: var(--brick); }
+.bot-form .toggle { grid-column: 2; display: flex; align-items: center; gap: 10px; padding-top: 0; color: var(--ink); }
+.bot-form .toggle .switch { padding: 0; border: 0; background: var(--rule); }
+.bot-form .toggle .switch:checked { background: var(--signal); }
+.bot-form .field-hint { grid-column: 2; margin: 4px 0 0; font-size: var(--text-sm); color: var(--graphite); }
 .bot-form .form-refused, .pet-window .form-refused { margin: 0 0 4px; font-size: var(--text-sm); color: var(--brick); }
 .form-choices button:disabled { opacity: .45; }
 .form-waiting { margin: 0 auto 0 0; align-self: center; font-size: var(--text-sm); color: var(--graphite); }
@@ -1651,6 +1655,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .bots-refused { margin: 0; padding: 10px 20px 14px; font-size: var(--text-sm); color: var(--brick); border-top: 1px solid var(--rule); }
 .bots-warned { color: var(--caution); }
 .bots-warned span { display: block; }
+.bots-unready button { margin-top: 6px; padding: 3px 10px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-sm); }
 .new-holder { display: contents; }
 .new-holder > button[aria-expanded="true"] { background: var(--sheet); color: var(--ink); }
 .new-menu { top: 50px; right: 12px; min-width: 210px; }

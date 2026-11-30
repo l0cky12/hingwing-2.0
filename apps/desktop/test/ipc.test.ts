@@ -40,6 +40,8 @@ const HELD = { id: 'held-1' as AttachmentId, name: 'error.png', kind: 'image' as
 const itemsOf = (session: Session) => (session.run.state === 'running' ? session.run.turn.items : [])
 const patchPush = (rev: number, before: Session, after: Session): Push<typeof topic> => ({ topic, rev, patch: sessionPatch(before, after) })
 
+const FRESH = { from: 'fresh', skills: true, shareKeys: true }
+
 describe('applyPush', () => {
   it('rebuilds every moment of the errand from the one before, keeping untouched items by reference', () => {
     for (let index = 1; index < moments.length; index++) {
@@ -162,12 +164,21 @@ describe('validators', () => {
   it('keep the four fields of a new bot, and the bot whose models are listed or null for the socket\'s own', () => {
     const model = { id: 'careful-large', provider: 'acme', providerName: 'Acme' }
     const draft = { name: 'Rae', description: '', model, persona: 'You write short reports.\n' }
-    expect(parseCommand({ do: 'createBot', draft: { ...draft, extra: 1, model: { ...model, price: 9 } }, picture: null, extra: 1 })).toEqual({ do: 'createBot', draft, picture: null })
-    expect(parseCommand({ do: 'createBot', draft: { ...draft, model: null }, picture: null })).toEqual({ do: 'createBot', draft: { ...draft, model: null }, picture: null })
+    expect(parseCommand({ do: 'createBot', draft: { ...draft, extra: 1, model: { ...model, price: 9 } }, picture: null, start: FRESH, extra: 1 })).toEqual({ do: 'createBot', draft, picture: null, start: FRESH })
+    expect(parseCommand({ do: 'createBot', draft: { ...draft, model: null }, picture: null, start: FRESH })).toEqual({ do: 'createBot', draft: { ...draft, model: null }, picture: null, start: FRESH })
     expect(parseCommand({ do: 'botModels', bot: null, extra: 1 })).toEqual({ do: 'botModels', bot: null })
     expect(parseCommand({ do: 'botModels', bot: 'research' })).toEqual({ do: 'botModels', bot: 'research' })
     expect(parseCommand({ do: 'configStamp', bot: null, extra: 1 })).toEqual({ do: 'configStamp', bot: null })
     expect(parseCommand({ do: 'configStamp', bot: 'research' })).toEqual({ do: 'configStamp', bot: 'research' })
+  })
+
+  it('keep where a new bot starts, and the bot a copy is made of', () => {
+    const draft = { name: 'Rae', description: '', model: null, persona: '' }
+    const fromBot = { from: 'bot', bot: 'research', shareKeys: false }
+    expect(parseCommand({ do: 'createBot', draft, picture: null, start: { ...fromBot, skills: false, extra: 1 } })).toEqual({ do: 'createBot', draft, picture: null, start: fromBot })
+    expect(parseCommand({ do: 'createBot', draft, picture: null, start: { from: 'fresh', skills: false, shareKeys: true } }))
+      .toEqual({ do: 'createBot', draft, picture: null, start: { from: 'fresh', skills: false, shareKeys: true } })
+    expect(parseCommand({ do: 'duplicateBot', bot: 'research', extra: 1 })).toEqual({ do: 'duplicateBot', bot: 'research' })
   })
 
   it("keep the bot of the Models page and the model or backup picked for it", () => {
@@ -181,9 +192,9 @@ describe('validators', () => {
 
   it("keep a new bot's picture typed by its bytes, and the calls that draw a picture and list pets", () => {
     const draft = { name: 'Rae', description: '', model: null, persona: '' }
-    expect(parseCommand({ do: 'createBot', draft, picture: PICTURE })).toEqual({ do: 'createBot', draft, picture: PICTURE })
+    expect(parseCommand({ do: 'createBot', draft, picture: PICTURE, start: FRESH })).toEqual({ do: 'createBot', draft, picture: PICTURE, start: FRESH })
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]).toString('base64')
-    expect(parseCommand({ do: 'createBot', draft, picture: `data:image/png;base64,${jpeg}` })).toEqual({ do: 'createBot', draft, picture: `data:image/jpeg;base64,${jpeg}` })
+    expect(parseCommand({ do: 'createBot', draft, picture: `data:image/png;base64,${jpeg}`, start: FRESH })).toEqual({ do: 'createBot', draft, picture: `data:image/jpeg;base64,${jpeg}`, start: FRESH })
     expect(parseCommand({ do: 'canGeneratePicture', extra: 1 })).toEqual({ do: 'canGeneratePicture' })
     expect(parseCommand({ do: 'canDeleteBots', extra: 1 })).toEqual({ do: 'canDeleteBots' })
     expect(parseCommand({ do: 'deleteBot', bot: 'editor', yes: true })).toEqual({ do: 'deleteBot', bot: 'editor' })
@@ -407,6 +418,11 @@ describe('validators', () => {
     ['a new bot whose model is not a model', { do: 'createBot', draft: { name: 'Rae', description: '', model: { id: 'm' }, persona: '' } }],
     ['a new bot whose model is left out', { do: 'createBot', draft: { name: 'Rae', description: '', persona: '' } }],
     ['a new bot with no draft', { do: 'createBot', picture: null }],
+    ['a new bot with no start', { do: 'createBot', draft: { name: 'Rae', description: '', model: null, persona: '' }, picture: null }],
+    ['a new bot started from no bot', { do: 'createBot', draft: { name: 'Rae', description: '', model: null, persona: '' }, picture: null, start: { from: 'bot', bot: ' ', shareKeys: true } }],
+    ['a fresh bot with no skills choice', { do: 'createBot', draft: { name: 'Rae', description: '', model: null, persona: '' }, picture: null, start: { from: 'fresh', shareKeys: true } }],
+    ['a new bot with no keys choice', { do: 'createBot', draft: { name: 'Rae', description: '', model: null, persona: '' }, picture: null, start: { from: 'fresh', skills: true } }],
+    ['a copy of no bot', { do: 'duplicateBot', bot: '' }],
     ['a bot made from a template that is not one', { do: 'createFromTemplate', template: 'cook', answers: { name: 'Ledger', folder: '', time: '' }, picture: PICTURE }],
     ['a bot made from a template with an answer left out', { do: 'createFromTemplate', template: 'bot-builder', answers: { name: 'Ledger', folder: '' }, picture: PICTURE }],
     ['a bot made from a template with an answer that is not text', { do: 'createFromTemplate', template: 'bot-builder', answers: { name: 'Ledger', folder: 7, time: '' }, picture: PICTURE }],
@@ -747,7 +763,7 @@ describe('validators', () => {
     expect(Object.keys(validators).sort()).toEqual([
       'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkUpdate', 'checkpointDiff',
       'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
-      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
+      'dismissToast', 'done', 'drawBotPicture', 'duplicateBot', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
       'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',

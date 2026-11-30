@@ -1,4 +1,5 @@
-import type { Bot, BotCreated, BotDetails, BotDraft, BotId, ModelMenu, SessionId } from '@highwing/hermes/domain'
+import type { Bot, BotCreated, BotDetails, BotDraft, BotId, BotStart, ModelMenu, SessionId } from '@highwing/hermes/domain'
+import { botsIn } from '@highwing/hermes/domain'
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { editRoutine, pickBotPicture, run, runAt, useTopic } from '../store'
 import { Avatar } from './Avatar'
@@ -129,15 +130,16 @@ function OpenPanel({ bot, details, onClose }: { readonly bot: Bot; readonly deta
     setMaking('loading')
     void run({ do: 'botModels', bot: null }).then(outcome => { if (outcome.ok) setMaking(held => held && outcome.value) })
   }
-  const create = async (draft: BotDraft, picture: string) => {
-    const outcome = await run({ do: 'createBot', draft, picture })
+  const create = async (draft: BotDraft, picture: string, start: BotStart) => {
+    const outcome = await run({ do: 'createBot', draft, picture, start })
     if (outcome.ok) setMade(outcome.value)
     return outcome
   }
   const tabs = <TabRow tabs={TABS} selected={tab} onSelect={setTab} />
-  const warned = made !== null && made.warnings.length > 0 && (
+  const warned = made !== null && (made.warnings.length > 0 || made.unready !== null) && (
     <p className="form-refused bots-warned" role="status">
       {made.warnings.map((warning, at) => <span key={at}>Hermes made {made.bot}, with a warning: {warning}</span>)}
+      {made.unready !== null && <span>{made.bot} has no model it can use yet. {made.unready}</span>}
     </p>
   )
   return (
@@ -156,7 +158,7 @@ function OpenPanel({ bot, details, onClose }: { readonly bot: Bot; readonly deta
         )}
         {...BOT_EDIT_CALLS} onClose={onClose}
       />
-      {making !== null && <NewBotForm problemOf={name => nameProblem(name, bots)} models={making} looks={LOOKS} onCreate={create} onDrawPicture={drawBotPicture} onClose={() => setMaking(null)} />}
+      {making !== null && <NewBotForm problemOf={name => nameProblem(name, bots)} sources={bots?.state === 'listed' ? botsIn(bots.roster) : []} models={making} looks={LOOKS} onCreate={create} onDrawPicture={drawBotPicture} onClose={() => setMaking(null)} />}
     </>
   )
 }

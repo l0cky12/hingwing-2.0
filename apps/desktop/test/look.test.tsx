@@ -239,8 +239,8 @@ describe('the New bot form', () => {
   })
 
   it('starts on the Auto face of a blank name, with every field of the form after it', () => {
-    const drawn = renderToStaticMarkup(<NewBotForm problemOf={() => null} models={MODELS} looks={CALLS} onCreate={async () => ({ ok: false, refusal: { kind: 'rejected', message: 'no' } })} onDrawPicture={async () => ({ ok: true, value: 'kept' })} onClose={() => {}} />)
+    const drawn = renderToStaticMarkup(<NewBotForm problemOf={() => null} sources={[]} models={MODELS} looks={CALLS} onCreate={async () => ({ ok: false, refusal: { kind: 'rejected', message: 'no' } })} onDrawPicture={async () => ({ ok: true, value: 'kept' })} onClose={() => {}} />)
     expect(drawn).toContain(faceSvg(shapeFor('auto', ''), 'slate', 64))
-    expect(drawn.match(/<label[^>]*>([^<]*)</g)?.map(label => label.replace(/<label[^>]*>|</g, ''))).toEqual(['Name', 'Description', 'Model', 'Persona'])
+    expect(drawn.match(/<label[^>]*>([^<]*)</g)?.map(label => label.replace(/<label[^>]*>|</g, ''))).toEqual(['Name', 'Description', 'Model', 'Persona', 'Start from', '', ''])
   })
 })
