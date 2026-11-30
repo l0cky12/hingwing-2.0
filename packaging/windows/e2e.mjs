@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -48,7 +48,7 @@ const psJson = script => {
 }
 
 const uninstallEntry = () => psJson(
-  "Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -eq 'Highwing' | Select-Object DisplayVersion, InstallLocation, QuietUninstallString"
+  "Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -eq 'Highwing' | Select-Object DisplayVersion, QuietUninstallString"
 )
 const machineEntry = () => psJson(
   "Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Highwing' | Select-Object DisplayName"
@@ -143,7 +143,9 @@ run(a.setup, ['/S'])
 const installed = uninstallEntry()
 proved(installed !== null, 'the installer wrote an uninstall entry under HKCU')
 provedEqual(installed.DisplayVersion, A, 'the HKCU uninstall entry has the installed version')
-const installDir = resolve(installed.InstallLocation)
+const uninstaller = /^"([^"]+)"/.exec(installed.QuietUninstallString)?.[1]
+proved(uninstaller !== undefined && existsSync(uninstaller), `the uninstall entry names an uninstaller that exists (${uninstaller})`)
+const installDir = dirname(uninstaller)
 proved(installDir.toLowerCase().startsWith(`${resolve(PROGRAMS).toLowerCase()}${sep}`), `the app is installed per user under ${PROGRAMS} (${installDir})`)
 proved(!installDir.toLowerCase().startsWith(resolve(ProgramFiles).toLowerCase()), 'the app is not under Program Files')
 proved(machineEntry() === null, 'nothing was registered for all users under HKLM')
