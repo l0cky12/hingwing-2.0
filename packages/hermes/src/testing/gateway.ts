@@ -10,7 +10,7 @@ import type { SessionEvent } from '../domain/reduce'
 import { APPROVAL_MODES, type ApprovalMode } from '../domain/session'
 import { GATEWAY_PROTOCOL, type Clock, type Reach } from '../wire/link'
 import { parseEvent } from '../wire/parse'
-import { BACKUP_KEYS, MASKED, type ChatSeed, type Fixture, type FixtureStep, type PluginSeed, type Reads } from './fixture'
+import { BACKUP_KEYS, MASKED, type ChatSeed, type Fixture, type FixtureStep, type PluginSeed, type Reads, type RelayScript } from './fixture'
 import { launchBookOf, type MemoryBook } from './memory-book'
 import { checkParams } from './params'
 import type { ProfileRegistry } from './profile-rest'
@@ -964,7 +964,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     if (typeof id !== 'string' || !/^[0-9a-f]{32,64}$/.test(id) || typeof message !== 'string' || message.trim() === '') throw new Refused('invalid_params')
     const script = gateway.fixture.header.relay?.[routed] ?? { refuse: 'runtime_unavailable' }
     if ('refuse' in script) throw new Refused(script.refuse)
-    return gateway.deliver(routed, id, message, script.reply, script.delay_ms ?? 0)
+    return gateway.deliver(routed, id, message, script)
   },
   'image.attach_bytes': (gateway, socket, params, routed) => {
     const reason = attached(gateway, socket, params, routed)
@@ -1104,6 +1104,7 @@ export class ScriptedGateway {
   private readonly receipts = new Map<string, { readonly digest: string; readonly result: Obj }>()
   /** delivery id -> the receipt `bot_relay.deliver` answers for it now. */
   private readonly deliveries = new Map<string, Obj>()
+  private readonly deliveryAsks = new Map<string, number>()
   private readonly seeded: readonly EchoChat[]
   private readonly storyIsBotChatOf: string | null
   private readonly afterReply: (() => void)[] = []
@@ -1993,8 +1994,15 @@ export class ScriptedGateway {
    * The receipt of delivery `id`. Its first `deliver` admits it and answers `claimed`, and the same id asked again answers
    * the receipt as it is now, `settled` with the reply once the turn ended (`_receipt_answer`, gateway/session_bot.py:836-848).
    * Another message, or another profile, under that id is refused as `admission_conflict` (`_require_same_delivery`).
+   * The ask that `drop_ask` names closes every socket and gets no answer.
    */
-  deliver(routed: string, id: string, message: string, reply: string, ms: number): Obj {
+  deliver(routed: string, id: string, message: string, { reply, delay_ms: ms = 0, drop_ask: dropAsk }: Extract<RelayScript, { reply: string }>): Obj | Later {
+    const asks = (this.deliveryAsks.get(id) ?? 0) + 1
+    this.deliveryAsks.set(id, asks)
+    if (asks === dropAsk) {
+      this.closeAll(1006)
+      return new Later(0, null)
+    }
     const held = this.deliveries.get(id)
     if (held !== undefined) {
       if (held.message !== message || held.profile_home !== `/fixture/profiles/${routed}`) throw new Refused('admission_conflict')
