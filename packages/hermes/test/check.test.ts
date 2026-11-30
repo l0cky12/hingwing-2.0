@@ -152,6 +152,15 @@ describe('checkTarget, against the fake host', () => {
     expect(held.calls).toEqual(['gateway tickets --probe --json', 'gateway tickets --probe --json'])
   })
 
+  it.runIf(process.platform !== 'win32')('finds the Hermes the installer put in ~/.local/bin when PATH lacks that folder', async () => {
+    const held = await host('ok')
+    const home = tempDir('highwing-home-')
+    held.moveTool('hermes', join(home, '.local', 'bin', 'hermes'))
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('PATH', held.bin)
+    await expect(checkTarget({ kind: 'local' }, { signal: new AbortController().signal, onStep: () => {} })).resolves.toEqual({ ok: true })
+  })
+
   it('runs the first Tailscale this computer has, past a place with none', async () => {
     const held = await host('ok')
     const installed = join(tempDir('highwing-programs-'), 'Tailscale', 'tailscale')
