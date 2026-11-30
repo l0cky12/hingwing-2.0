@@ -2,7 +2,7 @@ import type { SideId } from '@highwing/hermes/domain'
 import type { ThreadView, TurnView } from '@highwing/thread'
 import { describe, expect, it } from 'vitest'
 import { FOLLOWING, jumpWords, placeAfter, progressOf } from '../src/renderer/chat/place'
-import type { SideRow } from '../src/renderer/chat/sides'
+import type { SideRow } from '../src/renderer/chat/sides-model'
 
 const turn = (key: string, nodes: number, end: TurnView['end']['kind'] = 'done') =>
   ({ key, request: null, nodes: Array.from({ length: nodes }, (_, index) => ({ kind: 'notice', key: `n${index}`, tone: 'info', text: '' })), end: { kind: end, words: '' } }) as unknown as TurnView

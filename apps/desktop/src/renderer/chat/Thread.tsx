@@ -18,7 +18,7 @@ import { NewestPagesContext, Pages } from './Pages'
 import { placeByTurn } from './relays'
 import { shownWork } from './show-work'
 import { SideTurn } from './Sides'
-import type { SideRow } from './sides'
+import type { SideRow } from './sides-model'
 import { cx, Elapsed, Stat, Step } from './Step'
 import { Markdown, PhraseText } from './text'
 

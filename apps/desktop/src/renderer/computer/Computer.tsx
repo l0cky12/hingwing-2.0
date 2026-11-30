@@ -3,7 +3,7 @@ import type { BotId, Control, Screen, ScreenView } from '@highwing/hermes/domain
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { blobUrlOf } from '../bots/pictures'
 import { Epoch, run, useTopic } from '../store'
-import { CARD_WORDS, closeComputer, closedWords, CONTROL_WORDS, failedWords, pressOf, showComputer, stepFixOf, stoppedWords, useComputerShown, WAIT_WORDS } from './computer'
+import { CARD_WORDS, closeComputer, closedWords, CONTROL_WORDS, failedWords, pressOf, showComputer, stepFixOf, stoppedWords, useComputerShown, WAIT_WORDS } from './computer-model'
 import { askForPort, portSocket } from './port'
 
 const close = () => closeComputer()

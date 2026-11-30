@@ -1,6 +1,6 @@
 import type { Activity } from '@highwing/hermes/domain'
 import type { ThreadView } from '@highwing/thread'
-import type { SideRow } from './sides'
+import type { SideRow } from './sides-model'
 
 export type Place =
   | { readonly kind: 'following' }

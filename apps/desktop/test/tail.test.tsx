@@ -2,7 +2,7 @@ import type { BotId, Relay, RelayId, SideId, TurnId } from '@highwing/hermes/dom
 import type { ThreadView, TurnView } from '@highwing/thread'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { SideRow } from '../src/renderer/chat/sides'
+import type { SideRow } from '../src/renderer/chat/sides-model'
 import { drawnOf, TAIL, useTail, type Drawn } from '../src/renderer/chat/tail'
 import { Thread } from '../src/renderer/chat/Thread'
 
