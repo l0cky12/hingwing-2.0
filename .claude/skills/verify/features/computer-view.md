@@ -25,5 +25,5 @@ While the agent of the open chat's bot uses its screen, a card above the compose
 
 ## Gotchas
 
-- A fixture has no screen to stream, so the live view always closes with "Highwing couldn't reach the screen." The live view needs a real Hermes whose screen runs: `display.start` for the profile, then the app on a saved local target. No harness option drives the real `hermes`, by design. Stop the screen again with `display.stop` when it was off before.
+- A fixture has no screen to stream, so the live view always closes with "Highwing couldn't reach the screen." The live view needs a real Hermes whose screen runs: `display.start` for the profile, then the app on a saved local target, or a `--ssh-host` run that reaches it over ssh. Stop the screen again with `display.stop` when it was off before.
 - noVNC draws JPEG and PNG rectangles from `data:` URLs, which the window's policy refuses. The view draws them from `blob:` URLs instead. A live screen that stays dark gray means that path broke: count the canvas's colors.

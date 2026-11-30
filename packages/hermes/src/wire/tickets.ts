@@ -220,7 +220,7 @@ export function callWith(run: RunHermes, forward: Forward): CallHermes {
     const minted = await httpTicket(run, ticketAsk(ask))
     const { path, json } = profiled(ask)
     const ms = ask.ms ?? READ_MS
-    return sendWithTicket(await forward(minted.origin, ms), minted.ticket, { method: ask.method, path, json, ms })
+    return sendWithTicket(await forward(minted.origin, ms), minted.ticket, { method: ask.method, path, json, ms, maxBytes: ask.maxBytes })
   }
 }
 

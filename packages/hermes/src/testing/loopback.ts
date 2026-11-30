@@ -3,15 +3,16 @@
  * `/api/ws` (gateway/run_api.py:466-496). The client reaches it through the real `dialWith`.
  * A request that carries a `native-http` ticket meets the gate of hermes_cli/dashboard_auth/native_http.py:
  * one ticket, no `Origin`, used once and within 30 s, and any profile it names the one the ticket was minted for.
- * It then reaches `/api/config`, served from the scripted gateway's command rules, and `/api/fs/download`, served from the
- * fixture header's `files` when it has them.
+ * It then reaches `/api/config`, served from the scripted gateway's command rules, `/api/fs/download`, served from the
+ * fixture header's `files` when it has them, and `/api/media` and `/api/fs/read-data-url`, served from its `media`.
  */
 import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { DOWNLOAD_PATH } from '../wire/download'
+import { FAR_IMAGE_ROUTES } from '../wire/far-image'
 import { GATEWAY_PROTOCOL, TICKET_PREFIX, type Clock, type Endpoint, type Reach } from '../wire/link'
-import { downloadAnswer, sendDownload, type Drive } from './files'
+import { downloadAnswer, imageAnswer, sendDownload, type Drive, type Media } from './files'
 import { ABNORMAL_CLOSE, type ScriptedGateway } from './gateway'
 import { configCall } from './rules'
 import { taskModelsCall } from './task-models'
@@ -52,6 +53,8 @@ export interface Loopback {
   readonly rules: ScriptedGateway['rules']
   /** The fixture header's `files` and the chats that own them, which `/api/fs/download` serves. null: a Hermes with no such route. */
   readonly drive: Drive | null
+  /** The fixture header's `media`, which `/api/media` and `/api/fs/read-data-url` serve, and the HERMES_HOME a profile's request runs in. null: the launch profile's. */
+  readonly images: { readonly media: Media; homeOf(profile: string | null): string }
   /** The gateway's HTTP listener, as a hello names it, and a single-use `native-http` ticket for it. `profile` null: the profile the gateway launched in. */
   readonly http: { readonly origin: string; mint(profile: string | null): string }
   readonly upgrades: readonly Upgrade[]
@@ -74,8 +77,10 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock): Promise<
   const upgrades: Upgrade[] = []
   let front = NO_FRONT
 
-  const { files, chats = {} } = gateway.fixture.header
+  const { files, chats = {}, describe, media = {} } = gateway.fixture.header
   const drive = files === undefined ? null : { files, chats }
+  const launchHome = describe !== null && typeof describe === 'object' && 'profile_id' in describe ? String(describe.profile_id).replace(/\/+$/, '') : '/fixture'
+  const images: Loopback['images'] = { media, homeOf: profile => (profile === null || profile === gateway.home ? launchHome : `${launchHome}/profiles/${profile}`) }
   const httpLive = new Map<string, { readonly expires: number; readonly profile: string | null }>()
   const redeemHttp = (ticket: string | undefined) => {
     const held = ticket === undefined ? undefined : httpLive.get(ticket)
@@ -134,7 +139,8 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock): Promise<
     if (!named.every(value => ownProfile(value, grant.profile))) return answer(response, 403, { detail: 'profile_scope_mismatch' })
     if (request.method === 'GET' && pathname === DOWNLOAD_PATH && drive !== null) return sendDownload(response, downloadAnswer(drive, searchParams, grant.profile ?? gateway.home))
     const ask = { method: request.method ?? 'GET', path: pathname, profile: grant.profile ?? gateway.home, json }
-    const reply = taskModelsCall(gateway.taskModels, ask) ?? configCall(gateway.rules, ask)
+    const image = request.method === 'GET' ? FAR_IMAGE_ROUTES.find(route => route.path === pathname) : undefined
+    const reply = taskModelsCall(gateway.taskModels, ask) ?? configCall(gateway.rules, ask) ?? (image === undefined ? null : imageAnswer(media, image.path, searchParams, images.homeOf(grant.profile)))
     if (reply === null) return answer(response, 404, { detail: 'Not Found' })
     answer(response, reply.status, reply.body)
   }
@@ -163,6 +169,7 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock): Promise<
     upgrades,
     rules: gateway.rules,
     drive,
+    images,
     port,
     front: webapp => { front = webapp },
     http: {

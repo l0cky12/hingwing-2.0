@@ -5,6 +5,7 @@
 import type { ServerResponse } from 'node:http'
 import { fileNameOf } from '../domain/library'
 import { downloadAsk, downloadedOf, type Download } from '../wire/download'
+import { MEDIA_PATH, type FAR_IMAGE_ROUTES } from '../wire/far-image'
 import { profiled } from '../wire/link'
 import type { ChatSeed } from './fixture'
 
@@ -45,4 +46,36 @@ export function fixtureDownload(files: FarFiles | undefined, chats: Drive['chats
     const header = (name: string) => (name === 'content-disposition' && 'bytes' in answer ? `attachment; filename="${answer.name}"` : null)
     return downloadedOf({ status: answer.status, header, body: (async function* () { yield bytes })() }, file)
   }
+}
+
+/** The fixture header's `media`: absolute path, or web address, -> the bytes in base64. */
+export type Media = Readonly<Record<string, string>>
+
+/** The image types `GET /api/media` serves, by suffix (files.py:73-76). */
+const MEDIA_TYPES: Readonly<Record<string, string>> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon'
+}
+const suffixOf = (path: string) => /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase() ?? ''
+
+/** The folders `GET /api/media` reads, under the home of the profile the request runs as (files.py:533-544). */
+const mediaRoots = (home: string) => ['images', 'screenshots', 'cache'].map(folder => `${home}/${folder}/`)
+
+type JsonAnswer = { readonly status: number; readonly body: unknown }
+const detail = (status: number, words: string): JsonAnswer => ({ status, body: { detail: words } })
+
+/**
+ * Hermes's two routes that answer a file of its machine as a base64 data URL, over the header's `media`. `home`: the HERMES_HOME
+ * of the profile the request runs as. `/api/media` checks the suffix, then the folder, then the file (files.py:555-576).
+ * `/api/fs/read-data-url` reads any file there is and names its type by its suffix (files.py:1385-1422).
+ */
+export function imageAnswer(media: Media, route: (typeof FAR_IMAGE_ROUTES)[number]['path'], query: URLSearchParams, home: string): JsonAnswer {
+  const path = query.get('path') ?? ''
+  const held = path.startsWith('/') && Object.hasOwn(media, path) ? media[path] : undefined
+  const type = MEDIA_TYPES[suffixOf(path)]
+  if (route === MEDIA_PATH) {
+    if (type === undefined) return detail(415, 'Unsupported media type')
+    if (!mediaRoots(home).some(root => path.startsWith(root))) return detail(403, 'Path outside media roots')
+    return held === undefined ? detail(404, 'File not found') : { status: 200, body: { data_url: `data:${type};base64,${held}` } }
+  }
+  return held === undefined ? detail(404, 'File not found') : { status: 200, body: { dataUrl: `data:${type ?? 'application/octet-stream'};base64,${held}` } }
 }

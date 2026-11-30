@@ -339,8 +339,20 @@ no turn runs goes into `Session.interlude`, and never opens a turn.
 - A notice with a time to live (`kind: "ttl"`) that Highwing hears through
   replay is dropped, because its time runs on this client's clock.
 - No gateway method returns a tool image's bytes. Main's one image loader,
-  `apps/desktop/src/main/images.ts`, reads the file only when Hermes runs on
-  this computer, and only for a path a finished tool of the watched chat named.
+  `apps/desktop/src/main/images.ts`, reads only a path a finished tool of the
+  watched chat named. It reads the file from disk when Hermes runs on this
+  computer. For a Hermes on another machine or at a web address it asks
+  Hermes's HTTP API as the chat's bot, with the credential the download route
+  uses (see [A bot's Library](#a-bots-library)):
+
+  | Route | When |
+  | --- | --- |
+  | `GET /api/media?path=` | First. It answers `{data_url}` for an image under the `images`, `screenshots` and `cache` folders of the profile the request runs as, which is where `computer_use` saves a screenshot (`hermes_cli/web_routers/files.py:555-576`) |
+  | `GET /api/fs/read-data-url?path=` | Only when the first route answers 403 or 415, as for a file under `/tmp`, or 404 `No such API endpoint` from a Hermes without it. It answers `{dataUrl}` (`hermes_cli/web_routers/files.py:1385-1422`) |
+
+  A Hermes with neither route, or one that mints no `native-http` ticket, shows
+  "Couldn't load this image." Highwing keeps an image only up to 10 MiB and
+  only when its bytes are a PNG, JPEG, GIF, WebP or AVIF.
 
 ## What Hermes asks
 

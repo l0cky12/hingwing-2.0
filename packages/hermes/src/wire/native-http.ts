@@ -1,5 +1,5 @@
 import { request, type IncomingMessage } from 'node:http'
-import type { HttpAnswer } from './link'
+import { bodyWithin, type HttpAnswer } from './link'
 
 function jsonOf(text: string): unknown {
   try {
@@ -17,6 +17,8 @@ export interface TicketRequest {
   /** How long the gateway has to answer, its body included. */
   readonly ms: number
   readonly signal?: AbortSignal | undefined
+  /** The longest body `sendWithTicket` reads. */
+  readonly maxBytes?: number | undefined
 }
 
 /**
@@ -48,7 +50,9 @@ export function askWithTicket(origin: string, ticket: string, { method, path, js
 /** The same request, with the gateway's answer read as JSON. */
 export async function sendWithTicket(origin: string, ticket: string, asked: TicketRequest): Promise<HttpAnswer> {
   const response = await askWithTicket(origin, ticket, asked, 'application/json')
-  const chunks: Buffer[] = []
-  for await (const chunk of response) chunks.push(chunk as Buffer)
-  return { status: response.statusCode ?? 0, body: jsonOf(Buffer.concat(chunks).toString('utf8')) }
+  try {
+    return { status: response.statusCode ?? 0, body: jsonOf(await bodyWithin(response, asked.maxBytes)) }
+  } finally {
+    response.destroy()
+  }
 }

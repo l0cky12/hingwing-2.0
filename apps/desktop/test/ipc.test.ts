@@ -821,6 +821,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
       listener(moments[0]!)
       return () => { emit = () => {} }
     },
+    botOf: (id: unknown) => (id === fixture.header.sessionId ? 'rae' : null),
     watchSkills: (listener: (library: SkillLibrary) => void) => {
       listener({ state: 'reading', bot: null })
       return () => {}
@@ -1519,16 +1520,60 @@ describe('saving and copying a picture the window holds', () => {
 describe('the image call', () => {
   const asked = { kind: 'tool', sessionId: fixture.header.sessionId, path: '/tmp/shot.png' }
 
-  it('judges a tool image against the session this window watches, and says a pinned connection is local', async () => {
+  it('judges a tool image against the session this window watches, and says a pinned connection reads it here', async () => {
     const rig = harness()
     rig.listeners.get(CHANNEL.watch)!(rig.event(), 1, topic)
     rig.emit(moments[3]!)
     const call = rig.handlers.get(CHANNEL.image)!
     await expect(call(rig.event(), asked)).resolves.toEqual({ ok: false })
-    expect(rig.loaded).toEqual([{ request: asked, context: { session: moments[3], local: true } }])
+    expect(rig.loaded).toEqual([{ request: asked, context: { session: moments[3], host: { at: 'here' } } }])
   })
 
-  it('says not local for a session a remote Hermes served after the connection moves to this computer, until the window watches it again', async () => {
+  it("says a remote Hermes's session is read from its machine, as the chat's bot", async () => {
+    const rig = harness(switchable)
+    rig.listeners.get(CHANNEL.watch)!(rig.event(), 1, topic)
+    rig.emit(moments[3]!)
+    await rig.handlers.get(CHANNEL.image)!(rig.event(), asked)
+    expect(rig.loaded).toEqual([{ request: asked, context: { session: moments[3], host: { at: 'far', bot: 'rae', call: expect.any(Function) } } }])
+  })
+
+  it('reads a far image on the route of the connection that served the session, after the window moves to another', async () => {
+    let routes = 0
+    let owner: ConnectionOwner | undefined
+    const rig = harness(hermes => (owner = ownConnection({
+      loaded: savedAt({ kind: 'remote', host: 'box' as SshHost }),
+      save: async () => {},
+      check: async () => ({ ok: true }),
+      routeFor: () => {
+        const route = ++routes
+        return { dial: async () => { throw new Error('the test never dials') }, transcribe: HEARD, call: async () => ({ status: 200, body: { route } }), dispose: () => {} } as unknown as PickedRoute
+      },
+      newId: () => 'server-2' as ServerId,
+      open: () => ({ ...hermes, close: async () => {} }),
+      armIntro: async () => {}
+    })))
+    rig.listeners.get(CHANNEL.watch)!(rig.event(), 1, topic)
+    rig.emit(moments[3]!)
+    await rig.handlers.get(CHANNEL.image)!(rig.event(), asked)
+    const host = rig.loaded[0]!.context.host
+    if (host?.at !== 'far') throw new Error('expected a far machine')
+
+    await owner!.run({ do: 'editTarget' })
+    await owner!.run({ do: 'checkTarget', target: { kind: 'remote', host: 'other' as SshHost }, into: 'replace' })
+    await new Promise(resolve => setImmediate(resolve))
+    const ask = { method: 'GET', path: '/api/media', profile: null } as const
+    await expect(owner!.call(ask)).resolves.toEqual({ status: 200, body: { route: 2 } })
+    await expect(host.call(ask)).resolves.toEqual({ status: 200, body: { route: 1 } })
+  })
+
+  it('names no machine for a web image', async () => {
+    const rig = harness(switchable)
+    const web = { kind: 'web', url: 'https://example.com/c.png' }
+    await rig.handlers.get(CHANNEL.image)!(rig.event(), web)
+    expect(rig.loaded).toEqual([{ request: web, context: { session: undefined, host: null } }])
+  })
+
+  it('names no machine for a session a remote Hermes served after the connection moves to this computer, until the window watches it again', async () => {
     let owner: ConnectionOwner | undefined
     const rig = harness(hermes => (owner = switchable(hermes)))
     rig.listeners.get(CHANNEL.watch)!(rig.event(), 1, topic)
@@ -1538,12 +1583,12 @@ describe('the image call', () => {
     await new Promise(resolve => setImmediate(resolve))
     expect(owner!.setup.get()).toMatchObject({ at: 'saved', live: { target: { kind: 'local' } } })
     await rig.handlers.get(CHANNEL.image)!(rig.event(), asked)
-    expect(rig.loaded).toEqual([{ request: asked, context: { session: moments[3], local: false } }])
+    expect(rig.loaded).toEqual([{ request: asked, context: { session: moments[3], host: null } }])
 
     rig.listeners.get(CHANNEL.watch)!(rig.event(), 1, topic)
     rig.emit(moments[3]!)
     await rig.handlers.get(CHANNEL.image)!(rig.event(), asked)
-    expect(rig.loaded[1]).toEqual({ request: asked, context: { session: moments[3], local: true } })
+    expect(rig.loaded[1]).toEqual({ request: asked, context: { session: moments[3], host: { at: 'here' } } })
   })
 
   it('gives the loader no session for one this window does not watch', async () => {

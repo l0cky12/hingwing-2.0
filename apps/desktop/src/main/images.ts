@@ -1,21 +1,31 @@
-import type { Session } from '@highwing/hermes/domain'
+import { readFarImage, type CallHermes, type FarBytes, type FarImage } from '@highwing/hermes'
+import type { BotId, Session } from '@highwing/hermes/domain'
 import { readFile, stat } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, win32 } from 'node:path'
 import type { ImageOutcome, ImageRequest, ImageType } from '../ipc-contract'
 import { itemsOf } from './files'
+import { perKey } from './inline-page'
 
 export const IMAGE_CAP = 10 * 1024 * 1024
 const WEB_TIMEOUT_MS = 15_000
+export const FAR_READS_AT_ONCE = 4
 
 export interface ImageDeps {
   fetchWeb(url: string, signal: AbortSignal): Promise<Response>
   readLocal(path: string, cap: number): Promise<Uint8Array | 'too-big' | 'missing'>
+  readFar(call: CallHermes, file: FarImage, cap: number): Promise<FarBytes>
   readonly cap: number
   readonly timeoutMs: number
 }
 
-/** What a request is judged against: the session the window watches, and whether Hermes runs on this machine. */
-export interface ImageContext { readonly session: Session | undefined; readonly local: boolean }
+/**
+ * The machine a session's Hermes runs on, which is where a path it names is read. `bot`: whose files Hermes is asked for.
+ * `call`: the route of the connection that served the session, so a read never reaches a server the window moved to meanwhile.
+ */
+export type Host = { readonly at: 'here' } | { readonly at: 'far'; readonly bot: BotId | null; readonly call: CallHermes }
+
+/** What a request is judged against: the session the window watches, and its Hermes's machine. `host` null: the live connection does not serve the session. */
+export interface ImageContext { readonly session: Session | undefined; readonly host: Host | null }
 
 /** An attachment's image is read from the attachment store, not here. */
 export interface ImageLoader { load(request: Exclude<ImageRequest, { kind: 'attachment' }>, context: ImageContext): Promise<ImageOutcome> }
@@ -97,16 +107,21 @@ const stepNamed = (session: Session, path: string) => {
   return false
 }
 
-async function loadTool(path: string, { session, local }: ImageContext, deps: ImageDeps): Promise<ImageOutcome> {
-  // On a remote machine the path names a file there, and a file here with the same name is not it.
-  if (!local || session === undefined || !isAbsolute(path) || !stepNamed(session, path)) return REFUSED
+/** A far path is absolute by that machine's rules, which may be Windows's. */
+const isAbsoluteOn = (host: Host, path: string) => (host.at === 'here' ? isAbsolute : win32.isAbsolute)(path)
+
+async function loadHosted(path: string, host: Host, deps: ImageDeps): Promise<ImageOutcome> {
+  if (!isAbsoluteOn(host, path)) return REFUSED
   try {
-    const bytes = await deps.readLocal(path, deps.cap)
+    const bytes = await (host.at === 'here' ? deps.readLocal(path, deps.cap) : deps.readFar(host.call, { path, bot: host.bot }, deps.cap))
     return typeof bytes === 'string' ? REFUSED : outcomeOf(bytes)
   } catch {
     return REFUSED
   }
 }
+
+const loadTool = async (path: string, { session, host }: ImageContext, deps: ImageDeps): Promise<ImageOutcome> =>
+  (host === null || session === undefined || !stepNamed(session, path) ? REFUSED : loadHosted(path, host, deps))
 
 export function imageLoader(deps: ImageDeps): ImageLoader {
   return {
@@ -178,13 +193,17 @@ export function desktopImageClipboard(electron: ClipboardElectron): ImageClipboa
 }
 
 export function desktopImageDeps(net: Pick<Electron.Net, 'fetch'>): ImageDeps {
+  const inTurn = perKey<'far'>(FAR_READS_AT_ONCE)
   return {
     fetchWeb: webFetch(net),
     readLocal: readLocalFile,
+    readFar: (call, file, cap) => inTurn('far', () => readFarImage(call, file, cap)),
     cap: IMAGE_CAP,
     timeoutMs: WEB_TIMEOUT_MS
   }
 }
+
+const NO_FAR_MACHINE: ImageDeps['readFar'] = async () => 'missing'
 
 /** A fixture run answers from the header's `media` and touches neither the network nor the disk. Sniffing and the cap still apply to these bytes. */
 export function fixtureImageDeps(media: Readonly<Record<string, string>> | undefined): ImageDeps {
@@ -198,6 +217,7 @@ export function fixtureImageDeps(media: Readonly<Record<string, string>> | undef
       const bytes = held(path)
       return bytes === null ? 'missing' : bytes.byteLength > cap ? 'too-big' : bytes
     },
+    readFar: NO_FAR_MACHINE,
     cap: IMAGE_CAP,
     timeoutMs: WEB_TIMEOUT_MS
   }
