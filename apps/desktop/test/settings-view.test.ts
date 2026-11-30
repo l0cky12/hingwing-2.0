@@ -16,6 +16,7 @@ describe('settingsViewOf with no search', () => {
     ['sounds', 'Sounds', 'The sound Highwing plays when a bot finishes, and whether it plays any.', ['mute', 'cue']],
     ['passwords', 'Password managers', 'The 1Password and Bitwarden logins each bot can use.', ['passwords']],
     ['permissions', 'Permissions', 'How Hermes asks before it runs a command, and which commands it always runs or never runs.', ['permissions', 'allowed', 'denied', 'add-rule']],
+    ['screen', 'Screen', 'The screen a bot uses to take screenshots, click and type. It runs on the machine Hermes runs on.', ['screen-auto-start']],
     ['keys', 'Keyboard shortcuts', 'Each shortcut, grouped by what it acts on, and where in Highwing it works.', [...SHORTCUTS.map(({ id }) => `key:${id}`)]],
     ['usage', 'Usage', 'What this Hermes reports of its use.', ['usage']],
     ['about', 'About', 'The versions of Highwing and of the Hermes it talks to.', ['about-app', 'about-hermes']]

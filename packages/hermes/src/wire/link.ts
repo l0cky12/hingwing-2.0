@@ -297,7 +297,7 @@ export type Served = CanonicalRpcMethods & Pick<RpcMethods,
   'vault.sources' | 'vault.list' | 'vault.source.set' | 'vault.unlock' | 'vault.lock' |
   'connectors.catalog' | 'connectors.accounts' | 'connectors.accounts.remove' | 'connectors.operation.status' |
   'mcp.servers.list' | 'mcp.servers.status' | 'mcp.servers.add' | 'mcp.servers.test' | 'mcp.servers.remove' | 'plugins.manage' | 'tools.list' |
-  'display.status' | 'display.thumbnail' | 'display.observe' | 'display.lease.acquire' | 'display.lease.release' | 'cli.exec' | 'voice.toggle'>
+  'display.status' | 'display.thumbnail' | 'display.observe' | 'display.lease.acquire' | 'display.lease.release' | 'display.start' | 'display.install' | 'cli.exec' | 'voice.toggle'>
 export type Method = keyof Served
 
 export type Requested = ServerRequestMap

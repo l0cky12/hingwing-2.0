@@ -80,3 +80,5 @@ export const transcribe = (recording: Recording) => window.highwing.transcribe(r
 export const editRoutine = (bot: BotId, routine: RoutineId, edit: RoutineEdit) => window.highwing.editRoutine(bot, routine, edit, epoch)
 export const commandRules = (bot: BotId | null) => window.highwing.commandRules(bot, epoch)
 export const editCommandRule = (bot: BotId | null, edit: RuleEdit) => window.highwing.editCommandRule(bot, edit, epoch)
+export const screenAutoStart = (bot: BotId | null) => window.highwing.screenAutoStart(bot, epoch)
+export const setScreenAutoStart = (bot: BotId | null, on: boolean) => window.highwing.setScreenAutoStart(bot, on, epoch)

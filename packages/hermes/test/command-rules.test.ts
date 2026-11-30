@@ -122,14 +122,14 @@ describe('the fake config of a profile', () => {
 
   it('answers the lists with approvals.mode and the rest of the config, as the real route does', () => {
     const book = new RuleBook(RULES, 'default')
-    expect(get(book)).toEqual({ status: 200, body: { command_allowlist: RULES.allow, approvals: { mode: 'manual', deny: RULES.deny }, display: { language: 'en' } } })
+    expect(get(book)).toEqual({ status: 200, body: { command_allowlist: RULES.allow, approvals: { mode: 'manual', deny: RULES.deny }, bot_desktop: { geometry: '1440x900', auto_start: false }, display: { language: 'en' } } })
   })
 
   it('replaces a list a PUT names, keeps every key it does not, and changes the token', () => {
     const book = new RuleBook(RULES, 'default')
     const before = book.stamp(null)
     expect(put(book, { approvals: { deny: ['git *'] } })).toEqual({ status: 200, body: { ok: true } })
-    expect(get(book)?.body).toEqual({ command_allowlist: RULES.allow, approvals: { mode: 'manual', deny: ['git *'] }, display: { language: 'en' } })
+    expect(get(book)?.body).toEqual({ command_allowlist: RULES.allow, approvals: { mode: 'manual', deny: ['git *'] }, bot_desktop: { geometry: '1440x900', auto_start: false }, display: { language: 'en' } })
     expect(book.stamp(null)).toBeGreaterThan(before)
   })
 

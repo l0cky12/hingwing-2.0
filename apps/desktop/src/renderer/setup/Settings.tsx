@@ -16,6 +16,7 @@ import { PasswordManagers } from './PasswordManagers'
 import { CommandRulesCard } from './Permissions'
 import type { CardSetup } from './screens'
 import { takeOpeningPage } from './settings-page'
+import { ScreenAutoStart } from './ScreenSettings'
 import { NOTICE_ROWS, PAGES, settingsViewOf, type Check, type Page, type RowId } from './settings-view'
 import { UNREPORTED, usageNeedsRead, usageView, type UsageAsk, type UsageView } from './usage-view'
 
@@ -31,6 +32,7 @@ const Key = () => <svg {...line(16, 1.8)}><circle cx="8" cy="15" r="4" /><path d
 const Shield = () => <svg {...line(16, 1.8)}><path d="M12 3 5 5.8v5.4c0 4.4 3 8 7 9.8 4-1.8 7-5.4 7-9.8V5.8z" /></svg>
 const Gauge = () => <svg {...line(16, 1.8)}><path d="M4 18a8 8 0 1 1 16 0" /><path d="m12 18 4-5" /></svg>
 const Pen = () => <svg {...line(16, 1.8)}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></svg>
+const Monitor = () => <svg {...line(16, 1.8)}><rect x="3.5" y="5" width="17" height="11.5" rx="1.5" /><path d="M9 20h6M12 16.5V20" /></svg>
 const Info = () => <svg {...line(16, 1.8)}><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></svg>
 const Quit = () => <svg {...line(15, 1.9)}><path d="M10 7V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2v-1" /><path d="M4 12h10M11 8.5 14.5 12 11 15.5" /></svg>
 const Tray = () => <svg {...line(15, 1.9)}><rect x="4" y="4" width="16" height="11" rx="2" /><path d="M3 20h18" /></svg>
@@ -38,7 +40,7 @@ const Wrench = () => <svg {...line(15, 1.9)}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l
 const List = () => <svg {...line(15, 1.9)}><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg>
 
 const PAGE_ICONS: { readonly [P in Page]: () => ReactNode } = {
-  connection: () => <Server size={16} width={1.8} />, models: Chip, appearance: Contrast, chat: Bubble, composer: Pen, window: WindowIcon, notifications: Bell, sounds: Speaker, passwords: Key, permissions: Shield,
+  connection: () => <Server size={16} width={1.8} />, models: Chip, appearance: Contrast, chat: Bubble, composer: Pen, window: WindowIcon, notifications: Bell, sounds: Speaker, passwords: Key, permissions: Shield, screen: Monitor,
   keys: Keyboard, usage: Gauge, about: Info
 }
 
@@ -416,6 +418,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
         {!(off('allowed') && off('denied') && off('add-rule')) && <CommandRulesCard off={off} />}
       </div>
     ),
+    screen: !off('screen-auto-start') && <ScreenAutoStart />,
     keys: <KeysPage ids={ids} Heading={view.titlesPages ? 'h4' : 'h3'} off={off} />,
     usage: shown('usage') && <Usage />,
     about: <About off={off} />

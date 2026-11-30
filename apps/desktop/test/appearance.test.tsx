@@ -42,7 +42,7 @@ beforeEach(() => {
   seen.segmented = []
 })
 
-const PAGE_ORDER = ['Connection', 'Models', 'Appearance', 'Chat', 'Composer', 'Window', 'Notifications', 'Sounds', 'Password managers', 'Permissions', 'Keyboard shortcuts', 'Usage', 'About']
+const PAGE_ORDER = ['Connection', 'Models', 'Appearance', 'Chat', 'Composer', 'Window', 'Notifications', 'Sounds', 'Password managers', 'Permissions', 'Screen', 'Keyboard shortcuts', 'Usage', 'About']
 const cardsOf = (html: string) => Array.from(html.matchAll(/<section class="group"([^>]*)>/g), ([, attributes], at) => `${PAGE_ORDER[at]}${attributes!.includes(' hidden=""') ? ' (hidden)' : ''}`)
 const titleId = (html: string) => /<h2 id="([^"]*)"/.exec(html)![1]
 

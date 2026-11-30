@@ -13,9 +13,10 @@ const NO_RULE = refused('rejected', 'A rule is one line of text.')
 /** A ticket Hermes will not mint for a profile is a Hermes that predates profile-bound tickets. Any other refusal means the bot is not there to reach. */
 const CANT_MINT: ReadonlySet<string | null> = new Set(['unsupported_purpose', 'invalid_request'])
 /** No such route or method. A GET is also refused 403 when the ticket Hermes minted is bound to another profile than the one asked for. */
-const NO_ROUTE: ReadonlySet<number> = new Set([404, 405])
+export const NO_ROUTE: ReadonlySet<number> = new Set([404, 405])
 
-const asked = (call: CallHermes, ask: HermesAsk): Promise<HttpAnswer | 'unsupported' | null> =>
+/** One call of the profile's config. `unsupported`: this Hermes mints no ticket for a profile. null: no answer came. */
+export const asked = (call: CallHermes, ask: HermesAsk): Promise<HttpAnswer | 'unsupported' | null> =>
   call(ask).catch((error: unknown) => (error instanceof TicketRefused && CANT_MINT.has(error.code) ? 'unsupported' : null))
 
 /** `effective`: the config with its defaults and managed settings, which is what Hermes runs by and the page shows. `raw`: the file's own, which an edit builds on. */

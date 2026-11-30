@@ -141,6 +141,8 @@ export type ServerRequest =
   /** `waitS`: how long Hermes waits for an answer. null when its config decides. */
   | { readonly kind: 'card'; readonly requestId: RequestId; readonly sessionId: SessionId; readonly method: string; readonly ask: RequestAsk; readonly waitS: number | null }
   | { readonly kind: 'bridge'; readonly requestId: RequestId; readonly sessionId: SessionId | null; readonly method: string }
+  /** The sudo password for the install of a screen's programs, for the profile whose home is `key`. It belongs to no session. */
+  | { readonly kind: 'screen'; readonly requestId: RequestId; readonly key: string }
   | { readonly kind: 'unusable'; readonly requestId: RequestId; readonly method: string }
 export type CardRequest = Extract<ServerRequest, { kind: 'card' }>
 export type BridgeRequest = Extract<ServerRequest, { kind: 'bridge' }>

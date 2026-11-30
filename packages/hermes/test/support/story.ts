@@ -102,6 +102,7 @@ function requestInputs(push: { readonly id: string; readonly method: string; rea
   switch (request.kind) {
     case 'card': return [{ in: 'request', request, seenAt: 0 }]
     case 'bridge': return [{ in: 'declined', request }]
+    case 'screen': return []
     case 'unusable': return []
   }
 }

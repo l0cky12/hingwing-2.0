@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { BotId } from '../src/domain/bots'
 import type { PromptId, RequestId } from '../src/domain/session'
 import { openHermes } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
 import { loadFixture, MASKED, maskedFrame, noCall, playToEnd, recordingDialer, scriptedDialer, type FixtureStep } from '../src/testing/fixture'
-import { ERRAND, paramsOf, PICK, PICK_ASK, PICK_DECLINED, PROFILES, SESSION, SLASH, SUDO, SUDO_ASK, withSteps } from './support/errand'
+import { ERRAND, paramsOf, PICK, PICK_ASK, PICK_DECLINED, PROFILES, SESSION, SLASH, SUDO, SUDO_ASK, WITH_BOTS, withSteps } from './support/errand'
 import { tempDir } from '../../../scripts/temp-dir'
 
 async function record(drop?: { afterPush: number; missed: number }, fixture = ERRAND) {
@@ -84,6 +85,25 @@ describe('recordingDialer', () => {
     expect(readFileSync(path, 'utf8')).not.toContain('hunter2')
     const answers = loadFixture(path).steps.flatMap(step => ('answer' in step ? [step] : []))
     expect(answers).toMatchObject([{ answer: SUDO, result: { value: MASKED } }, { answer: PICK, error: PICK_DECLINED.error }])
+  })
+
+  it('writes no answer to a request it did not write, such as the sudo password a screen install asks for with no session', async () => {
+    const path = join(tempDir('highwing-record-'), 'install.jsonl')
+    const clock = manualClock()
+    const display = { default: { running: false, missing: ['Xvnc'], install: { sudo: true } } }
+    const script = scriptedDialer({ ...WITH_BOTS, header: { ...WITH_BOTS.header, display } }, { clock })
+    const hermes = openHermes({ call: noCall, dial: recordingDialer(script, path, clock), clock, client: { name: 'highwing-test', version: '0' } })
+    hermes.watch(SESSION, () => {})
+    await clock.advance(0)
+    await hermes.run({ do: 'installScreen', bot: 'default' as BotId })
+    await clock.advance(0)
+    const ask = hermes.screenAsk.get()
+    expect(ask).not.toBeNull()
+    await hermes.run({ do: 'answerScreenAsk', requestId: ask!.requestId, password: 'hunter2' })
+    await clock.advance(0)
+    await hermes.close()
+    expect(script.received).toContainEqual({ jsonrpc: '2.0', id: ask!.requestId, result: { value: 'hunter2' } })
+    expect(loadFixture(path).steps.filter(step => 'answer' in step), 'a replay could deliver no request for it to answer').toEqual([])
   })
 
   it('masks a typed answer and a connector credential in a frame kept for a log, and leaves a skip and a call as they were', () => {

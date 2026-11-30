@@ -79,6 +79,12 @@ type WireError = { readonly code: number; readonly message: string; readonly dat
 
 const epochOf = (step: FixtureStep): unknown => ('push' in step && isObject(step.push) && isObject(step.push.params) ? step.push.params.replay_epoch : undefined)
 
+/** `tools/bot_desktop/runtime.py` `install_command`, as a Debian machine whose Hermes is not root says it. */
+const SCREEN_INSTALL = 'sudo apt-get install -y --no-install-recommends tigervnc-standalone-server xfce4-panel xfwm4 xfdesktop4 xfce4-settings xfce4-terminal dbus-x11 x11-xserver-utils x11-utils x11-xkb-utils xauth fonts-dejavu-core'
+
+/** How long Hermes waits for the answer to `display.install.sudo` (tui_gateway/methods_display.py:211). */
+const SUDO_WAIT_MS = 300_000
+
 /** A handler's refusal, as `AuthorityRefusal` reaches the wire (gateway/session_controls.py:401-406). */
 class Refused extends Error {
   constructor(reason: string, readonly wire: WireError = { code: 4001, message: reason, data: { reason } }) {
@@ -892,6 +898,8 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   'display.observe': (gateway, socket, params, routed) => gateway.observe(socket, params, routed),
   'display.lease.acquire': (gateway, socket, params, routed) => gateway.lease(socket, params, routed, 'human'),
   'display.lease.release': (gateway, socket, params, routed) => gateway.lease(socket, params, routed, 'agent'),
+  'display.start': (gateway, _socket, _params, routed) => gateway.screenStart(routed),
+  'display.install': (gateway, socket, _params, routed) => gateway.screenInstall(socket, routed),
   'llm.oneshot': (gateway, socket) => gateway.oneshot(socket),
   /** tui_gateway/methods_vault.py */
   'vault.sources': (gateway, socket, params, routed) => gateway.vaultCall(socket, 'vault.sources', params, routed),
@@ -1106,6 +1114,11 @@ export class ScriptedGateway {
   /** The viewer ids `display.observe` minted on each socket. Hermes keeps them per connection. */
   private readonly viewerIds = new Map<Socket, Set<string>>()
   private minted = 0
+  private readonly screens = new Map<string, { readonly running: boolean; readonly missing: readonly string[] }>()
+  private readonly installing = new Set<string>()
+  /** Each `display.install.sudo` request waiting for its answer: the profile it installs for, and the socket it asked. */
+  private readonly sudoAsks = new Map<string, { readonly profile: string; readonly socket: Socket; readonly expire: () => void }>()
+  private sudoAsked = 0
   private readonly rooms: ScriptedRooms | null
   /** The scheduled jobs `cron.manage` lists, rewritten by each run. null: no `cron` in the header. */
   private readonly jobs: Obj[] | null
@@ -1444,6 +1457,7 @@ export class ScriptedGateway {
   private answered(socket: Socket, frame: Obj): void {
     const step = this.fixture.steps[this.step]
     const id = String(frame.id)
+    if (this.sudoAnswered(socket, id, frame)) return
     const problem = ((): string | null => {
       if (step === undefined || !('answer' in step)) return 'it waits for no answer'
       if (step.answer !== id) return `it waits for the answer to ${step.answer}`
@@ -2327,17 +2341,104 @@ export class ScriptedGateway {
     return { held, wire: { holder: held.holder, viewer_id: null, viewer_hash, since: 0, epoch: held.epoch } }
   }
 
-  /** `display.status` (tui_gateway/methods_display.py:31-56). `profile_key` stands in for the profile's home. */
+  private screenOf(profile: string) {
+    const said = this.fixture.header.display?.[profile]
+    return this.screens.get(profile) ?? { running: said?.running ?? false, missing: said?.missing ?? [] }
+  }
+
+  private toEveryClient(type: string, payload: Obj): void {
+    for (const each of this.sockets) each.peer.write({ jsonrpc: '2.0', method: 'event', params: { type, payload } })
+  }
+
+  /**
+   * `display.status` (tui_gateway/methods_display.py:50-57), with the fields `tools/bot_desktop/runtime.py` `status` fills for a screen on
+   * the gateway's own machine. `profile_key` stands in for the profile's home.
+   */
   screenStatus(profile: string): Obj {
-    const running = this.fixture.header.display?.[profile]?.running ?? false
-    return { profile, supported: true, installed: true, missing: [], running, geometry: '1440x900', lease: this.leaseOf(profile).wire, profile_key: `/hermes-home/profiles/${profile}` }
+    const { running, missing } = this.screenOf(profile)
+    const blocker = running || missing.length > 0 ? null : this.fixture.header.display?.[profile]?.blocker ?? null
+    return {
+      profile, supported: true, installed: missing.length === 0, missing, running, display: running ? ':21' : null, geometry: '1440x900',
+      install_command: missing.length > 0 ? SCREEN_INSTALL : null, blocker, placement: 'gateway', lease: this.leaseOf(profile).wire, profile_key: `/hermes-home/profiles/${profile}`
+    }
   }
 
   /** `display.thumbnail` (tui_gateway/methods_display.py:60-78): no frame while the screen is off or a person has control. */
   screenFrame(profile: string): Obj {
     if (this.leaseOf(profile).held.holder === 'human') return { data_url: null, suppressed: 'human_has_control' }
-    const screen = this.fixture.header.display?.[profile]
-    return { data_url: screen?.running === true ? screen.thumbnail ?? null : null }
+    return { data_url: this.screenOf(profile).running ? this.fixture.header.display?.[profile]?.thumbnail ?? null : null }
+  }
+
+  /**
+   * `display.start` (tui_gateway/methods_display.py:81-90), refused in the words of `tools/bot_desktop/runtime.py` `start`. The start reaches
+   * every client as `display.status`, as Hermes's watch of the screen's files sends it (tui_gateway/methods_display_watch.py:82-102).
+   */
+  screenStart(profile: string): Obj {
+    const { running, missing } = this.screenOf(profile)
+    const refuse = (message: string) => new Refused(message, { code: 5300, message })
+    if (missing.length > 0) throw refuse(`Bot Desktop needs ${missing.join(', ')} on the gateway host. Install: ${SCREEN_INSTALL}`)
+    const blocker = this.fixture.header.display?.[profile]?.blocker
+    if (!running && blocker !== undefined) throw refuse(blocker)
+    this.screens.set(profile, { running: true, missing })
+    if (!running) this.afterReply.push(() => this.toEveryClient('display.status', this.screenStatus(profile)))
+    return this.screenStatus(profile)
+  }
+
+  /**
+   * `display.install` (tui_gateway/methods_display.py:190-236). The install runs after the reply. When sudo needs a password it first asks the
+   * socket that started it, with a request that names no session, and goes on when `answered` hears the reply.
+   */
+  screenInstall(socket: Socket, profile: string): Obj {
+    if (this.installing.has(profile)) throw new Refused('busy', { code: 5300, message: 'an install is already running for this profile' })
+    this.installing.add(profile)
+    const profile_key = `/hermes-home/profiles/${profile}`
+    this.afterReply.push(() => {
+      if (this.fixture.header.display?.[profile]?.install?.sudo !== true) return this.install(profile, true)
+      const id = `srq-display-${++this.sudoAsked}`
+      // Hermes gives up on the request after 300 s, as on no password (tui_gateway/methods_display.py:211).
+      const expire = this.options.clock.setTimeout(() => {
+        if (this.sudoAsks.delete(id)) this.install(profile, false)
+      }, SUDO_WAIT_MS)
+      this.sudoAsks.set(id, { profile, socket, expire })
+      socket.peer.write({ jsonrpc: '2.0', id, method: 'display.install.sudo', params: { session_id: '', profile_key } })
+    })
+    return { started: true, command: SCREEN_INSTALL, profile_key }
+  }
+
+  /** The install itself, as `tools/bot_desktop/install.py` `_run` streams it: the command, the package manager's lines, then how it ended. */
+  private install(profile: string, privileged: boolean): void {
+    const said = this.fixture.header.display?.[profile]?.install
+    const profile_key = `/hermes-home/profiles/${profile}`
+    const code = privileged ? said?.code ?? 0 : -1
+    const lines = privileged ? [`$ ${SCREEN_INSTALL}`, ...(said?.lines ?? [])] : ['install cancelled: no sudo password provided']
+    const frames = [
+      ...lines.map(line => () => this.toEveryClient('display.install.log', { profile_key, line })),
+      () => {
+        this.installing.delete(profile)
+        if (code === 0) this.screens.set(profile, { ...this.screenOf(profile), missing: [] })
+        this.toEveryClient('display.install.done', { profile_key, code, status: this.screenStatus(profile) })
+      }
+    ]
+    const ms = said?.ms ?? 0
+    const next = () => {
+      const frame = frames.shift()
+      if (frame === undefined) return
+      frame()
+      if (ms > 0) this.options.clock.setTimeout(next, ms)
+      else next()
+    }
+    if (ms > 0) this.options.clock.setTimeout(next, ms)
+    else next()
+  }
+
+  /** The reply to a `display.install.sudo` request: an empty value, or an error, is no password (tools/bot_desktop/install.py:122-125). */
+  private sudoAnswered(socket: Socket, id: string, frame: Obj): boolean {
+    const ask = this.sudoAsks.get(id)
+    if (ask === undefined || ask.socket !== socket) return false
+    this.sudoAsks.delete(id)
+    ask.expire()
+    this.install(ask.profile, isObject(frame.result) && isText(frame.result.value) && frame.result.value !== '')
+    return true
   }
 
   /**
@@ -2345,7 +2446,7 @@ export class ScriptedGateway {
    * one. The ticket opens nothing here: a fixture has no screen to stream.
    */
   observe(socket: Socket, params: Obj, profile: string): Obj {
-    if (this.fixture.header.display?.[profile]?.running !== true) throw new Refused('not running', { code: 5300, message: "this profile's Bot Desktop is not running; call display.start first" })
+    if (!this.screenOf(profile).running) throw new Refused('not running', { code: 5300, message: "this profile's Bot Desktop is not running; call display.start first" })
     const mine = this.viewerIds.get(socket) ?? new Set<string>()
     this.viewerIds.set(socket, mine)
     const asked = typeof params.viewer_id === 'string' ? params.viewer_id : ''
@@ -2369,9 +2470,7 @@ export class ScriptedGateway {
     if (moves) {
       this.leases.set(profile, { holder, viewer: holder === 'human' ? viewer : null, epoch: held.epoch + 1 })
       const payload = { profile_key: `/hermes-home/profiles/${profile}`, lease: this.leaseOf(profile).wire }
-      this.afterReply.push(() => {
-        for (const each of this.sockets) each.peer.write({ jsonrpc: '2.0', method: 'event', params: { type: 'display.lease', payload } })
-      })
+      this.afterReply.push(() => this.toEveryClient('display.lease', payload))
     }
     return { lease: this.leaseOf(profile).wire }
   }

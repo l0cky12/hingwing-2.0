@@ -17,7 +17,7 @@ import { isToolsetRows, type ToolsetRow } from './toolset-rows'
 export { play, playToEnd, type Moment } from './play'
 export { fixtureCall, noCall } from './calls'
 export { fixtureDownload } from './files'
-export { RuleBook, type RulesHeader } from './rules'
+export { configCall, RuleBook, type RulesHeader } from './rules'
 export { TaskModelBook, type AuxRow, type TaskModelsHeader } from './task-models'
 export { maskedFrame, recordingDialer } from './record'
 export { fixtureLatency, scriptedDialer, type ScriptedDialer, type ScriptOptions } from './script'
@@ -138,8 +138,8 @@ export interface Fixture {
      */
     readonly images?: Images
     /**
-     * Each profile's screen, as `display.*` answers it: whether the agent uses it, and its frame as a JPEG data URL. A profile not
-     * named has a screen that is off. Absent: the gateway refuses every `display.*` call as an unknown method, as a Hermes without
+     * Each profile's screen, as `display.*` answers it: whether the agent uses it, its frame as a JPEG data URL, and what `display.start`
+     * and `display.install` do with it. A profile not named has a screen that is off and starts when asked. Absent: the gateway refuses every `display.*` call as an unknown method, as a Hermes without
      * the screen does, and so does a socket bound to one profile.
      */
     readonly display?: Display
@@ -273,7 +273,20 @@ export interface Fixture {
  * draw answers. Absent, the download failed, so the reply names only the backend's `image`, and a pet draw has no usable draft.
  * `error`: every generation and pet draw fails with these words. `delay_ms`: how long a generation or a pet draw takes (default 0).
  */
-export interface Display { readonly [profile: string]: { readonly running: boolean; readonly thumbnail?: string } }
+/**
+ * `missing`: the programs the machine lacks, which `display.install` installs. `blocker`: why Hermes will not start the screen now.
+ * `install`: how that install goes. `sudo`: it asks for the password first. `lines`: what the package manager prints. `code`: how it
+ * ends (default 0). `ms`: the wait before each line and before the end (default none).
+ */
+export interface Display {
+  readonly [profile: string]: {
+    readonly running: boolean
+    readonly thumbnail?: string
+    readonly missing?: readonly string[]
+    readonly blocker?: string
+    readonly install?: { readonly sudo?: boolean; readonly lines?: readonly string[]; readonly code?: number; readonly ms?: number }
+  }
+}
 export interface Images { readonly available: boolean; readonly picture?: string; readonly error?: string; readonly delay_ms?: number }
 
 /** What `llm.oneshot` answers: `text` as the model wrote it (default empty) after `delay_ms` (default 0), or a failure with `error` in its words. */
@@ -612,9 +625,15 @@ const isImages = (value: unknown): value is Images =>
   isObject(value) && typeof value.available === 'boolean' && (value.picture === undefined || typeof value.picture === 'string')
   && (value.error === undefined || typeof value.error === 'string') && delay(value.delay_ms)
 
+const isTexts = (value: unknown) => value === undefined || (Array.isArray(value) && value.every(text => typeof text === 'string'))
+
+const isInstall = (value: unknown) => value === undefined || (isObject(value) && (value.sudo === undefined || typeof value.sudo === 'boolean')
+  && isTexts(value.lines) && (value.code === undefined || Number.isSafeInteger(value.code)) && delay(value.ms))
+
 const isDisplay = (value: unknown): value is Display =>
   isObject(value) && Object.values(value).every(screen => isObject(screen) && typeof screen.running === 'boolean'
-    && (screen.thumbnail === undefined || (typeof screen.thumbnail === 'string' && screen.thumbnail.startsWith('data:image/'))))
+    && (screen.thumbnail === undefined || (typeof screen.thumbnail === 'string' && screen.thumbnail.startsWith('data:image/')))
+    && isTexts(screen.missing) && (screen.blocker === undefined || typeof screen.blocker === 'string') && isInstall(screen.install))
 
 const isOneshot = (value: unknown): value is Oneshot =>
   isObject(value) && (value.text === undefined || typeof value.text === 'string') && (value.error === undefined || typeof value.error === 'string') && delay(value.delay_ms)
@@ -806,7 +825,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (assetFails !== undefined && (typeof assetFails !== 'string' || assetFails.trim() === '')) return '"assetFails" must be the words a failed write gives'
   const { images, pets, oneshot, display, memory } = value
   if (images !== undefined && !isImages(images)) return '"images" must be { available, picture?, error?, delay_ms? }'
-  if (display !== undefined && !isDisplay(display)) return '"display" must map a profile to { running, thumbnail? } with "thumbnail" a data URL'
+  if (display !== undefined && !isDisplay(display)) return '"display" must map a profile to { running, thumbnail?, missing?, blocker?, install? } with "thumbnail" a data URL, "missing" a list of programs and "install" { sudo?, lines?, code?, ms? }'
   if (oneshot !== undefined && !isOneshot(oneshot)) return '"oneshot" must be { text?, error?, delay_ms? }'
   if (pets !== undefined && !isPets(pets)) return '"pets" must be { pets, thumbs, delay_ms?, refused_once? } with "thumbs" mapping a slug to a data URL'
   const { connectors } = value

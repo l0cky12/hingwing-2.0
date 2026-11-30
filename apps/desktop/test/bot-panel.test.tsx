@@ -47,7 +47,7 @@ describe("a bot chat's top bar", () => {
 
   it('holds Open in new window and the New chat pencil at its right end', () => {
     const target: Target = { kind: 'remote', host: 'hermes-host.example-tailnet.ts.net' as SshHost }
-    topics.values = { ...topics.values, screen: { bot: RAE, screen: { state: 'off' } } }
+    topics.values = { ...topics.values, screen: { bot: RAE, screen: { state: 'off', setup: { needs: 'start' }, failed: null, log: [] } } }
     const html = renderToStaticMarkup(<TopBar target={target} />)
     expect(html.slice(html.indexOf('</h1>'))).toMatch(/^<\/h1><button type="button" class="pop-out" aria-label="Open in new window" title="Open in new window"><svg[^>]*>.*<\/svg><\/button><button type="button" class="pencil" aria-label="New chat" title="New chat \(Ctrl\+N\)" aria-keyshortcuts="Control\+N"><svg[^>]*>.*<\/svg><\/button><\/header>$/)
   })

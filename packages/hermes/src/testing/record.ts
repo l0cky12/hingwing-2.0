@@ -36,6 +36,8 @@ const OWN_ANSWERS: Readonly<Record<string, (header: Header, reply: Obj, params: 
   'display.observe': () => NOTHING,
   'display.lease.acquire': () => NOTHING,
   'display.lease.release': () => NOTHING,
+  'display.start': () => NOTHING,
+  'display.install': () => NOTHING,
   'runtime.describe': (header, reply) => {
     header.describe ??= reply
     return NOTHING
@@ -151,9 +153,12 @@ export function recordingDialer(inner: Dialer, path: string, clock: Clock = syst
   return async request => {
     const socket = await inner(request)
     const calls = new Map<unknown, { readonly method: string; readonly params: Obj; readonly at: number; readonly slot: Slot | null }>()
+    /** The server requests written as pushes. An answer to any other request would wait in a replay for a request it never sends. */
+    const asked = new Set<unknown>()
     const sent = (frame: unknown) => {
       if (!isObject(frame) || frame.id === undefined) return
       if (typeof frame.method !== 'string') {
+        if (!asked.delete(frame.id)) return
         const { code, message } = isObject(frame.error) ? frame.error : {}
         if (typeof code === 'number' && typeof message === 'string') add({ at: at(), answer: String(frame.id), error: { code, message } })
         else if ('result' in frame) add({ at: at(), answer: String(frame.id), result: maskedResult(frame.result) })
@@ -165,7 +170,9 @@ export function recordingDialer(inner: Dialer, path: string, clock: Clock = syst
     const heard = (frame: unknown) => {
       if (!isObject(frame)) return
       if (typeof frame.method === 'string') {
-        if (ofSession(frame.params)) add({ at: at(), push: frame })
+        if (!ofSession(frame.params)) return
+        add({ at: at(), push: frame })
+        if (frame.id !== undefined) asked.add(frame.id)
         return
       }
       const call = calls.get(frame.id)

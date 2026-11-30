@@ -207,6 +207,8 @@ export interface StepView {
   readonly record: RecordView | null
   /** The path of the image the tool made, on the machine Hermes runs on. */
   readonly image: string | null
+  /** `screen`: the tool had no display to act on, which the bot's own screen gives it. The step says so in place of the error. */
+  readonly fix: 'screen' | null
 }
 
 export interface RecordView {
@@ -551,6 +553,15 @@ const diffsOf = (tool: ToolItem) => (tool.status.s === 'done' ? tool.status.diff
 
 const LABELS = { changes: 'Changes', output: 'Output', result: 'Result', input: 'Input' } as const
 
+/**
+ * What a `computer_use` call says when the machine Hermes runs on has no display: cua-driver's own words, which a real Hermes sends
+ * ("$DISPLAY variable not set ... no usable display detected"), and Hermes's (tools/computer_use/cua_backend.py:248-249).
+ */
+const NO_DISPLAY = /\$DISPLAY variable not set|no usable display detected|no DISPLAY is set/
+
+const foundNoDisplay = ({ name, status }: ToolItem) =>
+  name === 'computer_use' && status.s === 'done' && status.result.kind === 'text' && status.result.isError && NO_DISPLAY.test(status.result.text)
+
 /** `waited`: the tool waited on an approval, so its duration counts the time you took to answer. */
 function stepView(tool: ToolItem, key: string, waited: boolean): StepView {
   const words = wordsOf(tool)
@@ -559,8 +570,9 @@ function stepView(tool: ToolItem, key: string, waited: boolean): StepView {
   const verb = status.s === 'running' ? words.doing : (diffs[0]?.createsFile && words.created) || words.done
   const subject = clip(words.subject(tool.args) ?? tool.name)
 
+  const fix = foundNoDisplay(tool) ? 'screen' : null
   const sections: RecordSection[] = diffs.map(diff => ({ kind: 'changes', label: null, path: diff.path, lines: changeLines(diff), copy: unifiedDiff(diff) }))
-  if (status.s === 'done') {
+  if (status.s === 'done' && fix === null) {
     const kind = words.isCommand ? 'output' : 'result'
     const body = resultBody(status.result, kind)
     if (body !== null && (diffs.length === 0 || isError(status.result))) sections.push({ kind, label: null, body, copy: copyOf(body) })
@@ -577,6 +589,7 @@ function stepView(tool: ToolItem, key: string, waited: boolean): StepView {
     stat: sumStat(diffs),
     duration: status.s === 'done' && !waited ? formatDuration(status.durationS) : null,
     image: status.s === 'done' ? status.image : null,
+    fix,
     record: sections.length === 0
       ? null
       : {

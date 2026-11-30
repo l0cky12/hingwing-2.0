@@ -39,11 +39,15 @@ export class RuleBook {
     return profile ?? this.home
   }
 
-  /** The effective config of the profile: the two lists, `approvals.mode` beside `deny`, and a key that is not Hermes's rules to keep through a save. */
+  /**
+   * The effective config of the profile: the two lists, `approvals.mode` beside `deny`, the screen's settings at their defaults
+   * (hermes_cli/config_defaults.py `bot_desktop`), and a key that is not Hermes's rules to keep through a save.
+   */
   config(profile: string | null): Obj {
     return structuredClone(this.configs.get(this.at(profile)) ?? {
       command_allowlist: [...(this.header.allow ?? [])],
       approvals: { mode: 'manual', deny: [...(this.header.deny ?? [])] },
+      bot_desktop: { geometry: '1440x900', auto_start: false },
       display: { language: 'en' }
     })
   }

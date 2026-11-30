@@ -3,7 +3,7 @@ import {
   type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
   type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
   type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
-  type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
+  type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
 import { isAppearance, type Appearance } from './appearance'
 import type { Intro } from './intro'
@@ -290,6 +290,8 @@ export interface AppTopics {
   readonly activity: BotStatuses
   /** The screen of the open chat's bot, or null while a group chat is open. */
   readonly screen: ScreenView | null
+  /** The sudo password Hermes waits for to install a screen's programs, or null while it waits for none. It belongs to no chat. */
+  readonly screenAsk: ScreenAsk | null
   /** The skills of the bot `open` shows. Hermes is asked only while a window watches it. */
   readonly skills: SkillLibrary
   /** Goes up whenever a bot's routines may have moved. A window showing routines asks for them again. */
@@ -317,7 +319,7 @@ export interface AppTopics {
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -414,6 +416,10 @@ export interface Bridge {
   commandRules(bot: BotId | null, epoch: number): Promise<CommandOutcome<CommandRules>>
   /** Adds or removes one rule, and answers the rules as Hermes holds them afterwards. `bot` and `epoch` are as for `commandRules`. */
   editCommandRule(bot: BotId | null, edit: RuleEdit, epoch: number): Promise<CommandOutcome<CommandRules>>
+  /** Whether the bot's Hermes starts its screen by itself when a tool needs one, read afresh. `bot` and `epoch` are as for `commandRules`. */
+  screenAutoStart(bot: BotId | null, epoch: number): Promise<CommandOutcome<boolean>>
+  /** Saves that setting, and answers it as Hermes holds it afterwards. */
+  setScreenAutoStart(bot: BotId | null, on: boolean, epoch: number): Promise<CommandOutcome<boolean>>
   /** The newest runs of a routine, read afresh from Hermes. */
   routineRuns(bot: BotId, routine: RoutineId): Promise<CommandOutcome<readonly RoutineRun[]>>
   /** Whether the connected Hermes serves the routes that run a routine and change its schedule. `routine` is any routine of the bot, which the probe asks about. */
@@ -449,7 +455,7 @@ export type ScreenFrame = 'open' | ArrayBuffer | { readonly closed: number }
 export const CHANNEL = {
   watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', inlinePage: 'highwing:inline-page', image: 'highwing:image', saveImage: 'highwing:save-image', copyImage: 'highwing:copy-image',
   drafts: 'highwing:drafts', keepDraft: 'highwing:keep-draft', pickPicture: 'highwing:pick-picture', choosePicture: 'highwing:choose-picture', attachPick: 'highwing:attach-pick',
-  attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
+  attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', screenAutoStart: 'highwing:screen-auto-start', setScreenAutoStart: 'highwing:set-screen-auto-start', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
 } as const
 
 const WEB_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:'])
@@ -813,6 +819,21 @@ export const validators: Validators = {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     return raw.bot !== null && bot === null ? null : { do: 'handBack', bot }
   },
+  checkScreen: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return raw.bot !== null && bot === null ? null : { do: 'checkScreen', bot }
+  },
+  startScreen: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return raw.bot !== null && bot === null ? null : { do: 'startScreen', bot }
+  },
+  installScreen: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return raw.bot !== null && bot === null ? null : { do: 'installScreen', bot }
+  },
+  answerScreenAsk: raw => (filled(raw.requestId) && (raw.password === null || (text(raw.password) && raw.password !== ''))
+    ? { do: 'answerScreenAsk', requestId: raw.requestId as RequestId, password: raw.password }
+    : null),
   configStamp: raw => {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     return raw.bot !== null && bot === null ? null : { do: 'configStamp', bot }

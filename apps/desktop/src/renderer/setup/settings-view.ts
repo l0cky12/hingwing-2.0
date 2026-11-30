@@ -2,9 +2,9 @@ import { FONT_ROLES, ROLE_ORDER, WRAP_LABELS, type FontRole } from '../../appear
 import { NOTICE_KINDS, type NoticeKind, type ShortcutId } from '../../ipc-contract'
 import { SHORTCUTS, WHEN } from '../shortcuts'
 
-export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'sounds' | 'passwords' | 'permissions' | 'keys' | 'usage' | 'about'
+export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'sounds' | 'passwords' | 'permissions' | 'screen' | 'keys' | 'usage' | 'about'
 export type RowId =
-  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'link-previews' | 'send-key' | 'spell-check' | 'on-close' | 'notice-enabled' | `notice-${NoticeKind}` | 'notice-test' | 'notice-toasts' | 'mute' | 'cue' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule'
+  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'link-previews' | 'send-key' | 'spell-check' | 'on-close' | 'notice-enabled' | `notice-${NoticeKind}` | 'notice-test' | 'notice-toasts' | 'mute' | 'cue' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule' | 'screen-auto-start'
   | `key:${ShortcutId}` | 'usage' | 'about-app' | 'about-hermes'
 
 export const PAGES: readonly { readonly id: Page; readonly label: string; readonly lede: string }[] = [
@@ -18,6 +18,7 @@ export const PAGES: readonly { readonly id: Page; readonly label: string; readon
   { id: 'sounds', label: 'Sounds', lede: 'The sound Highwing plays when a bot finishes, and whether it plays any.' },
   { id: 'passwords', label: 'Password managers', lede: 'The 1Password and Bitwarden logins each bot can use.' },
   { id: 'permissions', label: 'Permissions', lede: 'How Hermes asks before it runs a command, and which commands it always runs or never runs.' },
+  { id: 'screen', label: 'Screen', lede: 'The screen a bot uses to take screenshots, click and type. It runs on the machine Hermes runs on.' },
   { id: 'keys', label: 'Keyboard shortcuts', lede: 'Each shortcut, grouped by what it acts on, and where in Highwing it works.' },
   { id: 'usage', label: 'Usage', lede: 'What this Hermes reports of its use.' },
   { id: 'about', label: 'About', lede: 'The versions of Highwing and of the Hermes it talks to.' }
@@ -100,6 +101,7 @@ export const ROWS: readonly Row[] = [
   { id: 'allowed', page: 'permissions', searchText: 'Always allowed. Hermes runs a command that matches one of these without asking. Each is a command, or a pattern such as podman *, or a kind of command Hermes flagged when you chose Always allow. allow allowlist always allow remove rule command_allowlist' },
   { id: 'denied', page: 'permissions', searchText: 'Denied. Hermes never runs a command that matches one of these, even with YOLO on. Each is a pattern, where * stands for any text, and capital letters don’t matter. deny block blocked forbid remove rule glob approvals.deny' },
   { id: 'add-rule', page: 'permissions', searchText: 'Add a rule. Type a command, or a pattern with * for any text, and choose what Hermes does with it. Allow, Deny. allow deny new rule glob pattern command' },
+  { id: 'screen-auto-start', page: 'screen', searchText: 'Start the screen automatically when the bot needs it. Hermes starts it the first time a bot uses its computer where the machine has no display. Each bot keeps its own. computer use computer_use desktop display headless screenshot auto start autostart bot_desktop.auto_start' },
   ...shortcutRows,
   { id: 'usage', page: 'usage', searchText: 'Usage. What this Hermes reports. tokens cost plan limit quota account' },
   { id: 'about-app', page: 'about', searchText: 'App. Highwing version' },

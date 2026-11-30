@@ -333,6 +333,14 @@ export type Command =
    */
   | { readonly do: 'takeControl'; readonly bot: BotId | null }
   | { readonly do: 'handBack'; readonly bot: BotId | null }
+  /** Starts the bot's own screen on the machine Hermes runs on, which `computer_use` needs where that machine has no display. */
+  /** Asks Hermes again what the bot's screen needs, which changes with nothing to tell Highwing: programs installed by hand, memory freed. */
+  | { readonly do: 'checkScreen'; readonly bot: BotId | null }
+  | { readonly do: 'startScreen'; readonly bot: BotId | null }
+  /** Has Hermes install the programs its screen needs, with the machine's package manager. Hermes asks for the sudo password when it needs one. */
+  | { readonly do: 'installScreen'; readonly bot: BotId | null }
+  /** Answers the `screenAsk` topic's request. `password` null: none is given, and Hermes cancels the install. */
+  | { readonly do: 'answerScreenAsk'; readonly requestId: RequestId; readonly password: string | null }
   /** Retry: dial now. Start: dial now and let Hermes start its gateway. The only way a dial after launch starts it. */
   | { readonly do: 'reconnect'; readonly start: boolean }
 

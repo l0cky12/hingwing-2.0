@@ -25,6 +25,7 @@ import { snoozed, type PreferenceStore } from './preferences'
 import type { PreviewPane } from './preview'
 import { savedAs, type Saver } from './saves'
 import { editRoutine, routineEditsOffered } from './routine-edits'
+import { readAutoStart, setAutoStart } from './auto-start'
 import { editCommandRule, inTurn, readCommandRules } from './permissions'
 import { readRoutineRuns } from './routine-runs'
 import { readBotMemory } from './memory'
@@ -107,6 +108,7 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   groupChat: onHermes(hermes => current(hermes.groupChat)),
   activity: onHermes(hermes => current(hermes.activity)),
   screen: onHermes(hermes => current(hermes.screen)),
+  screenAsk: onHermes(hermes => current(hermes.screenAsk)),
   skills: onHermes(hermes => listener => hermes.watchSkills(listener)),
   routines: onHermes(hermes => current(hermes.routines)),
   session: onHermes((hermes, topic) => listener => hermes.watch(topic.slice('session:'.length) as SessionId, listener))
@@ -410,6 +412,19 @@ export function serveWindows(
     return call === null ? OTHER_CONNECTION : ruleEdits(epoch, () => editCommandRule(call, bot, edit))
   })
 
+  ipc.handle(CHANNEL.screenAutoStart, async (event, raw, epoch) => {
+    const bot = parseRulesBot(raw)
+    if (!trusted(event) || bot === undefined) return REFUSED
+    const call = callFor(epoch)
+    return call === null ? OTHER_CONNECTION : readAutoStart(call, bot)
+  })
+  ipc.handle(CHANNEL.setScreenAutoStart, async (event, raw, on, epoch) => {
+    const bot = parseRulesBot(raw)
+    if (!trusted(event) || bot === undefined || typeof on !== 'boolean') return REFUSED
+    const call = callFor(epoch)
+    return call === null ? OTHER_CONNECTION : setAutoStart(call, bot, on)
+  })
+
   ipc.handle(CHANNEL.routineRuns, async (event, bot, routine) => {
     const named = parseBotId(bot)
     const id = parseRoutineId(routine)
@@ -491,6 +506,8 @@ export function serveWindows(
       ipc.removeHandler(CHANNEL.taskChat)
       ipc.removeHandler(CHANNEL.commandRules)
       ipc.removeHandler(CHANNEL.editCommandRule)
+      ipc.removeHandler(CHANNEL.screenAutoStart)
+      ipc.removeHandler(CHANNEL.setScreenAutoStart)
       ipc.removeHandler(CHANNEL.routineRuns)
       ipc.removeHandler(CHANNEL.routineEditsOffered)
       ipc.removeHandler(CHANNEL.editRoutine)

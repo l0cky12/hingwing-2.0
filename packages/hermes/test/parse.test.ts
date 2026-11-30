@@ -470,7 +470,7 @@ describe('parseUserChats and parseServerRequest', () => {
   })
 
   it('reads an app-level request as a bridge with no session', () => {
-    expect(parseServerRequest({ id: 'r2', method: 'display.install.sudo', params: { session_id: '' } })).toEqual({ kind: 'bridge', requestId: 'r2', method: 'display.install.sudo', sessionId: null })
+    expect(parseServerRequest({ id: 'r2', method: 'theme.apply', params: { session_id: '' } })).toEqual({ kind: 'bridge', requestId: 'r2', method: 'theme.apply', sessionId: null })
   })
 })
 

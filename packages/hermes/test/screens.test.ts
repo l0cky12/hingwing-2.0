@@ -6,7 +6,8 @@ import { openHermes } from '../src/hub'
 import { screenDesk, THUMBNAIL_MS } from '../src/screens'
 import { manualClock } from '../src/testing/clock'
 import { noCall, scriptedDialer, type Display, type Fixture } from '../src/testing/fixture'
-import { parseEvent, parseObserved, parseThumbnail } from '../src/wire/parse'
+import type { RequestId } from '../src/domain/session'
+import { parseEvent, parseObserved, parseScreenFacts, parseServerRequest, parseThumbnail } from '../src/wire/parse'
 import { BOUND, callsIn, WITH_BOTS } from './support/errand'
 
 const FRAME = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString('base64')}`
@@ -14,6 +15,7 @@ const DEFAULT = 'default' as BotId
 const RESEARCH = 'research' as BotId
 const agent = (epoch: number): Lease => ({ holder: 'agent', viewerHash: null, epoch })
 const human = (epoch: number, viewerHash: string): Lease => ({ holder: 'human', viewerHash, epoch })
+const OFF = { state: 'off', setup: { needs: 'start' }, failed: null, log: [] }
 
 describe('the lease', () => {
   it('keeps the lease with the higher epoch, so a reply an event overtook changes nothing', () => {
@@ -37,14 +39,33 @@ describe('the screen events', () => {
   const lease = { holder: 'human', viewer_id: null, viewer_hash: 'abc', since: 1, epoch: 7 }
   it("reads a lease move and a start or stop for every client, by the profile's home", () => {
     expect(parseEvent({ type: 'display.lease', payload: { profile_key: '/home/u/.hermes', lease } }))
-      .toEqual({ scope: 'display', key: '/home/u/.hermes', running: null, lease: human(7, 'abc') })
+      .toEqual({ scope: 'display', key: '/home/u/.hermes', running: null, setup: null, lease: human(7, 'abc') })
     expect(parseEvent({ type: 'display.status', payload: { profile: 'default', supported: true, installed: true, missing: [], running: false, geometry: '1x1', lease, profile_key: '/k' } }))
-      .toEqual({ scope: 'display', key: '/k', running: false, lease: human(7, 'abc') })
+      .toEqual({ scope: 'display', key: '/k', running: false, setup: { needs: 'start' }, lease: human(7, 'abc') })
   })
 
   it('counts a frame it cannot use as unrouted', () => {
     expect(parseEvent({ type: 'display.lease', payload: { profile_key: '/k', lease: { holder: 'robot', epoch: 1 } } }).scope).toBe('unrouted')
     expect(parseEvent({ type: 'display.status', payload: { profile_key: '/k' } }).scope).toBe('unrouted')
+  })
+
+  it('reads what a stopped screen needs: a start, an install, or something Highwing cannot give it', () => {
+    const status = (more: object) => parseScreenFacts({ profile: 'default', supported: true, installed: true, missing: [], running: false, geometry: '1x1', lease, profile_key: '/k', ...more })?.setup
+    expect(status({ install_command: null, blocker: null }), 'as the real Hermes answers with its screen off').toEqual({ needs: 'start' })
+    expect(status({ installed: false, missing: ['Xvnc'], install_command: 'sudo apt-get install -y tigervnc-standalone-server' })).toEqual({ needs: 'install', command: 'sudo apt-get install -y tigervnc-standalone-server' })
+    expect(status({ installed: false, missing: ['Xvnc'], install_command: null }), 'no package manager').toEqual({ needs: 'packages' })
+    expect(status({ supported: false, installed: false, missing: ['Xvnc'] })).toEqual({ needs: 'host' })
+    expect(status({ blocker: 'Only 512 MB of memory is free.' })).toEqual({ needs: 'blocked', why: 'Only 512 MB of memory is free.' })
+  })
+
+  it("reads an install's lines and its end, and the sudo request that names no session", () => {
+    expect(parseEvent({ type: 'display.install.log', payload: { profile_key: '/k', line: '\u001b[1mSetting up xfwm4\u001b[0m' } })).toEqual({ scope: 'install', key: '/k', step: { line: 'Setting up xfwm4' } })
+    const status = { profile: 'default', supported: true, installed: true, missing: [], running: false, geometry: '1x1', lease, profile_key: '/k' }
+    expect(parseEvent({ type: 'display.install.done', payload: { profile_key: '/k', code: 0, status } }))
+      .toEqual({ scope: 'install', key: '/k', step: { code: 0, facts: { key: '/k', running: false, setup: { needs: 'start' }, lease: human(7, 'abc') } } })
+    expect(parseEvent({ type: 'display.install.done', payload: { profile_key: '/k', code: 0 } }).scope).toBe('unrouted')
+    expect(parseServerRequest({ id: 'srq-1', method: 'display.install.sudo', params: { session_id: '', profile_key: '/k' } })).toEqual({ kind: 'screen', requestId: 'srq-1', key: '/k' })
+    expect(parseServerRequest({ id: 'srq-1', method: 'display.install.sudo', params: { session_id: '' } }).kind).toBe('unusable')
   })
 
   it('takes an image frame and nothing else', () => {
@@ -65,7 +86,7 @@ async function launched(display: Display | undefined, fixture: Fixture = WITH_BO
     await clock.advance(0)
     return answer
   }
-  return { hermes, clock, run, calls: (method: string) => callsIn(script.received).filter(call => call.method === method) }
+  return { hermes, clock, run, received: () => script.received, calls: (method: string) => callsIn(script.received).filter(call => call.method === method) }
 }
 
 describe("the open chat's screen", () => {
@@ -77,7 +98,7 @@ describe("the open chat's screen", () => {
   it('is off while the agent uses no screen, and asks for no frame', async () => {
     const { hermes, clock, calls } = await launched({})
     await clock.advance(THUMBNAIL_MS * 3)
-    expect(hermes.screen.get()).toEqual({ bot: 'default', screen: { state: 'off' } })
+    expect(hermes.screen.get()).toEqual({ bot: 'default', screen: OFF })
     expect(calls('display.thumbnail')).toEqual([])
   })
 
@@ -110,12 +131,94 @@ describe("the open chat's screen", () => {
 
   it('follows the open chat to another bot, whose screen is asked for once', async () => {
     const { hermes, run, calls } = await launched({ research: { running: true, thumbnail: FRAME } })
-    expect(hermes.screen.get()?.screen).toEqual({ state: 'off' })
+    expect(hermes.screen.get()?.screen).toEqual(OFF)
     await run({ do: 'open', ref: { kind: 'bot', bot: RESEARCH } })
     expect(hermes.screen.get()).toEqual({ bot: 'research', screen: { state: 'on', control: 'agent', thumbnail: FRAME } })
     await run({ do: 'open', ref: { kind: 'bot', bot: DEFAULT } })
     await run({ do: 'open', ref: { kind: 'bot', bot: RESEARCH } })
     expect(calls('display.status').map(call => call.params)).toEqual([{ profile: 'default' }, { profile: 'research' }])
+  })
+
+  it('starts a screen that is off, and shows it once Hermes says it runs', async () => {
+    const { hermes, run, calls } = await launched({ default: { running: false, thumbnail: FRAME } })
+    expect(hermes.screen.get()?.screen).toEqual(OFF)
+    expect(await run({ do: 'startScreen', bot: DEFAULT })).toEqual({ ok: true, value: undefined })
+    expect(calls('display.start').map(call => call.params)).toEqual([{ profile: 'default' }])
+    expect(hermes.screen.get()?.screen).toEqual({ state: 'on', control: 'agent', thumbnail: FRAME })
+  })
+
+  it("says in Hermes's words why a screen did not start, and leaves it off", async () => {
+    const { hermes, run } = await launched({ default: { running: false, blocker: 'Only 512 MB of memory is free.' } })
+    expect(hermes.screen.get()?.screen).toMatchObject({ state: 'off', setup: { needs: 'blocked', why: 'Only 512 MB of memory is free.' } })
+    expect(await run({ do: 'startScreen', bot: DEFAULT })).toEqual({ ok: false, refusal: { kind: 'rejected', message: "Hermes couldn't start the screen: Only 512 MB of memory is free." } })
+    expect(hermes.screen.get()?.screen).toMatchObject({ state: 'off' })
+  })
+
+  const BARE = { running: false, missing: ['Xvnc', 'xfwm4'] }
+
+  it("installs the screen's programs, answers the sudo request of no chat, and can then start it", async () => {
+    const { hermes, run, received } = await launched({ default: { ...BARE, install: { sudo: true, lines: ['Setting up xfwm4'] } } })
+    expect(hermes.screen.get()?.screen).toMatchObject({ state: 'off', setup: { needs: 'install', command: expect.stringMatching(/^sudo apt-get install /) } })
+    expect(hermes.screenAsk.get()).toBeNull()
+    expect(await run({ do: 'installScreen', bot: DEFAULT })).toEqual({ ok: true, value: undefined })
+    expect(hermes.screen.get()?.screen).toEqual({ state: 'installing', log: [] })
+    const ask = hermes.screenAsk.get()
+    expect(ask).toEqual({ requestId: 'srq-display-1', command: expect.stringMatching(/^sudo apt-get install /) })
+
+    expect(await run({ do: 'answerScreenAsk', requestId: ask!.requestId, password: 'hunter2' })).toEqual({ ok: true, value: undefined })
+    expect(received().at(-1)).toEqual({ jsonrpc: '2.0', id: 'srq-display-1', result: { value: 'hunter2' } })
+    expect(hermes.screenAsk.get()).toBeNull()
+    expect(hermes.screen.get()?.screen, 'the programs are there, so only the start is left').toEqual(OFF)
+    expect(await run({ do: 'startScreen', bot: DEFAULT })).toEqual({ ok: true, value: undefined })
+    expect(hermes.screen.get()?.screen).toMatchObject({ state: 'on' })
+  })
+
+  it("shows an install's lines while it runs, and its last ones with how it failed", async () => {
+    const { hermes, clock, run } = await launched({ default: { ...BARE, install: { lines: ['Reading package lists...', 'E: Unable to locate package xfwm4'], code: 100, ms: 50 } } })
+    await run({ do: 'installScreen', bot: DEFAULT })
+    await clock.advance(100)
+    expect(hermes.screen.get()?.screen).toEqual({ state: 'installing', log: [expect.stringMatching(/^\$ sudo apt-get install /), 'Reading package lists...'] })
+    await clock.advance(100)
+    expect(hermes.screen.get()?.screen).toMatchObject({ state: 'off', setup: { needs: 'install' }, failed: { why: 'error', code: 100 }, log: [expect.anything(), 'Reading package lists...', 'E: Unable to locate package xfwm4'] })
+  })
+
+  it('ends the install when no password is given, as Hermes cancels it', async () => {
+    const { hermes, run } = await launched({ default: { ...BARE, install: { sudo: true } } })
+    await run({ do: 'installScreen', bot: DEFAULT })
+    expect(await run({ do: 'answerScreenAsk', requestId: hermes.screenAsk.get()!.requestId, password: null })).toEqual({ ok: true, value: undefined })
+    expect(hermes.screen.get()?.screen).toMatchObject({ state: 'off', failed: { why: 'no-password' }, log: ['install cancelled: no sudo password provided'] })
+    expect(await run({ do: 'answerScreenAsk', requestId: 'srq-display-1' as RequestId, password: 'late' })).toMatchObject({ ok: false })
+  })
+
+  it('gives each sudo request of the fake gateway its own id, so an answer reaches the install that asked', async () => {
+    const { hermes, run } = await launched({ default: { ...BARE, install: { sudo: true, code: 100 } }, research: { ...BARE, install: { sudo: true } } })
+    await run({ do: 'installScreen', bot: DEFAULT })
+    const first = hermes.screenAsk.get()!.requestId
+    await run({ do: 'open', ref: { kind: 'bot', bot: RESEARCH } })
+    await run({ do: 'installScreen', bot: RESEARCH })
+    await run({ do: 'answerScreenAsk', requestId: first, password: 'hunter2' })
+    const research = hermes.screenAsk.get()!.requestId
+    await run({ do: 'installScreen', bot: DEFAULT })
+    expect(hermes.screenAsk.get()?.requestId, "the oldest ask is still research's").toBe(research)
+    await run({ do: 'answerScreenAsk', requestId: research, password: 'hunter2' })
+    expect(hermes.screen.get(), "research's install ran, not the second of default").toEqual({ bot: 'research', screen: OFF })
+  })
+
+  it('cancels an install whose sudo request got no answer in 300 s, as Hermes gives up on it, and can install again', async () => {
+    const { hermes, clock, run } = await launched({ default: { ...BARE, install: { sudo: true } } })
+    await run({ do: 'installScreen', bot: DEFAULT })
+    expect(hermes.screenAsk.get()).not.toBeNull()
+    await clock.advance(300_000)
+    expect(hermes.screenAsk.get()).toBeNull()
+    expect(hermes.screen.get()?.screen).toMatchObject({ state: 'off', failed: { why: 'no-password' } })
+    expect(await run({ do: 'installScreen', bot: DEFAULT })).toEqual({ ok: true, value: undefined })
+    expect(hermes.screenAsk.get()).not.toBeNull()
+  })
+
+  it('refuses an install where Hermes names nothing to install', async () => {
+    const { run, calls } = await launched({})
+    expect(await run({ do: 'installScreen', bot: DEFAULT })).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Hermes has nothing to install for this screen.' } })
+    expect(calls('display.install')).toEqual([])
   })
 
   it('has no live view to dial in a fixture, whose socket has no address', async () => {
@@ -167,10 +270,34 @@ describe('the screen desk, against replies held open', () => {
     expect(screens.view?.screen).toEqual({ state: 'on', control: 'you', thumbnail: null })
   })
 
+  it('asks again what a stopped screen needs when told to, since a blocker can clear with no event', async () => {
+    const { screens, answer } = desk()
+    screens.follow(DEFAULT)
+    await answer('display.status', { ...status(wire('agent', 1), false), blocker: 'Only 512 MB of memory is free.' })
+    expect(screens.view?.screen).toMatchObject({ state: 'off', setup: { needs: 'blocked' } })
+    const checked = screens.check(DEFAULT)
+    await answer('display.status', status(wire('agent', 1), false))
+    expect(await checked).toEqual({ ok: true, value: undefined })
+    expect(screens.view?.screen).toEqual(OFF)
+  })
+
+  it('asks again when the screen stopped while its start was answered, since a start carries no epoch', async () => {
+    const { screens, sent, answer } = desk()
+    screens.follow(DEFAULT)
+    await answer('display.status', status(wire('agent', 1), false))
+    const started = screens.start(DEFAULT)
+    screens.moved({ key: '/k', running: false, setup: null, lease: agent(1) })
+    await answer('display.start', status(wire('agent', 1)))
+    await answer('display.status', status(wire('agent', 1), false))
+    expect(await started).toEqual({ ok: true, value: undefined })
+    expect(sent.filter(call => call.method === 'display.status')).toHaveLength(2)
+    expect(screens.view?.screen).toEqual(OFF)
+  })
+
   it('keeps a lease event that came before the first status reply', async () => {
     const { screens, answer } = desk()
     screens.follow(DEFAULT)
-    screens.moved({ key: '/k', running: null, lease: human(5, 'someone-else') })
+    screens.moved({ key: '/k', running: null, setup: null, lease: human(5, 'someone-else') })
     await answer('display.status', status(wire('agent', 4)))
     expect(screens.view?.screen).toMatchObject({ state: 'on', control: 'someone' })
   })
@@ -178,7 +305,7 @@ describe('the screen desk, against replies held open', () => {
   it('asks again when the screen started while its status was asked, since a start carries no epoch', async () => {
     const { screens, sent, answer } = desk()
     screens.follow(DEFAULT)
-    screens.moved({ key: '/k', running: true, lease: agent(1) })
+    screens.moved({ key: '/k', running: true, setup: null, lease: agent(1) })
     await answer('display.status', status(wire('agent', 1), false))
     expect(sent.filter(call => call.method === 'display.status')).toHaveLength(2)
     await answer('display.status', status(wire('agent', 1), true))

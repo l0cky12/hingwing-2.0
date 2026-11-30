@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { Thread } from '../src/renderer/chat/Thread'
 
 const step = (key: string, state: StepView['state']): StepView => ({
-  key, title: [{ t: 'text', v: 'Ran ' }, { t: 'code', v: `ls ${key}` }], state, stat: null, duration: null, image: null,
+  key, title: [{ t: 'text', v: 'Ran ' }, { t: 'code', v: `ls ${key}` }], state, stat: null, duration: null, image: null, fix: null,
   record: { sections: [{ kind: 'output', label: null, body: { text: 'notes.md', more: 0 }, copy: 'notes.md' }], command: 'ls' }
 })
 const turn: TurnView = {

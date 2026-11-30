@@ -244,6 +244,19 @@ describe('steps and groups', () => {
       .toEqual([{ t: 'text', v: 'Used ' }, { t: 'code', v: 'browser_navigate' }])
   })
 
+  it('says a computer_use step found no display in place of the raw error, in the words of cua-driver and of Hermes', () => {
+    const failed = (text: string, name = 'computer_use') =>
+      stepOf(nodesOf(session({ history: [settled([tool(name, { action: 'capture' }, { result: { kind: 'text', text, isError: true, clipped: 0 } })])] }))[0])
+    const driver = failed('{\n  "error": "capture failed: cua-driver get_desktop_state failed: Capture error: $DISPLAY variable not set and no value was provided explicitly — no usable display detected: neither $DISPLAY (X11) nor $WAYLAND_DISPLAY is set."\n}')
+    expect(driver.fix).toBe('screen')
+    expect(driver.record?.sections.map(section => section.kind), 'the action stays, the error goes').toEqual(['input'])
+    expect(failed('computer_use backend unavailable: no DISPLAY is set — X11/XWayland is not reachable from this process').fix).toBe('screen')
+    expect(failed('{"ok": false, "code": "human_has_control"}').fix, 'another failure keeps its own words').toBeNull()
+    expect(failed('$DISPLAY variable not set', 'terminal').fix, 'another tool keeps its output').toBeNull()
+    const captured = stepOf(nodesOf(session({ history: [settled([tool('computer_use', { action: 'capture' }, { result: { kind: 'text', text: 'capture mode=som 1440x900 app=xterm\n1 interactable element(s):\n  [1] text "no usable display detected"', isError: false, clipped: 0 } })])] }))[0])
+    expect(captured.fix, 'a capture that shows the words on screen succeeded').toBeNull()
+  })
+
   it('carries a done step\'s image path, with no record needed', () => {
     const step = stepOf(nodesOf(session({ history: [settled([tool('screenshot', {}, { image: '/tmp/shot.png' })])] }))[0])
     expect(step).toMatchObject({ image: '/tmp/shot.png', record: null })
@@ -307,7 +320,7 @@ describe('memoisation', () => {
 
 describe('checkThread', () => {
   it('reports each broken invariant', () => {
-    const step: StepView = { key: 't1/0', title: [], state: 'done', stat: null, duration: null, record: null, image: null }
+    const step: StepView = { key: 't1/0', title: [], state: 'done', stat: null, duration: null, record: null, image: null, fix: null }
     const view: ThreadView = {
       state: 'ready', pending: [], asks: [], earlier: 'none', newestPages: new Map(), changesAt: null,
       turns: [

@@ -1,9 +1,9 @@
 import type RFB from '@novnc/novnc'
-import type { Control, ScreenView } from '@highwing/hermes/domain'
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { BotId, Control, Screen, ScreenView } from '@highwing/hermes/domain'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { blobUrlOf } from '../bots/pictures'
-import { Epoch, run } from '../store'
-import { CARD_WORDS, closedWords, CONTROL_WORDS, NO_SCREEN_WORDS, pressOf, showComputer } from './computer'
+import { Epoch, run, useTopic } from '../store'
+import { CARD_WORDS, closedWords, CONTROL_WORDS, failedWords, pressOf, showComputer, stepFixOf, stoppedWords, useComputerShown, WAIT_WORDS } from './computer'
 import { askForPort, portSocket } from './port'
 
 const close = () => showComputer(false)
@@ -108,6 +108,117 @@ function LiveScreen({ control }: { readonly control: Control }) {
   )
 }
 
+/** At the foot of the sidebar, for a bot whose Hermes can show its screen: the way into the view, whether or not the screen runs. */
+export function ScreenButton() {
+  const state = useTopic('screen')?.screen.state
+  const shown = useComputerShown()
+  if (state === undefined || state === 'asking' || state === 'unavailable') return null
+  return (
+    <button type="button" className="screen-open" aria-label="Bot screen" aria-pressed={shown} title="The open bot's screen" onClick={() => showComputer(!shown)}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="1.5" /><path d="M9 20h6M12 16.5V20" /></svg>
+    </button>
+  )
+}
+
+function InstallLog({ log }: { readonly log: readonly string[] }) {
+  const end = useRef<HTMLPreElement>(null)
+  useLayoutEffect(() => {
+    if (end.current !== null) end.current.scrollTop = end.current.scrollHeight
+  }, [log])
+  return log.length === 0 ? null : <pre ref={end} className="computer-log" role="log" aria-label="Install log" tabIndex={0}>{log.join('\n')}</pre>
+}
+
+/** What the view shows in the screen's place while none runs: why, and Start or Install where Hermes can do either. */
+function StoppedScreen({ bot, screen, onSaid }: { readonly bot: BotId | null; readonly screen: Exclude<Screen, { state: 'on' }>; readonly onSaid: (said: string | null) => void }) {
+  const [pressing, setPressing] = useState(false)
+  useEffect(() => void run({ do: 'checkScreen', bot }), [bot])
+  if (screen.state !== 'off') {
+    return (
+      <div className="preview-page computer-stopped">
+        <p className="preview-note" role="status">{WAIT_WORDS[screen.state]}</p>
+        {screen.state === 'installing' && <InstallLog log={screen.log} />}
+      </div>
+    )
+  }
+  const { words, detail, command, press } = stoppedWords(screen.setup)
+  const act = async (verb: NonNullable<typeof press>['do']) => {
+    setPressing(true)
+    const outcome = await run({ do: verb, bot })
+    setPressing(false)
+    onSaid(outcome.ok ? null : outcome.refusal.message)
+  }
+  return (
+    <div className="preview-page computer-stopped">
+      <p className="computer-off">{words}</p>
+      <p className="preview-note">{detail}</p>
+      {command !== null && <code className="computer-command">{command}</code>}
+      {press !== null && <button type="button" className="primary" disabled={pressing} onClick={() => void act(press.do)}>{press.label}</button>}
+      {screen.failed !== null && <p className="computer-failed" role="alert">{failedWords(screen.failed)}</p>}
+      <InstallLog log={screen.log} />
+    </div>
+  )
+}
+
+/** Under a `computer_use` step that found no display: why, in plain words, and Start where the open chat's bot's screen can simply start. */
+export function ScreenFix() {
+  const view = useTopic('screen') ?? null
+  const [said, setSaid] = useState<string | null>(null)
+  const [pressing, setPressing] = useState(false)
+  const { words, press } = stepFixOf(view?.screen)
+  const act = async (how: NonNullable<typeof press>['act']) => {
+    if (how === 'open') return showComputer(true)
+    if (view === null) return
+    setPressing(true)
+    const outcome = await run({ do: 'startScreen', bot: view.bot })
+    setPressing(false)
+    setSaid(outcome.ok ? null : outcome.refusal.message)
+  }
+  return (
+    <div className="step-fix">
+      <p>{words}</p>
+      {press !== null && <button type="button" disabled={pressing} onClick={() => void act(press.act)}>{press.label}</button>}
+      {said !== null && <p className="computer-failed" role="alert">{said}</p>}
+    </div>
+  )
+}
+
+/** Over the window whenever Hermes waits for the sudo password of an install, whatever chat or page is open. Nothing typed here is kept. */
+export function ScreenPassword() {
+  const ask = useTopic('screenAsk') ?? null
+  const dialog = useRef<HTMLDialogElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const [filled, setFilled] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
+  const id = ask?.requestId ?? null
+  useLayoutEffect(() => {
+    if (id !== null && dialog.current?.open === false) dialog.current.showModal()
+    setFilled(false)
+    setSaid(null)
+  }, [id])
+  if (ask === null) return null
+  const answer = async (password: string | null) => {
+    if (field.current !== null) field.current.value = ''
+    setFilled(false)
+    const outcome = await run({ do: 'answerScreenAsk', requestId: ask.requestId, password })
+    setSaid(outcome.ok ? null : outcome.refusal.message)
+  }
+  return (
+    <dialog ref={dialog} className="remove screen-password" aria-labelledby="screen-password-title" aria-describedby="screen-password-detail" onCancel={event => { event.preventDefault(); void answer(null) }}>
+      <p id="screen-password-title" className="remove-count">Hermes needs the sudo password</p>
+      <p id="screen-password-detail">It installs the screen&rsquo;s programs on the machine it runs on, and that machine asks for the password of the account Hermes runs as. Highwing sends it to Hermes and keeps no copy.</p>
+      {ask.command !== null && <code className="computer-command">{ask.command}</code>}
+      <form data-private="" onSubmit={event => { event.preventDefault(); if (filled) void answer(field.current?.value ?? '') }}>
+        <input key={ask.requestId} ref={field} type="password" autoComplete="off" spellCheck={false} aria-label="Sudo password" placeholder="Sudo password" autoFocus onInput={event => setFilled(event.currentTarget.value !== '')} />
+        {said !== null && <p className="computer-failed" role="alert">{said}</p>}
+        <div className="remove-choices">
+          <button type="button" onClick={() => void answer(null)}>Cancel install</button>
+          <button type="submit" className="primary" disabled={!filled}>Send password</button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
 /** The pane beside the chat that shows the open chat's bot's screen. */
 export function ComputerView({ view: { bot, screen } }: { readonly view: ScreenView }) {
   const [said, setSaid] = useState<string | null>(null)
@@ -135,7 +246,7 @@ export function ComputerView({ view: { bot, screen } }: { readonly view: ScreenV
       {said !== null && <p className="computer-said" role="alert">{said}</p>}
       {screen.state === 'on'
         ? <LiveScreen key={bot ?? ''} control={screen.control} />
-        : <div className="preview-page"><p className="preview-note">{NO_SCREEN_WORDS[screen.state]}</p></div>}
+        : <StoppedScreen key={bot ?? ''} bot={bot} screen={screen} onSaid={setSaid} />}
     </section>
   )
 }

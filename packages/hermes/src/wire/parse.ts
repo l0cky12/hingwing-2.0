@@ -20,7 +20,7 @@ import type { Job, JobId } from '../domain/jobs'
 import type { PathMatch } from '../domain/path'
 import { MANAGER_NAMES, MANAGERS, type BotManagers, type ManagerName, type ManagerState } from '../domain/passwords'
 import type { RelayState } from '../domain/relay'
-import type { Lease, ScreenFacts } from '../domain/screen'
+import type { Lease, ScreenFacts, ScreenSetup } from '../domain/screen'
 import type { Plugin, PluginInstalled } from '../domain/plugins'
 import type { ServerState, Tested, ToolServer } from '../domain/tool-servers'
 import type { Toolset } from '../domain/toolsets'
@@ -31,7 +31,7 @@ import type {
   AgentPrintPayload, CanonicalBotDeliverResult, CanonicalConfigGetResult, CanonicalCorrectionResult, CanonicalEventsResult, CanonicalListResult, CanonicalPendingAdmission,
   CanonicalPendingPrompt, CanonicalProfilesResult, CanonicalReplayEvent, CanonicalSessionListRow, CanonicalSnapshot, ClarifyQuestion, ClarifyRequestParams,
   CliExecResult, CommandDispatchResult, CommandsCatalogResult, CronJobRow, CronManageResult, LearningDetailResult, GroupsCapabilitiesResult, GroupsChangedPayload, GroupsCreateResult, GroupsListResult, GroupsLogResult, GroupsStateResult, Room, RoomEvent, RoomMember, RoomMemberActivity, CompletionItem, CompletionItemsResult, ConnectionDisplay, ConnectionOperationTarget, ConnectionRequestPayload,
-  ConnectionTargetEnvField, ConnectionUpdatePayload, ContextCategory, DisplayLease, DisplayLeasePayload, DisplayLeaseResult, DisplayObserveResult, DisplayStatus, DisplayThumbnailResult, ErrorPayload, ErrorSurface, GoalSnapshot, HeartbeatSnapshot, ImageGenerateResult, LoopSnapshot,
+  ConnectionTargetEnvField, ConnectionUpdatePayload, ContextCategory, DisplayInstallDonePayload, DisplayInstallLogPayload, DisplayInstallSudoParams, DisplayLease, DisplayLeasePayload, DisplayLeaseResult, DisplayObserveResult, DisplayStatus, DisplayThumbnailResult, ErrorPayload, ErrorSurface, GoalSnapshot, HeartbeatSnapshot, ImageGenerateResult, LoopSnapshot,
   McpRuntimeStatus, McpServersListResult, McpServersStatusResult, McpServersTestResult, MessageCompletePayload, MessageDeltaPayload, MessageInterimPayload, MessageReaction, MessageStartPayload, MoaAggregatingPayload, MoaPhasePayload,
   MoaProgressPayload, MoaReferencePayload, ModelOptionProvider, ModelOptionsResult, NotificationClearPayload, NotificationShowPayload, PersistedTurn, PetGalleryResult, PetGenerateResult, PetThumbResult,
   PreviewClosePayload, PreviewOpenPayload, ProcessEntry, ProcessListResult, ProfilesConfigureResult, ProfilesCreateResult, ProfilesDescribeResult,
@@ -74,9 +74,14 @@ export type ParsedEvent =
   /**
    * `display.status` (a profile's screen started or stopped) and `display.lease` (control changed hands), sent to every
    * client with the profile's home as `key` (tui_gateway/methods_display.py:41-46, methods_display_watch.py:96-102).
-   * `running` null: the frame does not say.
+   * `running` and `setup` null: the frame does not say.
    */
-  | { readonly scope: 'display'; readonly key: string; readonly running: boolean | null; readonly lease: Lease }
+  | { readonly scope: 'display'; readonly key: string; readonly running: boolean | null; readonly setup: ScreenSetup | null; readonly lease: Lease }
+  /**
+   * `display.install.log` (one line of the package manager's output) and `display.install.done` (how it ended, with the screen
+   * as it is now), sent to every client for the install of the profile whose home is `key` (tui_gateway/methods_display.py:213-228).
+   */
+  | { readonly scope: 'install'; readonly key: string; readonly step: { readonly line: string } | { readonly code: number; readonly facts: ScreenFacts } }
   /**
    * A session event with no session id, or a frame with no stream position.
    * Never guessed into a session, because one socket serves many of them. Counted as `unrouted`.
@@ -528,8 +533,7 @@ export const UNSHOWN: ReadonlySet<string> = new Set([
   /** Every canonical turn publishes it (`gateway/run_turn_progress.py:1092`); not in the generated contract. */
   'agent.step',
   'agent.terminal.output', 'billing.step_up.verification', 'bot_relay.outbox.pending',
-  'browser.progress', 'display.install.done',
-  'display.install.log', 'free_tier.challenge', 'gateway.ready',
+  'browser.progress', 'free_tier.challenge', 'gateway.ready',
   'message.reaction', 'notice', 'onboarding.ended', 'pairing.changed', 'pane.reveal', 'pet.changed', 'pet.generate.progress',
   'pet.hatch.progress', 'platforms.changed', 'preview.restart.complete',
   'preview.restart.progress', 'projects.changed', 'reaction',
@@ -616,7 +620,20 @@ export function parseEvent(params: unknown): ParsedEvent {
       const p = fields<DisplayLeasePayload>(payload)
       return { key: p.str('profile_key'), lease: leaseOf(p.raw('lease')) }
     })
-    return moved === null ? { scope: 'unrouted', type, why: 'unusable payload' } : { scope: 'display', running: null, ...moved }
+    return moved === null ? { scope: 'unrouted', type, why: 'unusable payload' } : { scope: 'display', running: null, setup: null, ...moved }
+  }
+  if (type === 'display.install.log' || type === 'display.install.done') {
+    const told = usable(() => {
+      const p = fields<DisplayInstallLogPayload & DisplayInstallDonePayload>(payload)
+      const key = p.str('profile_key')
+      if (type === 'display.install.log') return { key, step: { line: stripAnsi(p.str('line')) } }
+      const facts = parseScreenFacts(p.raw('status'))
+      const code = p.raw('code')
+      // A cancelled install ends with -1 and a machine without sudo with -2, so the code is not a count.
+      if (facts === null || !Number.isSafeInteger(code)) throw new Unusable()
+      return { key, step: { code: code as number, facts } }
+    })
+    return told === null ? { scope: 'unrouted', type, why: 'unusable payload' } : { scope: 'install', ...told }
   }
   if (typeof id !== 'string' || id === '') return { scope: 'unrouted', type, why: 'no session id' }
   const sessionId = id as SessionId
@@ -656,8 +673,22 @@ function saidIn(info: unknown): Partial<SaidTuning> {
  * own display rows, through `parseRows`. `older` is set when the first stored row carries
  * `archived_truncated` (`gateway/session_local_recovery.py:388`), which only `messages` keeps.
  */
-/** The events `parseEvent` files under `display`. */
-export const DISPLAY_EVENTS: ReadonlySet<string> = new Set(['display.status', 'display.lease'])
+/** The events `parseEvent` files under `display` and `install`. */
+export const DISPLAY_EVENTS: ReadonlySet<string> = new Set(['display.status', 'display.lease', 'display.install.log', 'display.install.done'])
+
+/**
+ * What a stopped screen needs, in the order Hermes's own Screen pane reads `DisplayStatus` (apps/desktop/src/plugins/hermes-bots/screen-pane.tsx:438-486):
+ * a machine that is not Linux, missing programs, then a blocker.
+ */
+function setupOf(p: ReturnType<typeof fields<DisplayStatus>>): ScreenSetup {
+  if (p.optBool('supported') === false) return { needs: 'host' }
+  if (p.optBool('installed') === false) {
+    const command = p.optStr('install_command')
+    return command === null || command.trim() === '' ? { needs: 'packages' } : { needs: 'install', command: command.trim() }
+  }
+  const blocker = p.optStr('blocker')
+  return blocker === null || blocker.trim() === '' ? { needs: 'start' } : { needs: 'blocked', why: blocker.trim() }
+}
 
 function leaseOf(raw: unknown): Lease {
   const p = fields<DisplayLease>(raw)
@@ -672,7 +703,7 @@ export function parseScreenFacts(status: DisplayStatus | unknown): ScreenFacts |
     const p = fields<DisplayStatus>(status)
     const running = p.optBool('running')
     if (running === null) throw new Unusable()
-    return { key: p.str('profile_key'), running, lease: leaseOf(p.raw('lease')) }
+    return { key: p.str('profile_key'), running, setup: setupOf(p), lease: leaseOf(p.raw('lease')) }
   })
 }
 
@@ -1752,6 +1783,8 @@ const CANCEL_WHY: { readonly [reason: string]: CloseWhy } = {
 const SETTLED_BY: { readonly [reason: string]: CloseWhy } = { all_resolved: 'done', continue: 'done', deadline: 'timeout', interrupt: 'interrupted' }
 
 const CONNECT = 'connection.request'
+/** The sudo password for a screen's install, asked of the connection that started it and of no session (tui_gateway/methods_display.py:207-211). */
+export const SCREEN_SUDO = 'display.install.sudo'
 
 type Card = (params: Obj) => Pick<CardRequest, 'ask' | 'waitS'>
 
@@ -1869,6 +1902,10 @@ export function parseServerRequest(request: { readonly id: string; readonly meth
   const requestId = request.id as RequestId
   const named = isObject(params) ? params.session_id : undefined
   const sessionId = typeof named === 'string' && named !== '' ? named as SessionId : null
+  if (method === SCREEN_SUDO) {
+    const key = usable(() => fields<DisplayInstallSudoParams>(params).str('profile_key'))
+    return key === null ? { kind: 'unusable', requestId, method } : { kind: 'screen', requestId, key }
+  }
   const card = Object.hasOwn(REQUESTS, method) ? REQUESTS[method] : undefined
   if (card === undefined) return { kind: 'bridge', requestId, sessionId, method }
   const parsed = isObject(params) ? usable(() => card(params)) : null

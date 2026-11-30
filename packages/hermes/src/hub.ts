@@ -19,7 +19,7 @@ import { shownBot, shownChat, shownGroup, type OpenChat } from './domain/open'
 import type { PaneAsk } from './domain/pane'
 import type { BridgeRequest, ServerRequest } from './domain/reduce'
 import type { RelayDesk } from './domain/relay'
-import type { ScreenView } from './domain/screen'
+import type { ScreenAsk, ScreenView } from './domain/screen'
 import type { SkillLibrary } from './domain/skills'
 import { hermesVersionOf, type About } from './domain/about'
 import { runsProcesses, type AttachmentId, type BranchId, type Link, type Session, type SessionContent, type SessionId, type Sidebar } from './domain/session'
@@ -117,6 +117,8 @@ export interface Hermes {
    * and its latest frame, asked for every 2 s while the agent uses it. null while a group chat is open.
    */
   readonly screen: Feed<ScreenView | null>
+  /** The sudo password Hermes waits for to install a screen's programs, whatever chat is open. null while it waits for none. */
+  readonly screenAsk: Feed<ScreenAsk | null>
   /**
    * Where to dial the live view of `screen`'s bot: a WebSocket address on the gateway's own origin that carries the
    * screen as RFB and holds a single-use ticket. It never leaves Electron main. null when Hermes or the route gives none.
@@ -273,6 +275,8 @@ export function openHermes(options: HermesOptions): Hermes {
       }
       case 'bridge':
         return bridge(request)
+      case 'screen':
+        return screens.asked(request.requestId, request.key)
       case 'unusable':
         return count('invalid', request.method)
     }
@@ -309,6 +313,7 @@ export function openHermes(options: HermesOptions): Hermes {
       void readLibrary()
     },
     display: parsed => screens.moved(parsed),
+    install: parsed => screens.installed(parsed),
     groups: parsed => book.moved(parsed.rooms),
     unrouted: parsed => count('unrouted', parsed.type)
   }
@@ -367,8 +372,12 @@ export function openHermes(options: HermesOptions): Hermes {
   })
   const about = feed<About>(aboutOf(), sameAbout)
   publishAbout = () => about.set(aboutOf())
-  const screens = screenDesk(conn, clock, () => screen.set(screens.view))
+  const screens = screenDesk(conn, clock, () => {
+    screen.set(screens.view)
+    screenAsk.set(screens.ask)
+  })
   const screen = feed<ScreenView | null>(null, sameScreen)
+  const screenAsk = feed<ScreenAsk | null>(null, (a, b) => a?.requestId === b?.requestId)
   const routines = feed(0)
   const pets = petDraws(conn)
   const slash = feed<SlashCatalog>([], sameCatalog)
@@ -795,6 +804,10 @@ export function openHermes(options: HermesOptions): Hermes {
       return marked
     }
     if (command.do === 'takeControl' || command.do === 'handBack') return screens.control(command.bot, command.do === 'takeControl')
+    if (command.do === 'checkScreen') return screens.check(command.bot)
+    if (command.do === 'startScreen') return screens.start(command.bot)
+    if (command.do === 'installScreen') return screens.install(command.bot)
+    if (command.do === 'answerScreenAsk') return screens.answer(command.requestId, command.password)
     if (command.do === 'refreshBots') {
       roster.refresh()
       return DONE
@@ -821,6 +834,7 @@ export function openHermes(options: HermesOptions): Hermes {
     activity,
     botOf: chat => desk.botOf(chat) ?? homeBotOf(bots.get()),
     screen,
+    screenAsk,
     screenSocket: screens.socket,
     routines,
     watch,

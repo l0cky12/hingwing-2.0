@@ -1,4 +1,4 @@
-import type { Control, Screen } from '@highwing/hermes/domain'
+import type { Command, Control, InstallFailure, Screen, ScreenSetup } from '@highwing/hermes/domain'
 import { useSyncExternalStore } from 'react'
 
 /** Who has the screen, as the view's header says it. */
@@ -11,11 +11,74 @@ export const CARD_WORDS: { readonly [C in Control]: string } = { agent: 'Hermes 
 export const pressOf = (control: Control): { readonly label: string; readonly take: boolean } =>
   control === 'you' ? { label: 'Hand back', take: false } : { label: 'Take control', take: true }
 
-/** What fills the view while there is no live screen to show. */
-export const NO_SCREEN_WORDS: { readonly [S in Exclude<Screen['state'], 'on'>]: string } = {
+/** What fills the view while Highwing waits: for Hermes's first word of the screen, for it to start, or for an install to end. */
+export const WAIT_WORDS: { readonly [S in Exclude<Screen['state'], 'on' | 'off'>]: string } = {
   asking: "Checking Hermes's screen",
   unavailable: "This Hermes can't show its screen.",
-  off: "Hermes isn't using its screen right now."
+  starting: 'Starting the screen',
+  installing: "Installing the screen's programs"
+}
+
+type ScreenPress = Extract<Command, { do: 'startScreen' | 'installScreen' }>['do']
+
+/** A stopped screen in the view: what it says, what it adds under that, and the one thing it offers. `command` is shown as Hermes would run it. */
+export interface StoppedWords {
+  readonly words: string
+  readonly detail: string
+  readonly command: string | null
+  readonly press: { readonly label: string; readonly do: ScreenPress } | null
+}
+
+const MISSING = "The machine Hermes runs on is missing the programs its screen needs."
+
+export function stoppedWords(setup: ScreenSetup): StoppedWords {
+  switch (setup.needs) {
+    case 'start': return {
+      words: "Hermes's screen is off.",
+      detail: 'A bot needs it to take screenshots, click and type. It runs on the machine Hermes runs on.',
+      command: null,
+      press: { label: 'Start screen', do: 'startScreen' }
+    }
+    case 'install': return {
+      words: MISSING,
+      detail: "Hermes can install them with this command. It asks for that machine's sudo password if it needs one.",
+      command: setup.command,
+      press: { label: 'Install', do: 'installScreen' }
+    }
+    case 'packages': return { words: MISSING, detail: 'Hermes found no package manager it can use there. Install TigerVNC and Xfce on that machine yourself.', command: null, press: null }
+    case 'host': return { words: "This Hermes can't run a screen.", detail: 'Its screen runs only where Hermes runs on Linux.', command: null, press: null }
+    case 'blocked': return { words: "Hermes can't start its screen right now.", detail: setup.why, command: null, press: null }
+  }
+}
+
+/** How the last install failed, in words. Hermes shows the command above them, so each says what to do with it. */
+export function failedWords(failed: InstallFailure): string {
+  switch (failed.why) {
+    case 'no-password': return 'Hermes got no password, so it stopped the install. You can run the command yourself on that machine.'
+    case 'no-sudo': return "That machine has no sudo, so Hermes can't install there. Run the command on it as root, without the sudo."
+    case 'missing': return 'The install finished, but the programs are still missing.'
+    case 'error': return `The install failed with code ${failed.code}. Its last lines are below.`
+  }
+}
+
+/**
+ * What a `computer_use` step that found no display says, and the one thing it offers. `start` starts the screen from the step.
+ * `open` opens the view, which holds what a screen that cannot simply start needs.
+ */
+export interface StepFix { readonly words: string; readonly press: { readonly label: string; readonly act: 'start' | 'open' } | null }
+
+const NO_DISPLAY = 'The machine Hermes runs on has no display, so the bot had no screen to use.'
+
+export function stepFixOf(screen: Screen | undefined): StepFix {
+  switch (screen?.state) {
+    case 'on': return { words: `${NO_DISPLAY} The screen is running now, so ask again.`, press: null }
+    case 'starting': return { words: `${NO_DISPLAY} Highwing is starting one.`, press: null }
+    case 'off': return screen.setup.needs === 'start'
+      ? { words: `${NO_DISPLAY} Start one, then ask again.`, press: { label: 'Start screen', act: 'start' } }
+      : { words: NO_DISPLAY, press: { label: 'Set up the screen', act: 'open' } }
+    case 'installing': return { words: NO_DISPLAY, press: { label: 'Set up the screen', act: 'open' } }
+    default: return { words: NO_DISPLAY, press: null }
+  }
 }
 
 /** Why a live view closed, by the close code of its socket (hermes_cli/web_routers/display.py). 4000: a person took control, so the view watches again. */

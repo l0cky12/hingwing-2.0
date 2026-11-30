@@ -293,7 +293,7 @@ describe('a request Highwing has a card for', () => {
     opened.watch()
     await opened.clock.advance(0)
     await sudo(opened)
-    const answer = (requestId: string, reply: Extract<Parameters<typeof opened.hermes.run>[0], { requestId: RequestId }>['reply']) =>
+    const answer = (requestId: string, reply: Extract<Parameters<typeof opened.hermes.run>[0], { do: 'answer'; requestId: RequestId }>['reply']) =>
       opened.hermes.run({ do: 'answer', sessionId: SESSION, requestId: requestId as RequestId, reply })
     expect(await answer(SUDO, { kind: 'lock', question: 'q0', answer: ['a'] })).toMatchObject({ ok: false, refusal: { kind: 'rejected' } })
     expect(await answer(SUDO, { kind: 'secret', value: '' })).toMatchObject({ ok: false, refusal: { kind: 'rejected' } })

@@ -23,7 +23,7 @@ import { CuePlayer } from './cues'
 import { Preview } from './preview/Preview'
 import { Composer } from './composer/Composer'
 import { showComputer, useComputerShown } from './computer/computer'
-import { ComputerView } from './computer/Computer'
+import { ComputerView, ScreenButton, ScreenPassword } from './computer/Computer'
 import { Connectors, ConnectorsButton } from './apps/Connectors'
 import { Palette, paletteFrom, type Opened } from './palette/Palette'
 import { Tasks } from './tasks/Tasks'
@@ -217,7 +217,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
   const openTasks = useCallback(() => {
     if (!settingsOpen && !hidden) showTasks()
   }, [settingsOpen, hidden, showTasks])
-  const foot = <div className="account"><HermesFoot target={target} ref={settingsButton} /><ConnectorsButton onOpen={openConnectors} /><ModeToggle mode={mode} onPick={pick} /></div>
+  const foot = <div className="account"><HermesFoot target={target} ref={settingsButton} /><ConnectorsButton onOpen={openConnectors} /><ScreenButton /><ModeToggle mode={mode} onPick={pick} /></div>
   const previewed = preview?.state === 'open' ? preview.address : null
   useEffect(() => {
     if (previewed !== null) showComputer(false)
@@ -248,6 +248,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
         </div>
       )}
       {sheet !== null && <ShortcutSheet back={sheet.back} onClose={() => setSheet(null)} />}
+      <ScreenPassword />
     </>
   )
 }
