@@ -22,7 +22,7 @@ export function UpdateNotice() {
           <button type="button" onClick={() => setDismissed(release.version)}>Dismiss</button>
         </div>
       </div>
-      {reading && <div className="update-notes"><Markdown source={release.notes} caret={false} nodeKey="update-notes" /></div>}
+      {reading && <div className="update-notes prose"><Markdown source={release.notes} caret={false} nodeKey="update-notes" /></div>}
     </div>
   )
 }
