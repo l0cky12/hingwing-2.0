@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  arch:
+    name: arch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm --needed git github-cli corepack librsvg nodejs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node scripts/version.mjs check --tag "$GITHUB_REF_NAME"
+      # makepkg refuses to run as root.
+      - name: Build and sign
+        env:
+          PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
+        run: |
+          useradd --create-home builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          runuser -u builder -- bash -euo pipefail -c '
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+            export GNUPGHOME=$(mktemp -d)
+            printenv PACMAN_SIGNING_KEY | gpg --batch --import
+            key=$(gpg --list-secret-keys --with-colons | awk -F: "/^fpr/ { print \$10; exit }")
+            packaging/arch/release.sh dist "$key"'
+      # A release whose version has a prerelease part never becomes latest, so pacman and the app's update check skip it.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag --generate-notes --title "Highwing ${GITHUB_REF_NAME#v}")
+          if [[ $GITHUB_REF_NAME == *-* ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}" dist/*
