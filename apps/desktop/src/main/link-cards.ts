@@ -235,16 +235,37 @@ export function linkCards(deps: LinkCardDeps): LinkCards {
     return type && { type, bytes }
   }))
 
+  /** The icon tries share one budget, so a slow icon host delays the card by `iconTimeoutMs` at most, however many icons it tries. */
+  async function firstIcon(candidates: readonly string[]): Promise<Icon | null> {
+    let spent = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const budget = new Promise<null>(done => {
+      timer = setTimeout(() => {
+        spent = true
+        done(null)
+      }, deps.iconTimeoutMs)
+    })
+    const tries = (async () => {
+      for (const candidate of candidates) {
+        if (spent) return null
+        const icon = await icons(candidate)
+        if (icon !== null) return icon
+      }
+      return null
+    })()
+    try {
+      return await Promise.race([tries, budget])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   return {
     async read(url) {
       if (!deps.enabled()) return OFF
       const facts = await pages(withoutFragment(url))
       if (facts === null) return deps.enabled() ? FAILED : OFF
-      let icon: Icon | null = null
-      for (const candidate of facts.icons) {
-        icon = await icons(candidate)
-        if (icon !== null) break
-      }
+      const icon = await firstIcon(facts.icons)
       return deps.enabled() ? { s: 'page', title: facts.title, site: facts.site, host: facts.host, icon } : OFF
     }
   }

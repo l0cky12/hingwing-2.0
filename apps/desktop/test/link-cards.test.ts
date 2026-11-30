@@ -217,6 +217,19 @@ describe('linkCards, the previews main reads for links', () => {
     expect(await rig({ [A]: html(page) }).cards.read(A)).toMatchObject({ s: 'page', title: null })
   })
 
+  it('answers the title once the icons have had one wait between them, not one each', async () => {
+    const hang = () => new Promise<Answer>(() => {})
+    const { cards } = rig({ [A]: html(PAGE_A), 'https://docs.example.com/icon.png': hang, 'https://docs.example.com/favicon.ico': hang }, 300)
+    const started = performance.now()
+    expect(await cards.read(A)).toMatchObject({ s: 'page', title: 'The guide', icon: null })
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
+  it('still takes the favicon when the declared icon fails at once', async () => {
+    const { cards } = rig({ [A]: html(PAGE_A), 'https://docs.example.com/favicon.ico': image(ICO) })
+    expect(await cards.read(A)).toMatchObject({ icon: { type: 'image/x-icon' } })
+  })
+
   it('reads a > inside a quoted value as part of that value', async () => {
     const page = `<title lang=">">The guide</title><meta property="og:site_name" content="A > B"><link href='/i.png?a>b' rel="icon">`
     const { cards, gets } = rig({ [A]: html(page), 'https://docs.example.com/i.png?a%3Eb': image(PNG), 'https://docs.example.com/i.png?a>b': image(PNG) })
