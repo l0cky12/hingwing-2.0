@@ -50,6 +50,8 @@ describe('version', { timeout: 30_000 }, () => {
   it('refuses a version pacman would order wrongly', () => {
     expect(() => setVersion(copyOfRepo(), '0.3.0-1')).toThrow('not x.y.z')
     expect(() => setVersion(copyOfRepo(), '0.3.0-rc..1')).toThrow('not x.y.z')
+    expect(() => setVersion(copyOfRepo(), '0.2.00')).toThrow('not x.y.z')
+    expect(() => setVersion(copyOfRepo(), '0.3.0-rc.01')).toThrow('not x.y.z')
     expect(problemsOf({ version: '0.3.0-RC1', pkgver: '0.3.0RC1' })).toHaveLength(1)
   })
 

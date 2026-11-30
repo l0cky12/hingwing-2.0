@@ -153,7 +153,7 @@ export type UpdateCheckCommand = { readonly do: 'setUpdateCheck'; readonly updat
 /** Asks again now, whether or not the last answer is old. Does nothing while the switch is off. */
 export type CheckUpdateCommand = { readonly do: 'checkUpdate' }
 
-/** What the last look for a newer release found. `version` of `current` is the running one, and of `available` the newer one. */
+/** What the last look for a newer release found. `version` of `available` is the newer release. */
 export type UpdateCheck =
   | { readonly state: 'off' }
   | { readonly state: 'checking' }

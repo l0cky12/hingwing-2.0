@@ -12,7 +12,10 @@ const PKGBUILD = 'packaging/arch/PKGBUILD'
 
 // A prerelease starts with a letter, so the pacman version can drop the hyphen. vercmp orders 0.2.0rc.1 below 0.2.0,
 // but puts 0.2.0_rc.1 and 0.2.0.rc.1 above it.
-export const VERSION = /^\d+\.\d+\.\d+(?:-[a-z][0-9a-z]*(?:\.[0-9a-z]+)*)?$/
+// No leading zeroes: vercmp and the app read 0.2.00 as 0.2.0, so it would never reach anyone on 0.2.0.
+const NUMBER = '(?:0|[1-9]\\d*)'
+const PART = `(?:${NUMBER}|\\d*[a-z][0-9a-z]*)`
+export const VERSION = new RegExp(`^${NUMBER}\\.${NUMBER}\\.${NUMBER}(?:-[a-z][0-9a-z]*(?:\\.${PART})*)?$`)
 
 export const pkgverOf = version => version.replace('-', '')
 

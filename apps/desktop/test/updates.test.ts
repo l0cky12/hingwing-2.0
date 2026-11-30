@@ -125,6 +125,7 @@ describe('the update checker', () => {
     ['a 403 with calls left', reply(403, {}, { 'x-ratelimit-remaining': '12' }), 'unreadable'],
     ['a server error', reply(503, {}), 'unreadable'],
     ['a secondary rate limit, which waits on Retry-After', reply(403, {}, { 'x-ratelimit-remaining': '40', 'retry-after': '60' }), 'rate-limited'],
+    ['a secondary rate limit named only by its message', reply(403, { message: 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' }, { 'x-ratelimit-remaining': '40' }), 'rate-limited'],
     ['a body that is no JSON', reply(200, new SyntaxError('Unexpected token')), 'unreadable'],
     ['a body of the wrong shape', reply(200, { tag_name: 7 }), 'unreadable'],
     ['a draft', reply(200, { ...LATEST, draft: true }), 'unreadable'],

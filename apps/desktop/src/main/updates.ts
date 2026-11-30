@@ -76,6 +76,13 @@ export interface UpdateChecker extends Feed<UpdateStatus> {
 const failed = (problem: 'offline' | 'rate-limited' | 'unreadable'): UpdateCheck => ({ state: 'failed', problem })
 const CURRENT: UpdateCheck = { state: 'current' }
 
+// GitHub marks a secondary rate limit by Retry-After or only by its message, so a 403 with calls left can still be one.
+async function isRateLimit(reply: UpdateReply): Promise<boolean> {
+  if (reply.headers.get('x-ratelimit-remaining') === '0' || reply.headers.get('retry-after') !== null) return true
+  const raw = await reply.json().catch(() => null)
+  return raw !== null && typeof raw === 'object' && /rate limit/i.test(String((raw as { readonly message?: unknown }).message))
+}
+
 export function updateChecker({ running, feedUrl, fetch, enabled, clock }: UpdateDeps): UpdateChecker {
   const status = feed<UpdateStatus>({ running, check: { state: 'off' } })
   const show = (check: UpdateCheck) => status.set({ running, check })
@@ -95,7 +102,7 @@ export function updateChecker({ running, feedUrl, fetch, enabled, clock }: Updat
     }
     const { status: code } = reply
     if (code === 404) return CURRENT
-    if (code === 429 || (code === 403 && (reply.headers.get('x-ratelimit-remaining') === '0' || reply.headers.get('retry-after') !== null))) return failed('rate-limited')
+    if (code === 429 || (code === 403 && await isRateLimit(reply))) return failed('rate-limited')
     if (code !== 200 || mine === null) return failed('unreadable')
     try {
       raw = await reply.json()
