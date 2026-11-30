@@ -1,6 +1,6 @@
 // Stages the built desktop app as the Electron `resources/app` directory.
 //
-//   node scripts/package-linux.mjs <stage-dir> [--app apps/desktop] [--version 0.1.0]
+//   node scripts/package-linux.mjs <stage-dir> [--app apps/desktop] [--version <pkgver>]
 //
 // The staged app has no node_modules, so a bare import in the main or preload
 // bundle crashes at launch on the user's machine. This script fails the build
@@ -10,6 +10,7 @@ import { builtinModules } from 'node:module'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
+import { pkgverOf } from './version.mjs'
 
 const SHIPPED = new Set(['electron', ...builtinModules])
 const BUNDLES = ['main', 'preload']
@@ -60,7 +61,7 @@ const { values, positionals } = parseArgs({
   options: { app: { type: 'string', default: 'apps/desktop' }, version: { type: 'string' } }
 })
 const [stageArg] = positionals
-if (stageArg === undefined || positionals.length > 1) fail('usage: package-linux.mjs <stage-dir> [--app <dir>] [--version <x.y.z>]')
+if (stageArg === undefined || positionals.length > 1) fail('usage: package-linux.mjs <stage-dir> [--app <dir>] [--version <pkgver>]')
 
 const appDir = resolve(values.app)
 const outDir = join(appDir, 'out')
@@ -69,8 +70,8 @@ const manifest = JSON.parse(readFileSync(join(appDir, 'package.json'), 'utf8'))
 if (!existsSync(join(appDir, manifest.main))) {
   fail(`${relative(process.cwd(), join(appDir, manifest.main))} does not exist. Run "pnpm --filter ${manifest.name} build" first.`)
 }
-if (values.version !== undefined && values.version !== manifest.version) {
-  fail(`${manifest.name} is version ${manifest.version} but the package is version ${values.version}. Make them match.`)
+if (values.version !== undefined && values.version !== pkgverOf(manifest.version)) {
+  fail(`${manifest.name} is version ${manifest.version} but the package is version ${values.version}. Run "node scripts/version.mjs set <version>" to set both.`)
 }
 
 const offenders = BUNDLES.flatMap(name => scripts(join(outDir, name)))
