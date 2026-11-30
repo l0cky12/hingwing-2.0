@@ -23,8 +23,11 @@ export type Block =
 
 interface Read { readonly block: Block; readonly next: number }
 
-/** Tries to open a block at `lines[at]`. `interrupting` is true when the line would otherwise continue a paragraph. */
-type Starter = (lines: readonly string[], at: number, interrupting: boolean) => Read | null
+/** Tries to open a block at `lines[at]`. `interrupting` is true when the line would otherwise continue a paragraph. `depth` counts the quotes and list items around it. */
+type Starter = (lines: readonly string[], at: number, interrupting: boolean, depth: number) => Read | null
+
+/** Each quote or list item nests a parse, so a reply of thousands of `>` overflowed the stack. Markers past this depth stay text. */
+const MAX_NESTING = 20
 
 const blank = (line: string | undefined) => line === undefined || line.trim() === ''
 const TAB = 4
@@ -109,12 +112,12 @@ function setextLevel(line: string): 1 | 2 | null {
 }
 
 const QUOTE = /^ {0,3}> ?/
-const quote: Starter = (lines, at) => {
-  if (!QUOTE.test(lines[at]!)) return null
+const quote: Starter = (lines, at, _interrupting, depth) => {
+  if (depth >= MAX_NESTING || !QUOTE.test(lines[at]!)) return null
   let next = at
   const body: string[] = []
   while (next < lines.length && QUOTE.test(lines[next]!)) body.push(lines[next++]!.replace(QUOTE, ''))
-  return { block: { kind: 'quote', blocks: parseLines(body).map(asWords) }, next }
+  return { block: { kind: 'quote', blocks: parseLines(body, depth + 1).map(asWords) }, next }
 }
 
 const ITEM = /^( {0,3})([-*+]|(\d{1,9})[.)])( {1,4}|[ \t]*$)/
@@ -135,10 +138,11 @@ function markerOf(line: string): Marker | null {
 }
 
 /** An unindented line straight after item text, not after a closing fence, continues it, as a wrapped step does, unless it starts a block of its own. */
-const wraps = (lines: readonly string[], at: number) =>
-  !blank(lines[at - 1]) && !FENCE.test(lines[at - 1]!) && markerOf(lines[at]!) === null && startsBlock(lines, at, true) === null
+const wraps = (lines: readonly string[], at: number, depth: number) =>
+  !blank(lines[at - 1]) && !FENCE.test(lines[at - 1]!) && markerOf(lines[at]!) === null && startsBlock(lines, at, true, depth) === null
 
-const list: Starter = (lines, at, interrupting) => {
+const list: Starter = (lines, at, interrupting, depth) => {
+  if (depth >= MAX_NESTING) return null
   const first = markerOf(lines[at]!)
   if (first === null || (interrupting && (first.empty || first.start !== 1))) return null
   const sameList = (marker: Marker | null): marker is Marker => marker !== null && marker.ordered === first.ordered && marker.symbol === first.symbol
@@ -147,8 +151,8 @@ const list: Starter = (lines, at, interrupting) => {
   let marker: Marker | null = first
   while (sameList(marker)) {
     const body = [lines[next++]!.slice(marker.width)]
-    while (next < lines.length && (blank(lines[next]) || indentOf(lines[next]!) >= marker.width || wraps(lines, next))) body.push(dedent(lines[next++]!, marker.width))
-    items.push(parseLines(body).map(asWords))
+    while (next < lines.length && (blank(lines[next]) || indentOf(lines[next]!) >= marker.width || wraps(lines, next, depth))) body.push(dedent(lines[next++]!, marker.width))
+    items.push(parseLines(body, depth + 1).map(asWords))
     if (next < lines.length && RULE.test(lines[next]!)) break
     marker = next < lines.length ? markerOf(lines[next]!) : null
   }
@@ -163,7 +167,7 @@ function cellsOf(row: string): string[] {
   return trimmed.split(unescapedPipe).map(cell => cell.trim().replace(/\\\|/g, '|'))
 }
 
-const table: Starter = (lines, at) => {
+const table: Starter = (lines, at, _interrupting, depth) => {
   const [header, delimiter] = [lines[at]!, lines[at + 1]]
   if (delimiter === undefined || !unescapedPipe.test(header + delimiter)) return null
   const marks = cellsOf(delimiter).map(cell => DELIMITER_CELL.exec(cell))
@@ -173,7 +177,7 @@ const table: Starter = (lines, at) => {
   const width = align.length
   const rows: Cell[][] = []
   let next = at + 2
-  for (; next < lines.length && !blank(lines[next]) && !startsBlock(lines, next, true, table); next++) {
+  for (; next < lines.length && !blank(lines[next]) && !startsBlock(lines, next, true, depth, table); next++) {
     const cells = cellsOf(lines[next]!)
     rows.push(Array.from({ length: width }, (_, column) => parseInline(cells[column] ?? '')))
   }
@@ -182,35 +186,35 @@ const table: Starter = (lines, at) => {
 
 const STARTERS: readonly Starter[] = [fence, mathBlock, media, heading, rule, quote, list, table]
 
-function startsBlock(lines: readonly string[], at: number, interrupting: boolean, except?: Starter): Read | null {
+function startsBlock(lines: readonly string[], at: number, interrupting: boolean, depth: number, except?: Starter): Read | null {
   for (const starter of STARTERS) {
     if (starter === except) continue
-    const read = starter(lines, at, interrupting)
+    const read = starter(lines, at, interrupting, depth)
     if (read !== null) return read
   }
   return null
 }
 
-function paragraph(lines: readonly string[], at: number): Read {
+function paragraph(lines: readonly string[], at: number, depth: number): Read {
   const text = [lines[at]!.trim()]
   let next = at + 1
   while (next < lines.length && !blank(lines[next])) {
     const level = setextLevel(lines[next]!)
     if (level !== null) return { block: { kind: 'heading', level, inline: parseInline(text.join('\n')) }, next: next + 1 }
-    if (startsBlock(lines, next, true) !== null) break
+    if (startsBlock(lines, next, true, depth) !== null) break
     text.push(lines[next++]!.trim())
   }
   return { block: { kind: 'paragraph', inline: parseInline(text.join('\n')) }, next }
 }
 
-function parseLines(lines: readonly string[]): Block[] {
+function parseLines(lines: readonly string[], depth: number): Block[] {
   const blocks: Block[] = []
   for (let at = 0; at < lines.length;) {
     if (blank(lines[at])) {
       at++
       continue
     }
-    const { block, next } = startsBlock(lines, at, false) ?? paragraph(lines, at)
+    const { block, next } = startsBlock(lines, at, false, depth) ?? paragraph(lines, at, depth)
     blocks.push(block)
     at = next
   }
@@ -220,7 +224,7 @@ function parseLines(lines: readonly string[]): Block[] {
 export function parseMarkdown(source: string): readonly Block[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
   if (lines.at(-1) === '') lines.pop()
-  return parseLines(lines)
+  return parseLines(lines, 0)
 }
 
 const PUNCTUATION = /[!-/:-@[-`{-~]/
