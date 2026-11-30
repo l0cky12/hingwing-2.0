@@ -220,6 +220,23 @@ const STEPS = {
   inside: { arity: 4, run: async (ctx, role, name, outerRole, outerName) => checkInside(ctx, role, name, outerRole, outerName) },
   'same-row': { arity: 4, run: async (ctx, role, name, otherRole, otherName) => checkSameRow(ctx, role, name, otherRole, otherName) },
   'one-line': { arity: 1, run: async (ctx, text) => checkOneLine(ctx, text) },
+  place: {
+    arity: 1,
+    run: async (ctx, text) => {
+      const top = await threadTopOf(ctx, text)
+      ctx.places.set(text, top)
+      log(ctx, `  "${text}" sits ${top.toFixed(1)}px below the thread's top edge`)
+    }
+  },
+  kept: {
+    arity: 1,
+    run: async (ctx, text) => {
+      if (!ctx.places.has(text)) throw new Error(`kept "${text}" needs a place "${text}" before it`)
+      const [before, after] = [ctx.places.get(text), await threadTopOf(ctx, text)]
+      log(ctx, `  "${text}" sat ${before.toFixed(1)}px below the thread's top edge and sits ${after.toFixed(1)}px now, moved ${(after - before).toFixed(1)}px`)
+      if (Math.abs(after - before) > 1) throw new Error(`"${text}" moved ${(after - before).toFixed(1)}px on screen`)
+    }
+  },
   flush: { arity: 2, run: async (ctx, css, otherCss) => checkFlush(ctx, css, otherCss) },
   ring: { arity: 2, run: async (ctx, role, name) => checkRing(ctx, role, name) },
   reveal: { arity: 2, run: async (ctx, role, name) => byRole(ctx.page, role, name).scrollIntoViewIfNeeded({ timeout: ctx.timeout }) },
@@ -1484,6 +1501,16 @@ async function checkSameRow(ctx, role, name, otherRole, otherName) {
   if (Math.abs(middle(a) - middle(b)) > 1) throw new Error(`${role} "${name}" and ${otherRole} "${otherName}" sit on different rows`)
 }
 
+/** Where the first thread element holding the text starts, in px below the thread's visible top, two frames on. */
+async function threadTopOf(ctx, text) {
+  const found = ctx.page.locator('#scroll').getByText(text, { exact: false }).first()
+  await found.waitFor({ state: 'attached', timeout: ctx.timeout })
+  return found.evaluate(async el => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return el.getBoundingClientRect().top - document.querySelector('#scroll').getBoundingClientRect().top
+  }, undefined, { timeout: ctx.timeout })
+}
+
 async function checkOneLine(ctx, text) {
   const matches = ctx.page.getByText(text, { exact: true }).filter({ visible: true })
   await matches.first().waitFor({ state: 'visible', timeout: ctx.timeout })
@@ -2237,7 +2264,7 @@ async function run(argv) {
   rmSync(calls, { force: true })
   rmSync(join(evidence, 'timings.jsonl'), { force: true })
   const userData = join(scratch, 'user-data')
-  const ctx = { app: null, page: null, evidence, fixture, calls, userData, called: [], answered: [], errors: [], timeout: Number(options.timeout ?? 15_000), opens: join(evidence, 'opens.jsonl'), notices: join(evidence, 'notices.jsonl'), tray: join(evidence, 'tray.jsonl'), menus: join(evidence, 'menus.jsonl'), notified: [], cued: [], holding: null, clipboard: null, size: SIZE, clip: null, origin: site?.origin ?? null, served: site?.served ?? null, servedLast: null, home: null, dialogs: [], secrets: new Set(), secretLabels: new Set(), exposed: [], latencyMs: Number(options.latency ?? 0), timedShots: options['timed-shot']?.split(',').map(Number) ?? [], cpuProfile: options['cpu-profile'] === true, web: null, realHost: realUrl ? new URL(realUrl).hostname : realSsh ? realSsh.replace(/^.*@/, '') : null, signInFailures: [], pid: null }
+  const ctx = { app: null, page: null, evidence, fixture, calls, userData, called: [], answered: [], errors: [], timeout: Number(options.timeout ?? 15_000), opens: join(evidence, 'opens.jsonl'), notices: join(evidence, 'notices.jsonl'), tray: join(evidence, 'tray.jsonl'), menus: join(evidence, 'menus.jsonl'), notified: [], cued: [], holding: null, clipboard: null, size: SIZE, clip: null, origin: site?.origin ?? null, served: site?.served ?? null, servedLast: null, home: null, dialogs: [], secrets: new Set(), secretLabels: new Set(), exposed: [], latencyMs: Number(options.latency ?? 0), timedShots: options['timed-shot']?.split(',').map(Number) ?? [], cpuProfile: options['cpu-profile'] === true, web: null, realHost: realUrl ? new URL(realUrl).hostname : realSsh ? realSsh.replace(/^.*@/, '') : null, signInFailures: [], pid: null, places: new Map() }
   const media = { ...(options['forced-colors'] && { forcedColors: 'active' }), ...(options['more-contrast'] && { contrast: 'more' }), ...(options['reduced-motion'] && { reducedMotion: 'reduce' }) }
 
   const userFiles = options['login-form'] ? { usernameFile: process.env.HIGHWING_VERIFY_USER_FILE, passwordFile: process.env.HIGHWING_VERIFY_PASSWORD_FILE } : null

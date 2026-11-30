@@ -298,15 +298,17 @@ const sessionCommands: { readonly [K in SessionCommand['do']]: Row<Extract<Sessi
     return DONE
   }),
 
+  /** One read at a time: an ask while a read runs is that read. */
   loadEarlier: port => port.whenLive(async () => {
     const { older } = port.fence
     if (older === null) return refused('rejected', 'There is nothing earlier in this chat.')
+    if (port.content.earlier === 'loading') return DONE
     port.act({ did: 'earlier.requested' })
     const pages: Parameters<typeof parseTranscript>[0][number][] = []
     for (let cursor = older.cursor; pages.length < EARLIER.pages;) {
       const page = await port.call('session.transcript', { session_id: port.id, order: 'latest', limit: EARLIER.pageRows, ...(cursor === null ? {} : { cursor }) })
       if (!page.ok) {
-        port.earlier({ turns: [], unfinished: null, older })
+        port.act({ did: 'earlier.failed', message: page.refusal.message })
         return page
       }
       pages.push(page.value)

@@ -456,6 +456,21 @@ export function Pending({ row }: { readonly row: OutboxRow }) {
   )
 }
 
+/**
+ * Earlier turns load as the reader nears the top, so the line has no button but Try again. It keeps its height while a read
+ * runs and ends, and its status is in place before it speaks, so a screen reader hears each change once.
+ */
+function EarlierLine({ earlier, onTryAgain }: { readonly earlier: ThreadView['earlier']; readonly onTryAgain: () => void }) {
+  if (earlier === 'none') return null
+  const failed = typeof earlier === 'object' ? earlier.failed : null
+  return (
+    <div className="earlier">
+      <p role="status" className={failed === null ? undefined : 'err'}>{earlier === 'loading' ? 'Loading earlier turns' : failed}</p>
+      {failed !== null && <button type="button" onClick={onTryAgain}>Try again</button>}
+    </div>
+  )
+}
+
 interface ThreadProps {
   readonly view: ThreadView
   /** The messages handed to other bots from this chat, oldest first. */
@@ -625,8 +640,7 @@ export function Thread({ view, relays, sides, onAnswer, onAskAgain, onAnswerRequ
         />
       )}
       <div id="transcript" ref={transcript}>
-        {view.earlier === 'more' && <button className="earlier" onClick={onLoadEarlier}>Show earlier turns</button>}
-        {view.earlier === 'loading' && <p className="earlier">Loading earlier turns</p>}
+        <EarlierLine earlier={view.earlier} onTryAgain={onLoadEarlier} />
         {beside(relayed.first, answered.first)}
         {shown.turns.map(turn => (
           <Fragment key={turn.key}>

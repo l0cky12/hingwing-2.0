@@ -51,7 +51,7 @@ export function FindBar({ query, total, current, earlier, inputRef, onQuery, onS
         <button type="button" aria-label="Previous match" disabled={total === 0} onClick={() => onStep(-1)}><span aria-hidden="true">↑</span></button>
         <button type="button" aria-label="Next match" disabled={total === 0} onClick={() => onStep(1)}><span aria-hidden="true">↓</span></button>
         <button type="button" aria-label="Close find" onClick={onClose}><span aria-hidden="true">×</span></button>
-        {earlier === 'more' && (
+        {(earlier === 'more' || typeof earlier === 'object') && (
           <p className="note">Searching the loaded part of this chat. <button type="button" onClick={() => { onLoadEarlier(); inputRef.current?.focus() }}>Load earlier turns</button></p>
         )}
         {earlier === 'loading' && <p className="note">Loading earlier turns</p>}

@@ -72,6 +72,9 @@ export interface SessionUsage {
   readonly context: ContextFill | null
 }
 
+/** `none`: `history[0]` is the chat's first turn. `failed`: the last read of older turns failed with Hermes's words, and only a new ask reads again. */
+export type Earlier = 'none' | 'more' | 'loading' | { readonly failed: string }
+
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json }
 
 /** What a session holds, apart from how current it is. The reducer writes this and nothing else does. */
@@ -81,8 +84,8 @@ export interface SessionContent {
   readonly cwd: string | null
   /** Settled turns, oldest first. */
   readonly history: readonly SettledTurn[]
-  /** Whether the gateway holds older turns than `history[0]`. */
-  readonly earlier: 'none' | 'more' | 'loading'
+  /** Whether the gateway holds older turns than `history[0]`, and how the read of them went. */
+  readonly earlier: Earlier
   /** The one place that says whether the agent is working. */
   readonly run: Run
   /**

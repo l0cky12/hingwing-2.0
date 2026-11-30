@@ -522,6 +522,8 @@ export interface ChatSeed {
   readonly branched_from?: string
   /** How many of its newest rows a resume shows, as Hermes trims a long chat. `session.transcript` still pages every row. */
   readonly shown?: number
+  /** The `call`th newest-first `session.transcript` of this chat, counted from 1, fails once with `message`, as a Hermes whose store failed mid-read. */
+  readonly transcript_error?: { readonly call: number; readonly message: string }
 }
 
 export type FixtureStep =
@@ -622,6 +624,8 @@ const isSeed = (value: unknown): value is ChatSeed =>
   && (value.asking === undefined || (isObject(value.asking) && typeof value.asking.command === 'string' && typeof value.asking.description === 'string'))
   && (value.branched_from === undefined || (typeof value.branched_from === 'string' && value.branched_from !== '' && value.branched_from !== value.id))
   && (value.shown === undefined || (Number.isInteger(value.shown) && (value.shown as number) > 0))
+  && (value.transcript_error === undefined || (isObject(value.transcript_error) && Number.isInteger(value.transcript_error.call)
+    && (value.transcript_error.call as number) > 0 && typeof value.transcript_error.message === 'string'))
 
 const parentsListed = (seeds: readonly ChatSeed[]) => seeds.every(seed => seed.branched_from === undefined || seeds.some(other => other.id === seed.branched_from))
 

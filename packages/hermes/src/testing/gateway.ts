@@ -457,6 +457,8 @@ class EchoChat implements Stream {
   startedAt = 0
   /** How many of the newest rows a resume shows. null: all of them. */
   shown: number | null = null
+  transcriptError: NonNullable<ChatSeed['transcript_error']> | null = null
+  latestReads = 0
 
   /** `hidden`: out of `session.list` unless it asks for hidden chats, as a Bot Chat is (hermes-bots/canonical-chat.ts:319). */
   constructor(readonly id: string, readonly profile: string, public title: string, public hidden = false) {
@@ -519,6 +521,7 @@ function seeded(profile: string, seed: ChatSeed): EchoChat {
     : { role: row.role, text: row.text, timestamp: 'timestamp' in row && row.timestamp !== undefined ? row.timestamp : seed.last_active, row_id: at + 1 }))
   chat.parent = seed.branched_from ?? null
   chat.shown = seed.shown ?? null
+  chat.transcriptError = seed.transcript_error ?? null
   chat.startedAt = seed.last_active
   chat.pinned = seed.pinned === true
   if (seed.asking === undefined) return chat
@@ -1015,7 +1018,12 @@ const CHAT_HANDLERS: Readonly<Record<string, ChatHandler>> = {
     if (!isText(inputId) || !gateway.staged(params.attachments, routed)) throw new Refused('invalid_params')
     return gateway.echo(chat, inputId, String(params.text ?? ''), routed)
   },
-  'session.transcript': (_gateway, _socket, params, _routed, chat) => transcriptPage(chat.id, chat.rows, params),
+  'session.transcript': (_gateway, _socket, params, _routed, chat) => {
+    if ((params.order ?? 'latest') === 'latest' && ++chat.latestReads === chat.transcriptError?.call) {
+      throw new Refused('storage_unavailable', { code: 5000, message: chat.transcriptError.message, data: { reason: 'storage_unavailable' } })
+    }
+    return transcriptPage(chat.id, chat.rows, params)
+  },
   'model.options': (gateway, _socket, _params, _routed, chat) => gateway.modelMenu(chat.model),
   'complete.path': (gateway, _socket, params) => pathItems(gateway, params, () => {}),
   'config.get': (gateway, _socket, params, routed, chat) => {

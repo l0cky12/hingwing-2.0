@@ -227,6 +227,10 @@ main { overflow-y: auto; scrollbar-gutter: stable both-edges; scrollbar-width: t
 .turn + .turn { margin-top: 44px; }
 .turn.pending .request { color: var(--graphite); }
 .earlier { display: block; margin: 0 0 28px var(--col); padding: 0; border: 0; background: none; color: var(--graphite); }
+/* One line high in every state, so a read starting or ending moves nothing under it. */
+div.earlier { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.earlier > p { margin: 0; min-height: 1lh; }
+.earlier > button { padding: 0; border: 0; background: none; color: var(--signal); font: inherit; text-decoration: underline; }
 .notice { color: var(--graphite); margin: 4px 0; }
 .notice.caution { color: var(--caution); }
 .said { white-space: pre-wrap; overflow-wrap: anywhere; }
