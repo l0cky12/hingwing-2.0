@@ -5,7 +5,8 @@ The user fixes a sent message and sends it again, or asks for a different answer
 ## Sub-features
 
 - `edit-start` puts the sent text in the box, focused with the caret at the end, and shows "Editing a sent message".
-- `edit-cancel` clears the box and the line, with Escape or the Cancel button, and returns focus to the box.
+- `edit-cancel` removes the line and puts back the unsent draft the box held before the edit, with Escape or the Cancel button, and returns focus to the box.
+- `edit-keeps-draft` never writes the edit to the chat's saved draft. The draft's text, attachments and quote come back after a cancel or a send, and the draft file keeps them while the edit is open, so a quit mid-edit loses nothing.
 - `edit-confirm` names the count in a modal dialog ("This removes 1 later message.") with Cancel and "Remove and send". With no later message the edit sends at once.
 - `edit-send` cuts the thread before the edited message, then shows the new text as a running turn.
 - `regenerate` sends the last message again and replaces its reply.
