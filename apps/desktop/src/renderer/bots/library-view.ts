@@ -6,7 +6,7 @@ export interface LibraryPages { readonly step: number; readonly items: readonly 
 
 export interface LibraryRow {
   readonly id: LibraryItemId
-  readonly type: 'File' | 'Image' | 'Link'
+  readonly type: 'File' | 'Page' | 'Image' | 'Link'
   readonly name: string
   /** When the newest chat row that names it was stored. Empty when that chat stores no times. */
   readonly when: string
@@ -21,7 +21,7 @@ export type LibraryView =
   | { readonly state: 'empty'; readonly hint: string; readonly reached: string | null; readonly older: boolean }
   | { readonly state: 'listed'; readonly rows: readonly LibraryRow[]; readonly reached: string | null; readonly older: boolean }
 
-const TYPES: { readonly [K in LibraryItem['kind']]: LibraryRow['type'] } = { file: 'File', image: 'Image', link: 'Link' }
+const TYPES: { readonly [K in LibraryItem['kind']]: LibraryRow['type'] } = { file: 'File', page: 'Page', image: 'Image', link: 'Link' }
 
 export function afterStep(held: LibraryPages | null, step: number, read: LibraryRead): LibraryPages {
   return {

@@ -2,7 +2,7 @@ import {
   APPROVAL_MODES, BOT_MARKS, BOT_TEMPLATES, BOT_TONES, EFFORTS, EXPORT_FORMATS, GROUP_NAME_MAX, GROUP_SIZE, isGroupId, isManagerName, isPetSlug, onThisComputer, PICK_MODES, PICTURE_MAX_BYTES, pictureDataUrlOf, PLAIN_CONTROLS, ROUTINE_ACTIONS, SCHEDULE_MAX, targetOf,
   type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
   type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
-  type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
+  type BotStatuses, type CatalogPlugin, type LibraryItem, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
   type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenUse, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
 import { isAppearance, type Appearance } from './appearance'
@@ -277,8 +277,22 @@ export type LibraryCommand =
   | { readonly do: 'previewLibraryItem'; readonly bot: BotId; readonly id: LibraryItemId }
   /** Saves a file of the Hermes machine on this computer. Answers where it went, or null when the user cancelled. */
   | { readonly do: 'saveLibraryItem'; readonly bot: BotId; readonly id: LibraryItemId }
+  | { readonly do: 'pinLibraryItem'; readonly bot: BotId; readonly id: LibraryItemId; readonly pin: boolean }
+  | { readonly do: 'shelveLibrary'; readonly bot: BotId; readonly shelf: LibraryShelf }
 
-const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibrary: true, previewLibraryItem: true, saveLibraryItem: true }
+const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibrary: true, previewLibraryItem: true, saveLibraryItem: true, pinLibraryItem: true, shelveLibrary: true }
+
+/** The Library's filter chips, in order. */
+export const LIBRARY_SHELVES = ['all', 'pages', 'media', 'links', 'files'] as const
+export type LibraryShelf = (typeof LIBRARY_SHELVES)[number]
+export const isLibraryShelf = (raw: unknown): raw is LibraryShelf => LIBRARY_SHELVES.some(shelf => shelf === raw)
+/**
+ * What this computer keeps of one bot's Library on one server: the chip last chosen, and the pinned items as they were when
+ * pinned, newest pin first. A pin keeps its item so it shows before a read reaches the chat that made it.
+ */
+export interface LibraryMarks { readonly shelf: LibraryShelf; readonly pins: readonly LibraryItem[] }
+export const NO_LIBRARY_MARKS: LibraryMarks = { shelf: 'all', pins: [] }
+export interface LibraryStep extends LibraryRead { readonly marks: LibraryMarks }
 export const isLibraryCommand = (command: AppCommand): command is LibraryCommand => Object.hasOwn(LIBRARY_VERBS, command.do)
 
 /** A chat shown in a window of its own, beside the main window. It stays that chat whatever the main window opens. */
@@ -293,7 +307,8 @@ export type AppResult<C extends AppCommand> =
   C extends { do: 'export' | 'saveLibraryItem' } ? string | null
   : C extends PluginCatalogCommand ? readonly CatalogPlugin[]
   : C extends LinkPreviewCommand ? LinkPreview
-  : C extends { do: 'readLibrary' } ? LibraryRead
+  : C extends { do: 'readLibrary' } ? LibraryStep
+  : C extends { do: 'pinLibraryItem' } ? LibraryMarks
   : HubResult<C>
 
 /** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
@@ -917,6 +932,14 @@ export const validators: Validators = {
   saveLibraryItem: raw => {
     const bot = botIdOf(raw.bot)
     return bot && filled(raw.id) ? { do: 'saveLibraryItem', bot, id: raw.id as LibraryItemId } : null
+  },
+  pinLibraryItem: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && filled(raw.id) && typeof raw.pin === 'boolean' ? { do: 'pinLibraryItem', bot, id: raw.id as LibraryItemId, pin: raw.pin } : null
+  },
+  shelveLibrary: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && isLibraryShelf(raw.shelf) ? { do: 'shelveLibrary', bot, shelf: raw.shelf } : null
   },
   controlRoutine: raw => {
     const bot = botIdOf(raw.bot)

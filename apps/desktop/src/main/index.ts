@@ -10,7 +10,7 @@ import { version } from '../../package.json'
 import { APP_ID } from './app-id'
 import { attachmentStore, ATTACHMENTS_DIR, desktopSources, HERMES_LIMITS } from './attachments'
 import { bringForward, chatWindows, closeOnNewConnection } from './chat-windows'
-import { feed, ownConnection, pinnedConnection, refreshBotsOnFocus, type ConnectionOwner } from './connection'
+import { feed, FIXTURE_PLACE, ownConnection, pinnedConnection, refreshBotsOnFocus, type ConnectionOwner } from './connection'
 import { ownIntro } from './intro'
 import { desktopMenus, recordingMenus } from './context-menu'
 import { seedDictionary } from './dictionary'
@@ -24,7 +24,7 @@ import { desktopCatalogDeps, fixtureCatalogDeps, pluginCatalog } from './plugin-
 import { serveScreen } from './screen'
 import { dbusSend, hasSecretService } from './keyring'
 import { chatLinks } from './links'
-import { ACCENT, APPEARANCE, FOLLOW_SCREEN, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME, UPDATE_CHECK } from './preferences'
+import { ACCENT, APPEARANCE, FOLLOW_SCREEN, KEY_BINDINGS, LAST_BOTS, LIBRARY_MARKS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME, UPDATE_CHECK } from './preferences'
 import { desktopNotifier, NOTICE_PRESS, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
 import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
@@ -170,6 +170,7 @@ app.whenReady().then(async () => {
   const probes = await preferenceStore(settingsDir, PROBES)
   const lastBots = await preferenceStore(settingsDir, LAST_BOTS)
   const mutedBots = await preferenceStore(settingsDir, MUTED_BOTS)
+  const libraryMarks = await preferenceStore(settingsDir, LIBRARY_MARKS)
   // Unpackaged Electron reports its own version. The desktop package is the app version.
   const open = ({ dial, call }: Pick<Route, 'dial' | 'call'>, place: string) => openHermes({
     dial, call, client: { name: 'highwing', version }, onPane: pane.ask, uploads: attachments,
@@ -183,7 +184,7 @@ app.whenReady().then(async () => {
       ...(HIGHWING_FIXTURE_CALLS ? { onReceived: (frame: unknown) => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(maskedFrame(frame))}\n`) } : {})
     })
     const call = fixtureCall({ ...held.header, registry: dial.registry }, dial.rules, HIGHWING_FIXTURE_CALLS ? frame => appendFileSync(HIGHWING_FIXTURE_CALLS, `${JSON.stringify(frame)}\n`) : undefined)
-    return pinnedConnection(open({ dial, call }, 'fixture'), call, fixtureTranscribe(held.header.transcribe), fixtureDownload(held.header.files, held.header.chats))
+    return pinnedConnection(open({ dial, call }, FIXTURE_PLACE), call, fixtureTranscribe(held.header.transcribe), fixtureDownload(held.header.files, held.header.chats))
   }
   const owner = fixture
     ? pinned(fixture)
@@ -218,7 +219,7 @@ app.whenReady().then(async () => {
   const chats = chatWindows(chat => openChatWindow(opener, menus, chat))
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
-    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
+    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver, book: libraryMarks }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
     pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
     { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }, updates, chats,
     linkCards(desktopLinkCardDeps(net, fixture ? isLoopbackPage : isWebPage, linkPreviews.get)),
@@ -248,7 +249,7 @@ app.whenReady().then(async () => {
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (installer?.holdForQuit(), stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
+  const close = () => (closed ??= (installer?.holdForQuit(), stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled(), libraryMarks.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.

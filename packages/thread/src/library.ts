@@ -2,13 +2,15 @@ import { fileNameOf, type ChatMade, type LibraryItem, type LibraryItemId, type O
 import { leafText, parseMarkdown, proseLeaves, type Inline } from './prose'
 
 const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i
+const PAGE_FILE = /\.html?$/i
 
 type Chat = LibraryItem['chat']
 
 function fileItem(path: string, at: number | null, chat: Chat): LibraryItem {
   const where: OnHermes = { on: 'hermes', path }
   const listed = { id: `hermes:${path}` as LibraryItemId, name: fileNameOf(path), at, chat }
-  return IMAGE_FILE.test(path) ? { ...listed, kind: 'image', where } : { ...listed, kind: 'file', where }
+  if (IMAGE_FILE.test(path)) return { ...listed, kind: 'image', where }
+  return { ...listed, kind: PAGE_FILE.test(path) ? 'page' : 'file', where }
 }
 
 /** The links and images of a reply, in reading order. A link in a code block is code, not a link. */

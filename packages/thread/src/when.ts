@@ -69,6 +69,12 @@ export function whenWords(at: number, clock: ViewClock): string {
   return timeWords(startWall(at, zone), wallClock(clock.now, zone))
 }
 
+/** How many days before the clock's day `at` falls, in its time zone: 0 today, 1 yesterday, below 0 a later day. */
+export function daysBefore(at: number, clock: ViewClock): number {
+  const zone = zoneOf(clock.timeZone)
+  return dayOf(wallClock(clock.now, zone)) - dayOf(startWall(at, zone))
+}
+
 export function timeOfDay(at: number, timeZone: string): string {
   const { hour, minute } = wallClock(at, zoneOf(timeZone))
   return `${two(hour)}:${two(minute)}`

@@ -21,6 +21,11 @@ describe('libraryOf', () => {
     ])
   })
 
+  it('lists an HTML file as a page, an image file as an image, and any other file as a file', () => {
+    const items = libraryOf([chat('new', [{ at: 3000, wrote: ['/home/rae/report.html', '/home/rae/old.HTM', '/home/rae/chart.png', '/home/rae/notes.md'] }])], isWeb)
+    expect(shown(items)).toEqual([['page', 'report.html', 3000], ['page', 'old.HTM', 3000], ['image', 'chart.png', 3000], ['file', 'notes.md', 3000]])
+  })
+
   it('keeps one item per file or address across chats, from its newest mention', () => {
     const items = libraryOf([
       chat('new', [{ at: 5000, wrote: ['/home/rae/notes.md'] }, { at: 5100, said: 'See https://example.com/docs' }]),

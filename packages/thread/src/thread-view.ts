@@ -10,6 +10,7 @@ import { hidesAt, isShownAt, moaWords, NOTICE_TONES } from './says'
 import { changesAt, elapsedWords, leftChangesAt, leftWords, timeLines, whenWords, type ViewClock } from './when'
 
 export type { ViewClock }
+export { daysBefore } from './when'
 export { whenWords }
 
 export { joinLibrary, libraryOf } from './library'

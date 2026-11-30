@@ -19,9 +19,9 @@ interface Listed {
   readonly chat: { readonly sessionId: SessionId; readonly title: string | null }
 }
 
-/** One thing a bot's chats made. A link is never on the Hermes machine and a file never on the web. An image may be either. */
+/** One thing a bot's chats made. A link is never on the Hermes machine and a file or a page never on the web. An image may be either. A page is an HTML file. */
 export type LibraryItem = Listed & (
-  | { readonly kind: 'file'; readonly where: OnHermes }
+  | { readonly kind: 'file' | 'page'; readonly where: OnHermes }
   | { readonly kind: 'image'; readonly where: OnHermes | OnWeb }
   | { readonly kind: 'link'; readonly where: OnWeb })
 

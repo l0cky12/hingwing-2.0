@@ -337,6 +337,9 @@ export function ownConnection(deps: ConnectionDeps): ConnectionOwner {
   }
 }
 
+export const FIXTURE_PLACE = 'fixture'
+export const placeOf = (setup: Setup): string | null => (setup.at === 'pinned' ? FIXTURE_PLACE : setup.live?.server ?? null)
+
 /** A window served from one fixed `Hermes`, as a fixture run is. It has no setup, so it refuses every setup command. */
 export function pinnedConnection(hermes: Hermes, call: CallHermes, transcribe: Transcribe, download: Download): ConnectionOwner {
   return {

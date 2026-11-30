@@ -1,9 +1,9 @@
 import type { Feed } from '@highwing/hermes'
-import type { BotId } from '@highwing/hermes/domain'
+import type { BotId, LibraryItem } from '@highwing/hermes/domain'
 import { open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE, isAppearance, type Appearance } from '../appearance'
-import { isAccent, isKeyBindings, knownKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
+import { isAccent, isKeyBindings, isLibraryShelf, type LibraryMarks, knownKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
 import { feed } from './connection'
 
 export interface Preference<T, Missing = T> {
@@ -50,6 +50,25 @@ export const MUTED_BOTS: Preference<MutedBots> = {
   file: 'muted-bots.json', key: 'bots',
   is: (raw): raw is MutedBots => raw !== null && typeof raw === 'object' && !Array.isArray(raw)
     && Object.values(raw).every(bots => Array.isArray(bots) && bots.every(bot => typeof bot === 'string' && bot !== '')),
+  fallback: {}
+}
+const isRecord = (raw: unknown): raw is { readonly [key: string]: unknown } => raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+const isText = (raw: unknown): raw is string => typeof raw === 'string' && raw !== ''
+
+function isLibraryItem(raw: unknown): raw is LibraryItem {
+  if (!isRecord(raw) || !isText(raw.id) || typeof raw.name !== 'string' || !(raw.at === null || Number.isFinite(raw.at))) return false
+  const { chat, where } = raw
+  if (!isRecord(chat) || !isText(chat.sessionId) || !(chat.title === null || typeof chat.title === 'string') || !isRecord(where)) return false
+  const onHermes = where.on === 'hermes' && isText(where.path)
+  const onWeb = where.on === 'web' && isText(where.url)
+  return raw.kind === 'image' ? onHermes || onWeb : raw.kind === 'link' ? onWeb : (raw.kind === 'file' || raw.kind === 'page') && onHermes
+}
+
+const isLibraryMarks = (raw: unknown): raw is LibraryMarks => isRecord(raw) && isLibraryShelf(raw.shelf) && Array.isArray(raw.pins) && raw.pins.every(isLibraryItem)
+export type LibraryBook = { readonly [place: string]: { readonly [bot: string]: LibraryMarks } }
+export const LIBRARY_MARKS: Preference<LibraryBook> = {
+  file: 'library-marks.json', key: 'places',
+  is: (raw): raw is LibraryBook => isRecord(raw) && Object.values(raw).every(bots => isRecord(bots) && Object.values(bots).every(isLibraryMarks)),
   fallback: {}
 }
 export const SOUNDS: Preference<Sounds> = { file: 'sounds.json', key: 'sounds', is: isSounds, fallback: { muted: false, cue: 'chime' } }
