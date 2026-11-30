@@ -42,6 +42,20 @@ export type Screen =
 /** The screen of the open chat's bot. `bot` null: the profile the connection itself uses. */
 export interface ScreenView { readonly bot: BotId | null; readonly screen: Screen }
 
+/** The tools whose start means the bot is using its screen: `computer_use`, and the browser tools, whose Chromium opens on that screen. Hermes's own app raises the screen for the same names. */
+const SCREEN_TOOL_PREFIXES = ['computer_use', 'browser_'] as const
+
+export const usesScreen = (tool: string): boolean => SCREEN_TOOL_PREFIXES.some(prefix => tool.startsWith(prefix))
+
+/**
+ * The newest live start of a screen tool in a chat of the open chat's bot. `count` goes up for each, so a window that reads it
+ * again can tell a new start from the one it already saw. `bot` is the bot that started it, which the window checks against the
+ * bot of the `screen` topic it holds, because the two topics reach a window separately. null: the profile the connection itself uses.
+ */
+export interface ScreenUse { readonly bot: BotId | null; readonly count: number }
+
+export const NO_SCREEN_USE: ScreenUse = { bot: null, count: 0 }
+
 /** Hermes's takeover lease. `viewerHash` names the person who holds it, so the holder can tell it is them. A higher `epoch` is newer. */
 export interface Lease { readonly holder: 'agent' | 'human'; readonly viewerHash: string | null; readonly epoch: number }
 

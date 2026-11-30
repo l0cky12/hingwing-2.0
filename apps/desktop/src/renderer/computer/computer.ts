@@ -1,4 +1,4 @@
-import type { Command, Control, InstallFailure, Screen, ScreenSetup } from '@highwing/hermes/domain'
+import type { BotId, Command, Control, InstallFailure, Screen, ScreenSetup, ScreenView } from '@highwing/hermes/domain'
 import { useSyncExternalStore } from 'react'
 
 /** Who has the screen, as the view's header says it. */
@@ -104,3 +104,44 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener)
 }
 export const useComputerShown = (): boolean => useSyncExternalStore(subscribe, () => shown)
+
+/** How long the view stays shut after the bot opened it or the user closed it, as Hermes's own app waits (screen-autoraise.ts). */
+export const FOLLOW_COOLDOWN_MS = 30_000
+
+/** When the view last opened because the bot began to use its screen, and when the user last closed it. null: never. */
+export interface Follow { readonly raisedAt: number | null; readonly closedAt: number | null }
+
+export const NEVER_FOLLOWED: Follow = { raisedAt: null, closedAt: null }
+
+/** What the window knows when a screen tool starts. `held`: another pane has the column. `bot`: who started it. `view`: the `screen` topic as the window holds it. */
+export interface FollowMoment { readonly on: boolean; readonly shown: boolean; readonly held: boolean; readonly bot: BotId | null; readonly view: ScreenView | null | undefined; readonly now: number; readonly follow: Follow }
+
+const quiet = (since: number | null, now: number) => since === null || now - since >= FOLLOW_COOLDOWN_MS
+
+/** A close the user made holds for one cooldown, so a bot that goes on clicking does not reopen what they shut. */
+export function followsScreen({ on, shown, held, bot, view, now, follow }: FollowMoment): boolean {
+  if (!on || shown || held) return false
+  if (!view || view.bot !== bot || view.screen.state === 'asking' || view.screen.state === 'unavailable') return false
+  return quiet(follow.closedAt, now) && quiet(follow.raisedAt, now)
+}
+
+let followed: Follow = NEVER_FOLLOWED
+
+/** The user closed the view. The bot's next screen tool within a cooldown does not reopen it. */
+export function closeComputer(now = Date.now()) {
+  followed = { ...followed, closedAt: now }
+  showComputer(false)
+}
+
+/** A screen tool started: opens the view when `followsScreen` says to. Answers whether it opened. */
+export function followScreen(moment: Omit<FollowMoment, 'shown' | 'follow'>): boolean {
+  if (!followsScreen({ ...moment, shown, follow: followed })) return false
+  followed = { ...followed, raisedAt: moment.now }
+  showComputer(true)
+  return true
+}
+
+export function forgetFollow() {
+  followed = NEVER_FOLLOWED
+  showComputer(false)
+}

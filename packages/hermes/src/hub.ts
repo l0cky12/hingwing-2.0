@@ -19,7 +19,7 @@ import { shownBot, shownChat, shownGroup, type OpenChat } from './domain/open'
 import type { PaneAsk } from './domain/pane'
 import type { BridgeRequest, ServerRequest } from './domain/reduce'
 import type { RelayDesk } from './domain/relay'
-import type { ScreenAsk, ScreenView } from './domain/screen'
+import { NO_SCREEN_USE, usesScreen, type ScreenAsk, type ScreenUse, type ScreenView } from './domain/screen'
 import type { SkillLibrary } from './domain/skills'
 import { hermesVersionOf, type About } from './domain/about'
 import { runsProcesses, type AttachmentId, type BranchId, type Link, type Session, type SessionContent, type SessionId, type Sidebar } from './domain/session'
@@ -119,6 +119,8 @@ export interface Hermes {
   readonly screen: Feed<ScreenView | null>
   /** The sudo password Hermes waits for to install a screen's programs, whatever chat is open. null while it waits for none. */
   readonly screenAsk: Feed<ScreenAsk | null>
+  /** Goes up when the open chat's bot starts a screen tool in a live frame, never for a replayed one. A window that sees it rise decides whether to show the screen. */
+  readonly screenUse: Feed<ScreenUse>
   /**
    * Where to dial the live view of `screen`'s bot: a WebSocket address on the gateway's own origin that carries the
    * screen as RFB and holds a single-use ticket. It never leaves Electron main. null when Hermes or the route gives none.
@@ -301,6 +303,7 @@ export function openHermes(options: HermesOptions): Hermes {
       if (actor === undefined) return count('unrouted', parsed.type)
       const fresh = actor.feed({ in: 'event', frame: { stamp: parsed.stamp, event: parsed.event, seenAt: clock.now() } })
       if ('ask' in parsed && fresh && shownChat(desk.open)?.sessionId === parsed.sessionId) options.onPane?.(parsed.ask, actor.session)
+      if (fresh && parsed.event?.type === 'tool.started' && usesScreen(parsed.event.name)) noteScreenUse(parsed.sessionId)
     },
     gap: parsed => actors.get(parsed.sessionId)?.feed({ in: 'gap' }),
     app: parsed => {
@@ -378,6 +381,7 @@ export function openHermes(options: HermesOptions): Hermes {
   })
   const screen = feed<ScreenView | null>(null, sameScreen)
   const screenAsk = feed<ScreenAsk | null>(null, (a, b) => a?.requestId === b?.requestId)
+  const screenUse = feed<ScreenUse>(NO_SCREEN_USE)
   const routines = feed(0)
   const pets = petDraws(conn)
   const slash = feed<SlashCatalog>([], sameCatalog)
@@ -456,6 +460,12 @@ export function openHermes(options: HermesOptions): Hermes {
     }
   })
   const open = feed<OpenChat>(desk.open, sameOpen)
+  /** The window shows the open chat's bot's screen, so a start in a chat of another bot, or while a group chat is open, raises nothing. */
+  const noteScreenUse = (sessionId: SessionId) => {
+    const shown = shownChat(desk.open)
+    const bot = desk.botOf(sessionId) ?? null
+    if (shown !== null && shown.bot === bot) screenUse.set({ bot, count: screenUse.get().count + 1 })
+  }
   const settle = () => desk.settle({ bots: roster.bots, named: roster.chats, list: { status: list.status, newest: list.rows[0]?.id ?? null } })
 
   const list = sessionList(conn, desk.listed, () => {
@@ -838,6 +848,7 @@ export function openHermes(options: HermesOptions): Hermes {
     botOf: chat => desk.botOf(chat) ?? homeBotOf(bots.get()),
     screen,
     screenAsk,
+    screenUse,
     screenSocket: screens.socket,
     routines,
     watch,

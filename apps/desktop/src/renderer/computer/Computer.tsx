@@ -3,10 +3,10 @@ import type { BotId, Control, Screen, ScreenView } from '@highwing/hermes/domain
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { blobUrlOf } from '../bots/pictures'
 import { Epoch, run, useTopic } from '../store'
-import { CARD_WORDS, closedWords, CONTROL_WORDS, failedWords, pressOf, showComputer, stepFixOf, stoppedWords, useComputerShown, WAIT_WORDS } from './computer'
+import { CARD_WORDS, closeComputer, closedWords, CONTROL_WORDS, failedWords, pressOf, showComputer, stepFixOf, stoppedWords, useComputerShown, WAIT_WORDS } from './computer'
 import { askForPort, portSocket } from './port'
 
-const close = () => showComputer(false)
+const close = () => closeComputer()
 
 function useFrame(thumbnail: string | null): string | null {
   const url = useMemo(() => (thumbnail === null ? null : blobUrlOf(thumbnail)), [thumbnail])
@@ -114,7 +114,7 @@ export function ScreenButton() {
   const shown = useComputerShown()
   if (state === undefined || state === 'asking' || state === 'unavailable') return null
   return (
-    <button type="button" className="screen-open" aria-label="Bot screen" aria-pressed={shown} title="The open bot's screen" onClick={() => showComputer(!shown)}>
+    <button type="button" className="screen-open" aria-label="Bot screen" aria-pressed={shown} title="The open bot's screen" onClick={() => (shown ? closeComputer() : showComputer(true))}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="1.5" /><path d="M9 20h6M12 16.5V20" /></svg>
     </button>
   )

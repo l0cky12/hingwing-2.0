@@ -1329,6 +1329,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .settings .keys-reset .btn:disabled { opacity: .5; cursor: default; }
 @media (forced-colors: active) { .settings .rebind[data-listening] { outline: 2px solid Highlight; } }
 .settings .card .row[hidden] { display: none; }
+.settings .card.rows + .card.rows { margin-top: 12px; }
 .settings .card.rows > .row { border-top: 0; }
 .settings .card.rows > .row:not([hidden]) ~ .row { border-top: 1px solid var(--hair); }
 .settings .card > * + .manager { border-top: 1px solid var(--hair); }

@@ -24,6 +24,7 @@ import { Preview } from './preview/Preview'
 import { Composer } from './composer/Composer'
 import { showComputer, useComputerShown } from './computer/computer'
 import { ComputerView, ScreenButton, ScreenPassword } from './computer/Computer'
+import { ScreenFollower } from './computer/Follow'
 import { Connectors, ConnectorsButton } from './apps/Connectors'
 import { Palette, paletteFrom, type Opened } from './palette/Palette'
 import { Tasks } from './tasks/Tasks'
@@ -249,6 +250,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
       )}
       {sheet !== null && <ShortcutSheet back={sheet.back} onClose={() => setSheet(null)} />}
       <ScreenPassword />
+      <ScreenFollower />
     </>
   )
 }

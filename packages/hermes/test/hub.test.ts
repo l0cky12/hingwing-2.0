@@ -1568,6 +1568,45 @@ describe('the pane', () => {
   })
 })
 
+describe('the screen use count', () => {
+  const started = (name: string, sessionId: string = SESSION): Fixture => {
+    const at = ERRAND.steps.findIndex(step => 'push' in step && (step.push as { params: { type: string } }).params.type === 'agent.step')
+    const step = ERRAND.steps[at] as { at: number; push: { params: object } }
+    const push = { ...step.push, params: { ...step.push.params, type: 'tool.start', session_id: sessionId, payload: { tool_id: 'call-screen', name, args: {} } } }
+    return { ...ERRAND, steps: ERRAND.steps.with(at, { ...step, push }) }
+  }
+
+  async function used(fixture: Fixture) {
+    const opened = open(fixture)
+    opened.watch()
+    await opened.clock.advance(0)
+    const before = opened.hermes.screenUse.get()
+    await toApproval(opened)
+    return { ...opened, before, after: opened.hermes.screenUse.get() }
+  }
+
+  it.each(['computer_use', 'browser_navigate', 'browser_click'])('counts a live start of %s for the open chat\'s bot', async name => {
+    const { before, after } = await used(started(name))
+    expect(before).toEqual({ bot: null, count: 0 })
+    expect(after).toEqual({ bot: null, count: 1 })
+  })
+
+  it.each(['terminal', 'read_file', 'my_browser_tool'])('does not count a start of %s', async name => {
+    expect((await used(started(name))).after.count).toBe(0)
+  })
+
+  it('counts a frame the gateway sends twice once', async () => {
+    const once = started('computer_use')
+    const at = once.steps.findIndex(step => 'push' in step && (step.push as { params: { type: string } }).params.type === 'tool.start' && (step.push as { params: { payload: { tool_id: string } } }).params.payload.tool_id === 'call-screen')
+    const twice = { ...once, steps: once.steps.toSpliced(at + 1, 0, once.steps[at]!) }
+    expect((await used(twice)).after.count).toBe(1)
+  })
+
+  it('counts nothing for a chat the hub does not keep', async () => {
+    expect((await used(started('computer_use', 'local-elsewhere'))).after.count).toBe(0)
+  })
+})
+
 describe('the reasoning switch', () => {
   const SHOWN_OFF: Fixture = { ...ERRAND, header: { ...ERRAND.header, controls: { show_reasoning: '0' } } }
   const reads = (opened: ReturnType<typeof open>) => opened.sent().filter(call => call.method === 'config.get' && call.params?.key === 'show_reasoning')

@@ -4,7 +4,7 @@ import { SHORTCUTS, WHEN } from '../shortcuts'
 
 export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'sounds' | 'passwords' | 'permissions' | 'screen' | 'keys' | 'usage' | 'about'
 export type RowId =
-  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'link-previews' | 'send-key' | 'spell-check' | 'on-close' | 'notice-enabled' | `notice-${NoticeKind}` | 'notice-test' | 'notice-toasts' | 'mute' | 'cue' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule' | 'screen-auto-start'
+  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'link-previews' | 'send-key' | 'spell-check' | 'on-close' | 'notice-enabled' | `notice-${NoticeKind}` | 'notice-test' | 'notice-toasts' | 'mute' | 'cue' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule' | 'screen-auto-start' | 'follow-screen'
   | `key:${ShortcutId}` | 'usage' | 'about-app' | 'about-hermes'
 
 export const PAGES: readonly { readonly id: Page; readonly label: string; readonly lede: string }[] = [
@@ -102,6 +102,7 @@ export const ROWS: readonly Row[] = [
   { id: 'denied', page: 'permissions', searchText: 'Denied. Hermes never runs a command that matches one of these, even with YOLO on. Each is a pattern, where * stands for any text, and capital letters don’t matter. deny block blocked forbid remove rule glob approvals.deny' },
   { id: 'add-rule', page: 'permissions', searchText: 'Add a rule. Type a command, or a pattern with * for any text, and choose what Hermes does with it. Allow, Deny. allow deny new rule glob pattern command' },
   { id: 'screen-auto-start', page: 'screen', searchText: 'Start the screen automatically when the bot needs it. Hermes starts it the first time a bot uses its computer where the machine has no display. Each bot keeps its own. computer use computer_use desktop display headless screenshot auto start autostart bot_desktop.auto_start' },
+  { id: 'follow-screen', page: 'screen', searchText: 'Open the screen when the bot starts using it. The view opens beside the chat when the bot of the open chat starts using its screen or a browser. computer use computer_use browser desktop display follow raise open view watch bot screen' },
   ...shortcutRows,
   { id: 'usage', page: 'usage', searchText: 'Usage. What this Hermes reports. tokens cost plan limit quota account' },
   { id: 'about-app', page: 'about', searchText: 'App. Highwing version' },

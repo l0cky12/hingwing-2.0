@@ -16,6 +16,7 @@ import { PasswordManagers } from './PasswordManagers'
 import { CommandRulesCard } from './Permissions'
 import type { CardSetup } from './screens'
 import { takeOpeningPage } from './settings-page'
+import { FollowScreen } from './FollowScreen'
 import { ScreenAutoStart } from './ScreenSettings'
 import { NOTICE_ROWS, PAGES, settingsViewOf, type Check, type Page, type RowId } from './settings-view'
 import { UNREPORTED, usageNeedsRead, usageView, type UsageAsk, type UsageView } from './usage-view'
@@ -418,7 +419,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
         {!(off('allowed') && off('denied') && off('add-rule')) && <CommandRulesCard off={off} />}
       </div>
     ),
-    screen: !off('screen-auto-start') && <ScreenAutoStart />,
+    screen: <>{!off('screen-auto-start') && <ScreenAutoStart />}{!off('follow-screen') && <FollowScreen />}</>,
     keys: <KeysPage ids={ids} Heading={view.titlesPages ? 'h4' : 'h3'} off={off} />,
     usage: shown('usage') && <Usage />,
     about: <About off={off} />
