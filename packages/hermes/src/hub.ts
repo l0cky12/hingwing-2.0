@@ -6,7 +6,7 @@ import {
   addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
   installPlugin, listPlugins, listToolsets, readComputerUse, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, readToolsetSetup, setSkill, setToolset, skillText, startToolsetSetup, toolServers
 } from './bot-admin'
-import { NOTHING_UNREAD, type BotStatuses, type Unread } from './domain/activity'
+import { NOTHING_UNREAD, type BotStatuses, type ChatAttention, type Unread } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
 import { BOT_TEMPLATES, templatePlan } from './domain/bot-templates'
 import { botsIn, homeBotOf, MARK_SETS, type Bot, type BotId, type Bots } from './domain/bots'
@@ -110,6 +110,11 @@ export interface Hermes {
    * chat is read once a window watches it. A mark is read once the user opens the bot.
    */
   readonly activity: Feed<BotStatuses>
+  /**
+   * Every chat with a turn under way, of every bot, newest first: the chats `activity` reads busy from. A chat of a bot that
+   * is not open is known from Hermes's live list, polled as `activity` says, or from being attached.
+   */
+  readonly attention: Feed<readonly ChatAttention[]>
   /** The bot a chat lives in. A chat of the socket's own profile is the default bot's. null while no roster names one. */
   botOf(chat: SessionId): BotId | null
   /**
@@ -487,7 +492,7 @@ export function openHermes(options: HermesOptions): Hermes {
 
   const attachedChats = () => {
     const held = new Map<SessionId, Attached>()
-    for (const [id, actor] of actors) if (actor.session.sync.state !== 'opening') held.set(id, { bot: desk.botOf(id), busy: busyOf(actor.session) })
+    for (const [id, actor] of actors) if (actor.session.sync.state !== 'opening') held.set(id, { bot: desk.botOf(id), busy: busyOf(actor.session), title: actor.session.title })
     return held
   }
   const activities = activityDesk(conn, {
@@ -496,9 +501,13 @@ export function openHermes(options: HermesOptions): Hermes {
     muted: options.muted?.bots ?? [],
     keepMuted: bots => options.muted?.keep(bots),
     local: () => ({ attached: attachedChats(), shown: new Set(windows.keys()) }),
-    changed: () => activity.set(activities.statuses)
+    changed: () => {
+      activity.set(activities.statuses)
+      attention.set(activities.attention)
+    }
   })
   const activity = feed<BotStatuses>(activities.statuses)
+  const attention = feed<readonly ChatAttention[]>(activities.attention)
 
   const book = groupBook(conn, {
     clock, mintId,
@@ -845,6 +854,7 @@ export function openHermes(options: HermesOptions): Hermes {
     groupChat,
     jobs,
     activity,
+    attention,
     botOf: chat => desk.botOf(chat) ?? homeBotOf(bots.get()),
     screen,
     screenAsk,

@@ -1,4 +1,4 @@
-import { openedBot, sameStatuses, statusesOf, unreadAfter, withUnread, type BotStatuses, type Busy, type BusyChats, type ChatBusy, type Unread } from './domain/activity'
+import { openedBot, sameAttention, sameStatuses, statusesOf, unreadAfter, withUnread, type BotStatuses, type Busy, type BusyChats, type ChatAttention, type ChatBusy, type Unread } from './domain/activity'
 import type { BotId } from './domain/bots'
 import { activityOf } from './domain/reduce'
 import type { SessionContent, SessionId, SidebarRow } from './domain/session'
@@ -17,10 +17,14 @@ const BADGE_BUSY: { readonly [B in SidebarRow['badge']]: ChatBusy | null } = { n
 export const busyOf = (session: SessionContent): ChatBusy | null => BADGE_BUSY[BADGES[activityOf(session).kind]]
 
 /** A chat an attached actor knows. Fresher than a poll, so an idle one is not busy whatever the poll said. */
-export interface Attached { readonly bot: BotId | undefined; readonly busy: ChatBusy | null }
+export interface Attached { readonly bot: BotId | undefined; readonly busy: ChatBusy | null; readonly title: string }
+
+interface Live { readonly busy: ChatBusy; readonly title: string; readonly since: number }
 
 export interface ActivityDesk {
   readonly statuses: BotStatuses
+  /** Every busy chat, polled or attached, of every bot, newest first. */
+  readonly attention: readonly ChatAttention[]
   /** Reads the attached and the shown chats again. */
   update(): void
   /** Asks each listed bot for its live chats, one at a time. Asked during a sweep, it sweeps once more after it. */
@@ -55,8 +59,9 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
   let muted = deps.muted
   let busy: BusyChats = new Map()
   let statuses = statusesOf(busy, unread, muted)
+  let attention: readonly ChatAttention[] = []
   let bots: readonly BotId[] = []
-  const polled = new Map<BotId, ReadonlyMap<SessionId, ChatBusy>>()
+  const polled = new Map<BotId, ReadonlyMap<SessionId, Live>>()
   /** Each live chat's message count at the last sweep. A turn can start and end between two sweeps, and only its count says so. */
   const counts = new Map<SessionId, number>()
   /** Chats a sweep found idle with more messages than the sweep before: a turn ended unseen by any sweep. An attached chat says for itself. */
@@ -68,25 +73,37 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
   const update = () => {
     const { attached, shown } = deps.local()
     const after = new Map<SessionId, Busy>()
-    for (const [bot, chats] of polled) for (const [chat, state] of chats) after.set(chat, { bot, busy: state })
+    const live = new Map<SessionId, Live>()
+    for (const [bot, chats] of polled) for (const [chat, row] of chats) {
+      after.set(chat, { bot, busy: row.busy })
+      live.set(chat, row)
+    }
+    const rowOf = (chat: SessionId, bot: BotId | null, state: ChatBusy): ChatAttention => ({
+      chat, bot, busy: state, title: attached.get(chat)?.title || live.get(chat)?.title || '', since: live.get(chat)?.since ?? null
+    })
+    const unowned: ChatAttention[] = []
     for (const [chat, known] of attached) {
       const bot = known.bot ?? after.get(chat)?.bot
       if (known.busy === null || bot === undefined) after.delete(chat)
       else after.set(chat, { bot, busy: known.busy })
+      if (known.busy !== null && bot === undefined) unowned.push(rowOf(chat, null, known.busy))
     }
     const unseen = [...ended].filter(([chat]) => !attached.has(chat))
     const chats = unreadAfter(unread.chats, new Map([...unseen, ...busy]), after, shown)
     busy = after
     ended = new Map()
     if (chats !== unread.chats) keep({ ...unread, chats })
-    publish()
+    const rows = [...[...after].map(([chat, { bot, busy: state }]) => rowOf(chat, bot, state)), ...unowned]
+    publish(rows.sort((a, b) => (b.since ?? 0) - (a.since ?? 0)))
   }
 
-  const publish = () => {
+  const publish = (rows: readonly ChatAttention[] = attention) => {
     const next = statusesOf(busy, unread, muted)
-    if (sameStatuses(next, statuses)) return
-    statuses = next
-    deps.changed()
+    const moved = !sameStatuses(next, statuses)
+    const listed = !sameAttention(rows, attention)
+    if (moved) statuses = next
+    if (listed) attention = rows
+    if (moved || listed) deps.changed()
   }
 
   const keep = (next: Unread) => {
@@ -108,7 +125,7 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
       if (!bots.includes(bot)) return true
       polled.set(bot, new Map(sessions.flatMap(row => {
         const state = STATUS_BUSY[row.status] ?? null
-        return state === null ? [] : [[row.id as SessionId, state] as const]
+        return state === null ? [] : [[row.id as SessionId, { busy: state, title: row.title, since: Math.round(row.last_active * 1000) }] as const]
       })))
       for (const row of sessions) {
         const chat = row.id as SessionId
@@ -154,6 +171,7 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
 
   return {
     get statuses() { return statuses },
+    get attention() { return attention },
     update,
     poll,
     roster: next => {

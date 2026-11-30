@@ -1,5 +1,5 @@
 import type { Hermes } from '@highwing/hermes'
-import type { Sidebar, SidebarRow } from '@highwing/hermes/domain'
+import type { ChatAttention } from '@highwing/hermes/domain'
 import { app, Menu, nativeImage, Tray, type BrowserWindow } from 'electron'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -132,8 +132,8 @@ export function installTray(
     record(logPath, { tray: 'up', count: view.count, tooltip: view.tooltip, labels, decision }, image.toPNG())
   }
 
-  let rows: readonly Pick<SidebarRow, 'id' | 'title' | 'badge'>[] = []
-  const show = (next: readonly Pick<SidebarRow, 'id' | 'title' | 'badge'>[]) => {
+  let rows: readonly ChatAttention[] = []
+  const show = (next: readonly ChatAttention[]) => {
     rows = next
     apply(trayView(rows))
   }
@@ -142,8 +142,8 @@ export function installTray(
       show([])
       return () => {}
     }
-    show(hermes.sidebar.get().rows)
-    return hermes.sidebar.subscribe((sidebar: Sidebar) => show(sidebar.rows))
+    show(hermes.attention.get())
+    return hermes.attention.subscribe(show)
   }
 
   let hermes = owner.hermes
