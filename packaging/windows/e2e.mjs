@@ -57,7 +57,8 @@ const scheme = () => psJson(
   "if (Test-Path 'HKCU:\\Software\\Classes\\highwing') { [pscustomobject]@{ urlProtocol = (Get-ItemProperty 'HKCU:\\Software\\Classes\\highwing').PSObject.Properties.Name -contains 'URL Protocol'; command = (Get-ItemProperty 'HKCU:\\Software\\Classes\\highwing\\shell\\open\\command').'(default)' } }"
 )
 const shortcutTarget = () => ps(`(New-Object -ComObject WScript.Shell).CreateShortcut('${SHORTCUT}').TargetPath`)
-const exeVersion = exe => ps(`(Get-Item '${exe}').VersionInfo.ProductVersion`)
+// Windows version resources have four parts, so 0.1.0 is stored as 0.1.0.0.
+const exeVersion = exe => ps(`(Get-Item '${exe}').VersionInfo.ProductVersion`).split('.').slice(0, 3).join('.')
 const mainProcesses = () => [psJson(
   "Get-CimInstance Win32_Process -Filter \"Name = 'Highwing.exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' } | Select-Object ProcessId, CommandLine"
 ) ?? []].flat()
