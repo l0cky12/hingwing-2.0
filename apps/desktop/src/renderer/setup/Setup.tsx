@@ -1,6 +1,7 @@
 import { machineOf, type Target } from '@highwing/hermes/domain'
 import type { Setup } from '../../ipc-contract'
 import { Bar } from '../chrome/Chrome'
+import { UpdateNotice } from '../chrome/UpdateNotice'
 import { run } from '../store'
 import { ConnectionCard } from './ConnectionCard'
 import { LEAD } from './form'
@@ -14,6 +15,7 @@ export function FirstRun({ setup }: { readonly setup: Extract<Setup, { at: 'form
   return (
     <div className="screen">
       <Bar where="Connection" />
+      <UpdateNotice />
       <main>
         <div className="setup">
           <h2>Connect to Hermes</h2>
@@ -30,6 +32,7 @@ export function Saved({ target }: { readonly target: Target }) {
   return (
     <div className="screen">
       <Bar where="Connection" />
+      <UpdateNotice />
       <main>
         <div className="setup saved">
           <h2><span className="glyph" />Highwing now uses the Hermes on {machineOf(target)}.</h2>

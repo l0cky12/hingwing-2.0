@@ -20,11 +20,11 @@ export const PAGE_SCHEME = 'highwing-page'
  * The path part of a page URL for `path`. A page may be on a far machine, so the path goes by the rules its own
  * shape names, and `/home/rae/a.html` reads the same on a Windows computer as on the machine that holds it.
  */
-export const urlPathOf = (path: string): string => {
-  const url = pathToFileURL(path, { windows: !isPosixPath(path) })
-  // A share's server is the file URL's host, so it rides in the path, as `//server/share/a.html`.
-  return url.host === '' ? url.pathname : `//${url.host}${url.pathname}`
-}
+const SHARE = /^[\\/]{2}(?![\\/])/
+
+export const urlPathOf = (path: string): string =>
+  // A URL host is lowercased, and a share's server name is kept as written, so a share path rides whole as `//server/share/a.html`.
+  SHARE.test(path) ? `/${path.slice(1).split(/[\\/]/).map(encodeURIComponent).join('/')}` : pathToFileURL(path, { windows: !isPosixPath(path) }).pathname
 
 export const pageUrlOf = (path: string): string => `${PAGE_SCHEME}://file${urlPathOf(path)}`
 
@@ -33,7 +33,7 @@ const DRIVE_URL_PATH = /^\/[a-z]:(?:\/|$)/i
 /** The file a page scheme URL's path names: `urlPathOf` backwards. */
 export const pathOfUrlPath = (pathname: string): string | null => {
   try {
-    if (pathname.startsWith('//')) return fileURLToPath(`file:${pathname}`, { windows: true })
+    if (pathname.startsWith('//')) return `\\${pathname.slice(1).split('/').map(decodeURIComponent).join('\\')}`
     return fileURLToPath(`file://${pathname}`, { windows: DRIVE_URL_PATH.test(pathname) })
   } catch {
     return null

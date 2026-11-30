@@ -50,8 +50,9 @@ const scheme = () => psJson(
   "if (Test-Path 'HKCU:\\Software\\Classes\\highwing') { [pscustomobject]@{ urlProtocol = (Get-ItemProperty 'HKCU:\\Software\\Classes\\highwing').PSObject.Properties.Name -contains 'URL Protocol'; command = (Get-ItemProperty 'HKCU:\\Software\\Classes\\highwing\\shell\\open\\command').'(default)' } }"
 )
 const shortcutTarget = () => ps(`(New-Object -ComObject WScript.Shell).CreateShortcut('${SHORTCUT}').TargetPath`)
-// Windows version resources have four parts, so 0.1.0 is stored as 0.1.0.0.
+// A Windows version resource holds four numbers, so 0.1.0 is stored as 0.1.0.0 and 0.2.0-rc.1 as 0.2.0.0.
 const exeVersion = exe => ps(`(Get-Item '${exe}').VersionInfo.ProductVersion`).split('.').slice(0, 3).join('.')
+const coreOf = version => version.split('-')[0]
 const mainProcesses = () => [psJson(
   "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Highwing.exe' -and $_.CommandLine -notmatch '--type=' } | Select-Object ProcessId, CommandLine"
 ) ?? []].flat()
@@ -153,7 +154,7 @@ proved(!installDir.toLowerCase().startsWith(resolve(ProgramFiles).toLowerCase())
 proved(machineEntry() === null, 'nothing was registered for all users under HKLM')
 const exe = join(installDir, 'Highwing.exe')
 proved(existsSync(exe), `${exe} exists`)
-provedEqual(exeVersion(exe), A, 'the installed exe reports the installed version')
+provedEqual(exeVersion(exe), coreOf(A), 'the installed exe reports the installed version')
 proved(existsSync(SHORTCUT), `the Start menu shortcut exists at ${SHORTCUT}`)
 provedEqual(resolve(shortcutTarget()).toLowerCase(), exe.toLowerCase(), 'the Start menu shortcut opens the installed exe')
 const registered = scheme()
@@ -185,7 +186,7 @@ await proveConnections({
 
 const keptAfterUpdate = version => {
   provedEqual(uninstallEntry().DisplayVersion, version, `after the update, the HKCU uninstall entry has ${version}`)
-  provedEqual(exeVersion(exe), version, `after the update, the installed exe reports ${version}`)
+  provedEqual(exeVersion(exe), coreOf(version), `after the update, the installed exe reports ${version}`)
   provedEqual(scheme()?.command, `"${exe}" "%1"`, 'the update kept the highwing:// link registered')
   proved(existsSync(SHORTCUT), 'the update kept the Start menu shortcut')
 }
@@ -249,4 +250,5 @@ console.log('ok: the uninstaller removed the HKCU uninstall entry')
 proved(!existsSync(installDir), `the uninstaller removed ${installDir}`)
 proved(!existsSync(SHORTCUT), 'the uninstaller removed the Start menu shortcut')
 proved(scheme() === null, 'the uninstaller removed the highwing:// registration')
-console.log(`info: ${join(APPDATA, 'Highwing')} ${existsSync(join(APPDATA, 'Highwing')) ? 'is kept' : 'is gone'}, ${join(LOCALAPPDATA, 'highwing-updater')} ${existsSync(join(LOCALAPPDATA, 'highwing-updater')) ? 'is kept' : 'is gone'}`)
+proved(existsSync(join(APPDATA, 'Highwing')), `the uninstaller kept the user's data in ${join(APPDATA, 'Highwing')}`)
+proved(!existsSync(join(LOCALAPPDATA, 'highwing-updater')), `the uninstaller removed the downloaded updates in ${join(LOCALAPPDATA, 'highwing-updater')}`)

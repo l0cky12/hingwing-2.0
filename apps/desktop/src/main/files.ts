@@ -12,16 +12,19 @@ export const isDrivePath = (text: string): boolean => /^[a-z]:[\\/]/i.test(text)
 export const isPosixPath = (path: string): boolean => path.startsWith('/')
 
 /** A Windows path that names its drive or share. `\reports\a.html` is absolute to Windows too, but on whatever drive is current. */
-const isWholeWindowsPath = (path: string): boolean => /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(path)
+const isWholeWindowsPath = (path: string): boolean => /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/i.test(path)
 
 export function* itemsOf(session: Session): Iterable<Item> {
   for (const turn of session.history) yield* turn.items
   if (session.run.state === 'running') yield* session.run.turn.items
 }
 
+// Windows takes either slash, so a file URL's path can name a step's file in the other spelling.
+const sameFile = (a: string, b: string) => a === b || (!isPosixPath(a) && !isPosixPath(b) && win32.normalize(a) === win32.normalize(b))
+
 const stepNamed = (session: Session, path: string) => {
   for (const item of itemsOf(session)) {
-    if (item.kind === 'tool' && item.status.s === 'done' && item.status.diffs.some(diff => diff.path === path)) return true
+    if (item.kind === 'tool' && item.status.s === 'done' && item.status.diffs.some(diff => sameFile(diff.path, path))) return true
   }
   return false
 }

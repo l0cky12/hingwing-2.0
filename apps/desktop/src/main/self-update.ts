@@ -22,8 +22,8 @@ export type Download =
 const NONE: Download = { state: 'none' }
 
 /**
- * The `update` topic on the installer way. A downloaded release stays `ready` through a later check that fails or finds
- * nothing newer, because it still installs when Highwing quits. Only a newer release or the switch turned off replaces it.
+ * The `update` topic on the installer way. A downloaded release stays `ready` while a later check runs or fails, because
+ * it still installs when Highwing quits. A newer release, a check that finds none, or the switch turned off replaces it.
  */
 export function joinUpdate(status: UpdateStatus, download: Download): UpdateStatus {
   const { check } = status
@@ -90,7 +90,8 @@ export function installUpdates(load: () => Promise<Updater>, checker: Feed<Updat
   })
   checker.subscribe(({ check }) => {
     if (enabled.get() && check.state === 'available' && fetching(download) !== check.version) fetch({ version: check.version, notes: check.notes, url: check.url })
-    else settle(download)
+    // A check that answered and found nothing newer means the release was taken back, so its installer must not run.
+    else settle(check.state === 'current' ? NONE : download)
   })
 
   return {

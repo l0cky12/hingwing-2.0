@@ -8,4 +8,8 @@
 
 !macro customUnInstall
   DeleteRegKey SHELL_CONTEXT "Software\Classes\highwing"
+  ; An update runs this uninstaller too, and must keep the installer it is running from.
+  ${ifNot} ${isUpdated}
+    RMDir /r "$LOCALAPPDATA\highwing-updater"
+  ${endIf}
 !macroend

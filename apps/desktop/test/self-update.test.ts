@@ -143,6 +143,18 @@ describe('installing updates on the installer way', () => {
     expect(h.installs).toEqual([])
   })
 
+  it('forgets a ready release once a check answers that nothing is newer, as when the release is taken back', async () => {
+    const h = harness()
+    await readyWith(h)
+    h.checker.set(status({ state: 'checking' }))
+    expect(h.shown().state, 'still ready while the check runs').toBe('ready')
+    h.checker.set(status({ state: 'current' }))
+    expect(h.shown()).toEqual({ state: 'current' })
+    h.installer.installOnQuit()
+    expect(h.installer.install()).toBe(false)
+    expect(h.installs).toEqual([])
+  })
+
   it('drops a download that ends after the switch went off', async () => {
     const h = harness()
     h.checker.set(status(available(V2)))

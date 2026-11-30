@@ -215,6 +215,7 @@ describe('a file page', () => {
   it('keeps the server of a path on a Windows share', () => {
     expect(pageUrlOf('\\\\nas\\team\\my site\\index.html')).toBe('highwing-page://file//nas/team/my%20site/index.html')
     expect(pathOfPageUrl(pageUrlOf('\\\\nas\\team\\my site\\index.html'))).toBe('\\\\nas\\team\\my site\\index.html')
+    expect(pathOfPageUrl(pageUrlOf('\\\\NAS\\Team\\Index.html')), 'the server name keeps its case').toBe('\\\\NAS\\Team\\Index.html')
   })
 
   it.each(['/home/someone/work/site/index.html', '/home/someone/work/site/style.css', '/home/someone/work/site/img/logo.png'])('reaches %s', path => {
