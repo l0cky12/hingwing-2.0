@@ -23,7 +23,8 @@ function switches(node: ReactNode, found: Props[] = []): Props[] {
   if (Array.isArray(node)) node.forEach(child => switches(child, found))
   else if (isValidElement(node)) {
     const { type, props } = node as ReactElement<Props>
-    if (type === 'input' && props.role === 'switch') found.push(props)
+    if (typeof type === 'function') switches((type as (props: Props) => ReactNode)(props), found)
+    else if (type === 'input' && props.role === 'switch') found.push(props)
     switches(props.children, found)
   }
   return found

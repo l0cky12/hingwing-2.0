@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { flushSync } from 'react-dom'
 import { CUES, NOTICE_KINDS, type Accent, type Cue, type Mode, type NoticeSwitch, type OnClose, type ShowWork, type Sounds, type Theme } from '../../ipc-contract'
 import { accentTone, toneOfBot } from '../chrome/accent'
+import { Switch } from '../chrome/Switch'
 import { playCue } from '../cues'
 import { COMMAND_KEY, MAC } from '../keys'
 import { capsOf, SECTIONS, SHORTCUTS, WHEN } from '../shortcuts'
@@ -134,7 +135,7 @@ function SwitchRow({ label, desc, checked, disabled, hidden, onChange }: {
         <p className="desc" id={`${id}-desc`}>{desc}</p>
       </div>
       <div className="control">
-        <input type="checkbox" role="switch" checked={checked} disabled={disabled} aria-labelledby={id} aria-describedby={`${id}-desc`} onChange={event => onChange(event.target.checked)} />
+        <Switch checked={checked} disabled={disabled} aria-labelledby={id} aria-describedby={`${id}-desc`} onChange={event => onChange(event.target.checked)} />
       </div>
     </div>
   )
@@ -227,8 +228,8 @@ export function ComposerRows({ off }: { readonly off: (row: RowId) => boolean })
           <p className="desc" id={`${ids}-send-key-desc`}>Enter adds a new line. When off, Enter sends and Shift+Enter adds a line.</p>
         </div>
         <div className="control">
-          <input
-            type="checkbox" role="switch" aria-labelledby={`${ids}-send-key`} aria-describedby={`${ids}-send-key-desc`}
+          <Switch
+            aria-labelledby={`${ids}-send-key`} aria-describedby={`${ids}-send-key-desc`}
             checked={sendKey === 'modEnter'} onChange={event => void run({ do: 'setSendKey', sendKey: event.target.checked ? 'modEnter' : 'enter' })}
           />
         </div>
@@ -239,8 +240,8 @@ export function ComposerRows({ off }: { readonly off: (row: RowId) => boolean })
           <p className="desc" id={`${ids}-spell-desc`}>Underline misspelled words and suggest fixes.</p>
         </div>
         <div className="control">
-          <input
-            type="checkbox" role="switch" aria-labelledby={`${ids}-spell`} aria-describedby={`${ids}-spell-desc`}
+          <Switch
+            aria-labelledby={`${ids}-spell`} aria-describedby={`${ids}-spell-desc`}
             checked={spellCheck ?? true} onChange={event => void run({ do: 'setSpellCheck', spellCheck: event.target.checked })}
           />
         </div>

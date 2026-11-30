@@ -39,7 +39,7 @@ describe('the Thinking pill', () => {
     expect(named(markup, 'radio')).toEqual(['Default', 'Off', 'Minimal', 'Low', 'Medium', 'High', 'Extra high', 'Max', 'Ultra'])
     expect(markup).toMatch(/<input type="radio"[^>]*checked=""[^>]*\/>High</)
     expect(named(markup, 'checkbox')).toEqual(['Fast', 'Show reasoning'])
-    expect(markup).toMatch(/role="switch" checked=""[^>]*\/>Show reasoning/)
+    expect(markup).toMatch(/role="switch"[^>]*checked=""[^>]*\/>Show reasoning/)
   })
 
   it('leaves out each control whose switch Hermes did not answer', () => {
