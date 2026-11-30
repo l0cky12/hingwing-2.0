@@ -1000,9 +1000,16 @@ function fold(given: Tracked, { stamp, seenAt }: Pick<StampedEvent, 'stamp' | 's
 }
 
 function cutBefore(state: Tracked, rowId: number): Tracked {
+  const at = state.content.history.findIndex(turn => turn.request?.rowId === rowId)
+  if (at >= 0) return cutFrom(state, at)
+  // Hermes takes back every row from the cut on (persistence/sqlite/conversation/_store/mutation_transcript.py:29-32).
+  const rows = state.content.history.flatMap(turn => turn.rows)
+  const cutsEveryHeldRow = rows.length > 0 && rowId <= Math.min(...rows)
+  return cutsEveryHeldRow ? gap(cutFrom(state, 0)) : state
+}
+
+function cutFrom(state: Tracked, at: number): Tracked {
   const { content } = state
-  const at = content.history.findIndex(turn => turn.request?.rowId === rowId)
-  if (at < 0) return state
   const history = content.history.slice(0, at)
   const anchored = reanchor(state, { history, run: content.run }, { page: history, fallback: newestShownSettled(history), older: false })
   const gone = new Set(content.history.slice(at).map(turn => turn.id))
