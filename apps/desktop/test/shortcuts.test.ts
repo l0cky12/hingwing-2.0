@@ -163,6 +163,8 @@ describe('keys read by their place', () => {
     expect(shortcutOf(press('&', { ctrlKey: true }, 'Digit1'), SHORTCUTS, false)).toEqual({ id: 'bot', digit: 1 })
     expect(shortcutOf(press('!', { ctrlKey: true, shiftKey: true }, 'Digit8'), shortcutsFor({ bot: { mod: 'command', shift: true, key: '1' } }, false), false)).toEqual({ id: 'bot', digit: 8 })
     expect(shortcutOf(press('à', { ctrlKey: true }, 'Digit0'), SHORTCUTS, false)?.id).toBe('zoomReset')
+    expect(shortcutOf(press('-', { ctrlKey: true }, 'Digit6'), SHORTCUTS, false)?.id).toBe('zoomOut')
+    expect(shortcutOf(press('_', { ctrlKey: true }, 'Digit8'), SHORTCUTS, false)).toEqual({ id: 'bot', digit: 8 })
   })
 
   it('reads the comma by its place, as the Settings chord always has', () => {

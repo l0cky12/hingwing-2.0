@@ -63,10 +63,27 @@ describe('recording a key press', () => {
   })
 
   it('refuses the chords the system keeps', () => {
-    expect(record('palette', press('Tab', { altKey: true }))).toEqual({ kind: 'reject', reason: 'Alt+Tab is kept for switching windows. Try another.' })
     expect(record('palette', press('F4', { altKey: true }))).toEqual({ kind: 'reject', reason: 'Alt+F4 is kept for closing the window. Try another.' })
     expect(recordPress('palette', press('q', { metaKey: true }), MAC_DEFAULTS, true)).toEqual({ kind: 'reject', reason: '⌘Q is kept for quitting. Try another.' })
     expect(recordPress('palette', press('c', { metaKey: true }), MAC_DEFAULTS, true)).toEqual({ kind: 'reject', reason: '⌘C is kept for copy. Try another.' })
+  })
+
+  it.each([
+    ['ArrowLeft', { ctrlKey: true }], ['ArrowRight', { ctrlKey: true, shiftKey: true }], ['Backspace', { ctrlKey: true }], ['Delete', { ctrlKey: true }],
+    ['Home', { ctrlKey: true }], ['End', { ctrlKey: true, shiftKey: true }], ['ArrowLeft', { altKey: true }], ['ArrowRight', { altKey: true }]
+  ] as const)('refuses %s with %o, which a text field or the attachment row needs', (key, mods) => {
+    expect(record('palette', press(key, mods))).toMatchObject({ kind: 'reject', reason: expect.stringContaining('is kept for moving through and deleting text') })
+  })
+
+  it('refuses the keys that send one message the other way, and a send shortcut whose Shift twin is taken', () => {
+    expect(record('palette', press('Enter', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'reject', reason: 'Ctrl+Shift+Enter sends one message the other way while a bot works. Try another.' })
+    expect(record('send', press('N', { ctrlKey: true, shiftKey: true }))).toMatchObject({ kind: 'reject', reason: 'Ctrl+N would send one message the other way, but it is already New chat. Try another.' })
+  })
+
+  it('lowercases a Shift chord on a letter outside A to Z, so the same press sets it off', () => {
+    const binding = { mod: 'command', shift: true, key: 'ñ' } as const
+    expect(recordPress('palette', press('Ñ', { ctrlKey: true, shiftKey: true }, 'Semicolon'), DEFAULTS, false)).toEqual({ kind: 'bind', binding })
+    expect(shortcutOf(press('Ñ', { ctrlKey: true, shiftKey: true }, 'Semicolon'), shortcutsFor({ palette: binding }, false), false)?.id).toBe('palette')
   })
 
   it('names the shortcut that already has the chord', () => {

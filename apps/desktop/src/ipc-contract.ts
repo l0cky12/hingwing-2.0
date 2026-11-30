@@ -203,8 +203,10 @@ export type KeyBindingsCommand = { readonly do: 'setKeyBindings'; readonly keyBi
 const KEY_MAX = 32
 const isBinding = (raw: unknown): raw is Binding =>
   isObject(raw) && Object.keys(raw).length === 3 && MODS.includes(raw.mod as Mod) && typeof raw.shift === 'boolean' && text(raw.key) && raw.key !== '' && raw.key.length <= KEY_MAX
-export const isKeyBindings = (raw: unknown): raw is KeyBindings =>
-  isObject(raw) && Object.entries(raw).every(([id, binding]) => SHORTCUT_IDS.includes(id as ShortcutId) && (binding === null || isBinding(binding)))
+const isKeyBinding = ([id, binding]: readonly [string, unknown]) => SHORTCUT_IDS.includes(id as ShortcutId) && (binding === null || isBinding(binding))
+export const isKeyBindings = (raw: unknown): raw is KeyBindings => isObject(raw) && Object.entries(raw).every(isKeyBinding)
+/** The bindings of a file a later Highwing may have written, kept but for the shortcuts this one lacks. */
+export const knownKeyBindings = (raw: unknown): KeyBindings | null => (isObject(raw) ? Object.fromEntries(Object.entries(raw).filter(isKeyBinding)) : null)
 
 export type AppearanceCommand = { readonly do: 'setAppearance'; readonly appearance: Appearance }
 

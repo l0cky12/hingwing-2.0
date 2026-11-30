@@ -23,16 +23,22 @@ const BOT_DIGIT = /^[1-9]$/
 /** What each chord the system or a text field needs is kept for, by mod, Shift and key. */
 const KEPT: { readonly [chord: string]: string } = {
   'command c': 'copy', 'command v': 'paste', 'command shift v': 'pasting as plain text', 'command x': 'cut', 'command z': 'undo', 'command shift z': 'redo',
-  'command y': 'redo', 'command a': 'select all'
+  'command y': 'redo', 'command a': 'select all', 'command Insert': 'copy'
 }
 const KEPT_ON: { readonly [Platform in 'mac' | 'other']: { readonly [chord: string]: string } } = {
-  mac: { 'command q': 'quitting', 'command w': 'closing the window', 'command h': 'hiding Highwing', 'command Tab': 'switching apps' },
-  other: { 'alt Tab': 'switching windows', 'alt F4': 'closing the window' }
+  mac: { 'command q': 'quitting', 'command w': 'closing the window', 'command h': 'hiding Highwing' },
+  other: { 'alt F4': 'closing the window' }
 }
+/** With any modifier these move through or delete text, by word or line, and Alt with an arrow moves between attachments. */
+const TEXT_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Backspace', 'Delete', 'Home', 'End'])
 const keptFor = ({ mod, shift, key }: Binding, mac: boolean): string | undefined => {
+  if (TEXT_KEYS.has(key)) return 'moving through and deleting text'
   const chord = `${mod}${shift ? ' shift' : ''} ${key}`
   return KEPT[chord] ?? KEPT_ON[mac ? 'mac' : 'other'][chord]
 }
+
+/** The send shortcut with Shift turned around, which sends one message the other way while a bot works. It is no row of its own. */
+const twinOf = (send: Shortcut): Shortcut | null => (send.shift === 'any' || send.keys.length === 0 ? null : { ...send, shift: !send.shift })
 
 /** The modifier a press holds, null for none, or `unnamed` for a mix no shortcut can name. */
 function modOf({ ctrlKey, metaKey, altKey }: Press, mac: boolean): Mod | null | 'unnamed' {
@@ -78,6 +84,14 @@ export function recordPress(id: ShortcutId, press: Press, table: readonly Shortc
   const candidate = withBinding(id, binding, mac)
   const kept = keptFor(binding, mac)
   if (kept !== undefined) return reject(`${chordOf(candidate, mac)?.shown} is kept for ${kept}. Try another.`)
+  const twin = twinOf(id === 'send' ? candidate : rowOf(table, 'send'))
+  if (twin !== null && id === 'send') {
+    const taken = clashes(id, twin, table, mac)[0]
+    if (taken !== undefined) return reject(`${chordOf(twin, mac)?.shown} would send one message the other way, but it is already ${rowOf(table, taken).label}. Try another.`)
+  }
+  if (twin !== null && id !== 'send' && pressesOf(candidate, mac).some(press => matches(twin, press, mac))) {
+    return reject(`${chordOf(candidate, mac)?.shown} sends one message the other way while a bot works. Try another.`)
+  }
   const others = clashes(id, candidate, table, mac)
   return others.length === 0 ? { kind: 'bind', binding } : { kind: 'conflict', binding, others }
 }

@@ -61,30 +61,34 @@ const DIGIT = /^[0-9]$/
 /** The key of a digit or the comma by its place, for a layout where it types something else, as AZERTY's digit row does. */
 const codeOf = (key: string): string | null => (DIGIT.test(key) ? `Digit${key}` : key === ',' ? 'Comma' : null)
 
-function keyMatches({ keys }: Shortcut, { key, code }: Press): boolean {
+/** `byPlace` also reads a key by its place, which `shortcutOf` tries only after no row takes the key as typed. */
+function keyMatches({ keys }: Shortcut, { key, code }: Press, byPlace: boolean): boolean {
+  const typed = key.length === 1 ? key.toLowerCase() : key
+  if (keys.includes(typed)) return true
+  if (!byPlace) return false
   const letter = keys.find(held => LETTER.test(held))
-  if (letter === undefined) return keys.includes(key) || keys.some(held => codeOf(held) === code)
-  const typed = key.toLowerCase()
   // A layout whose key types no Latin letter is read by the key's place.
-  return LETTER.test(typed) ? typed === letter : code === `Key${letter.toUpperCase()}`
+  if (letter !== undefined) return !LETTER.test(typed) && code === `Key${letter.toUpperCase()}`
+  return keys.some(held => codeOf(held) === code)
 }
 
 /** The shortcut as it is pressed on this platform. */
 export const onPlatform = (shortcut: Shortcut, mac: boolean): Shortcut => (mac && shortcut.mac !== null ? { ...shortcut, ...shortcut.mac } : shortcut)
 
-export function matches(row: Shortcut, press: Press, mac: boolean): boolean {
+export function matches(row: Shortcut, press: Press, mac: boolean, byPlace = true): boolean {
   const shortcut = onPlatform(row, mac)
   const { mod, shift } = shortcut
   if (press.altKey !== (mod === 'alt' || mod === 'ctrlAlt') || (shift !== 'any' && press.shiftKey !== shift)) return false
   const [held, other] = mod === 'command' && mac ? [press.metaKey, press.ctrlKey] : [press.ctrlKey, press.metaKey]
-  return (mod === 'alt' ? !held : held) && !other && keyMatches(shortcut, press)
+  return (mod === 'alt' ? !held : held) && !other && keyMatches(shortcut, press, byPlace)
 }
 
 const digitOf = ({ key, code }: Press): number => Number(DIGIT.test(key) ? key : code.slice('Digit'.length))
 
 /** The shortcut a key press is in `table`, with the digit it names for `bot`. */
 export function shortcutOf(press: Press, table: readonly Shortcut[], mac: boolean): { readonly id: ShortcutId; readonly digit: number | null } | null {
-  const hit = table.find(shortcut => matches(shortcut, press, mac))
+  // On AZERTY, Ctrl+- types `-` on the 6 key: zoom out takes it before Open bot reads the 6 by its place.
+  const hit = table.find(shortcut => matches(shortcut, press, mac, false)) ?? table.find(shortcut => matches(shortcut, press, mac))
   return hit === undefined ? null : { id: hit.id, digit: hit.id === 'bot' ? digitOf(press) : null }
 }
 

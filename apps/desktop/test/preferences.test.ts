@@ -233,6 +233,10 @@ describe('the key-bindings.json preference', () => {
     }
   })
 
+  it('keeps the bindings it can read from a file that also names a shortcut this build lacks', () => {
+    expect(readPreference(KEY_BINDINGS, text({ version: 1, keyBindings: { ...PALETTE_ON_L, launch: { mod: 'command', shift: false, key: 'j' }, find: 'ctrl+f' } }))).toEqual(PALETTE_ON_L)
+  })
+
   it('starts with none, and the next launch starts with the bindings kept', async () => {
     const dir = emptyDir()
     const store = await preferenceStore(dir, KEY_BINDINGS)

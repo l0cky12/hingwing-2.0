@@ -15,6 +15,14 @@ type Recording =
 
 const IDLE: Recording = { at: 'idle' }
 
+/** A chord held past its recording repeats. The repeats would reach the window and set off the shortcut just bound, or the one it clashes with. */
+const swallowRepeat = (event: KeyboardEvent) => {
+  if (!event.repeat || event.key === 'Tab') return false
+  event.preventDefault()
+  event.stopPropagation()
+  return true
+}
+
 const andJoined = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 
 interface KeysPageProps {
@@ -44,6 +52,7 @@ export function KeysPage({ ids, Heading, off }: KeysPageProps) {
   }
   // Every key goes to the recording, so no window shortcut fires and Escape leaves Settings open. Tab still moves on, which cancels.
   const listen = (id: ShortcutId) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (swallowRepeat(event)) return
     if (recording.at !== 'listening' || recording.id !== id || (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey)) return
     event.preventDefault()
     event.stopPropagation()
@@ -82,7 +91,7 @@ export function KeysPage({ ids, Heading, off }: KeysPageProps) {
     if (recording.at === 'listening') return <p className="keys-note" role="status">{recording.problem}</p>
     const shown = chordOf(withBinding(id, recording.next, MAC), MAC)?.shown
     return (
-      <div className="keys-note conflict" role="alert" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRecording(IDLE) } }}>
+      <div className="keys-note conflict" role="alert" onKeyDown={event => { if (swallowRepeat(event)) return; if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRecording(IDLE) } }}>
         <p>{shown} is already {andJoined(recording.others.map(other => rowOf(table, other).label))}.</p>
         <button ref={replace} type="button" className="btn" onClick={() => keep(id, recording.next, recording.others)}>Replace</button>
         <button type="button" className="btn" onClick={() => setRecording(IDLE)}>Cancel</button>
