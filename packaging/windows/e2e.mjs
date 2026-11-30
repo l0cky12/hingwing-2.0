@@ -1,5 +1,5 @@
-// Builds two Windows installers, installs the older one, and proves the install, the highwing:// link,
-// the self-update to the newer one and the uninstall on this machine. Run from a Windows runner:
+// Builds two Windows installers, installs the older one, and proves the install, the highwing:// link, the connections
+// of connect.mjs, the self-update to the newer one and the uninstall on this machine. Run from a Windows runner:
 //
 //   node packaging/windows/e2e.mjs
 import { strict as assert } from 'node:assert'
@@ -9,6 +9,8 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { proveConnections } from './connect.mjs'
+import { proved, provedEqual, until, within } from './proof.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const MANIFEST = join(ROOT, 'apps/desktop/package.json')
@@ -24,15 +26,6 @@ const { LOCALAPPDATA, APPDATA, ProgramFiles } = process.env
 const PROGRAMS = join(LOCALAPPDATA, 'Programs')
 const SHORTCUT = join(APPDATA, 'Microsoft/Windows/Start Menu/Programs/Highwing.lnk')
 const PENDING = join(LOCALAPPDATA, 'highwing-updater/pending')
-
-const proved = (value, message) => {
-  assert.ok(value, message)
-  console.log(`ok: ${message}`)
-}
-const provedEqual = (actual, expected, message) => {
-  assert.equal(actual, expected, message)
-  console.log(`ok: ${message} (${actual})`)
-}
 
 function run(command, args) {
   console.log(`> ${command} ${args.join(' ')}`)
@@ -63,19 +56,6 @@ const mainProcesses = () => [psJson(
   "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Highwing.exe' -and $_.CommandLine -notmatch '--type=' } | Select-Object ProcessId, CommandLine"
 ) ?? []].flat()
 
-const within = (promise, ms, message) =>
-  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out: ${message}`)), ms))])
-
-async function until(check, message, timeoutMs = 180_000) {
-  const end = Date.now() + timeoutMs
-  for (;;) {
-    const value = await check()
-    if (value) return value
-    assert.ok(Date.now() < end, `timed out: ${message}`)
-    await new Promise(resolve => setTimeout(resolve, 1000))
-  }
-}
-
 function build(version, name) {
   const output = join(DIST, name)
   const config = join(DIST, `${name}.json`)
@@ -102,8 +82,8 @@ function serve(dir, log) {
   return new Promise(resolve => server.listen(PORT, '127.0.0.1', () => resolve(server)))
 }
 
-async function launch(exe, logName) {
-  const app = await _electron.launch({ executablePath: exe, timeout: 60_000 })
+async function launch(exe, logName, { args = [], env } = {}) {
+  const app = await _electron.launch({ executablePath: exe, args, ...(env === undefined ? {} : { env }), timeout: 60_000 })
   const log = []
   app.process().stdout?.on('data', chunk => log.push(String(chunk)))
   app.process().stderr?.on('data', chunk => log.push(String(chunk)))
@@ -173,6 +153,14 @@ console.log('ok: the second Highwing process exited, so one instance still runs'
 const focused = await first.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(window => window.isFocused()))
 console.log(`info: a Highwing window ${focused ? 'has' : 'does not have'} focus after the link`)
 await quitByClosingWindow(first)
+
+await proveConnections({
+  launch: (logName, options) => launch(exe, logName, options),
+  quit: quitByClosingWindow,
+  openLink: link => ps(`Start-Process '${link}'`),
+  home: { dir: join(APPDATA, 'Highwing'), args: [] },
+  out: OUT
+})
 
 const requests = []
 const server = await serve(b.output, requests)
