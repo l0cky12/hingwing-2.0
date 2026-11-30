@@ -6,6 +6,7 @@ import { manualClock, settle } from '../src/testing/clock'
 import type { CanonicalBotDeliverResult } from '../src/wire/contract.generated'
 import { Offline, RpcRefusal } from '../src/wire/link'
 import { parseDelivery } from '../src/wire/parse'
+import { fakeGateway } from './support/wire'
 
 const receipt = (more: Partial<CanonicalBotDeliverResult>): CanonicalBotDeliverResult =>
   ({ status: 'settled', delivery_id: 'a'.repeat(32), profile_home: '/profiles/rae', session_id: 's', message: 'hi', ...more })
@@ -107,5 +108,26 @@ describe('a message handed to another bot', () => {
     expect(calls.every(asked => asked.at + asked.ms <= RELAY_TIMEOUT_MS), 'no ask outlives the deadline').toBe(true)
     await clock.advance(10 * RELAY_POLL_MS)
     expect(calls.at(-1)?.at).toBeLessThan(RELAY_TIMEOUT_MS)
+  })
+
+  it('asks again for the same delivery after the socket drops, and shows the reply', async () => {
+    const gateway = fakeGateway()
+    await gateway.clock.advance(0)
+    const book = relayBook(gateway.conn, gateway.clock, () => {})
+    const delivers = () => gateway.peers.flatMap(peer => peer.sent.filter(frame => frame.method === 'bot_relay.deliver').map(frame => ({ peer, frame })))
+    book.send(SESSION, null, RAE, 'Ask @Rae')
+    await settle()
+    const [first] = delivers()
+    first?.peer.reply(first.frame.id, receipt({ status: 'claimed' }))
+    await gateway.clock.advance(RELAY_POLL_MS)
+    expect(delivers()).toHaveLength(2)
+    gateway.last().drop()
+    await gateway.clock.advance(5_000)
+    expect(gateway.conn.link.state).toBe('online')
+    for (const { peer, frame } of delivers().slice(2)) peer.reply(frame.id, receipt({ reply: 'Here you go.' }))
+    await gateway.clock.advance(4 * RELAY_POLL_MS)
+    const asked = delivers().map(({ frame }) => JSON.stringify(frame.params))
+    expect({ states: book.desk.bySession[SESSION]?.map(relay => relay.state), asksAfterDrop: asked.length - 2, ids: new Set(asked).size })
+      .toEqual({ states: [{ s: 'answered', reply: 'Here you go.' }], asksAfterDrop: 1, ids: 1 })
   })
 })
