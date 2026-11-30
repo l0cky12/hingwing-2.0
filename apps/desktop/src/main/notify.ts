@@ -111,6 +111,10 @@ const buttonsOf = (sessionId: SessionId, { id, ask }: PromptItem): readonly Noti
     ? NOTICE_CHOICES.flatMap(([value, label]): NoticeButton[] => (ask.choices.includes(value) ? [{ label, does: { do: 'answer', sessionId, promptId: id, reply: { kind: 'choice', value } } }] : []))
     : []
 
+const answeredElsewhere = (session: Session | null, promptId: PromptId): boolean =>
+  session !== null && [...(session.run.state === 'running' ? session.run.turn.items : []), ...(session.history.at(-1)?.items ?? [])]
+    .some(item => item.kind === 'prompt' && item.id === promptId && item.state.s === 'answered' && item.state.reply === null)
+
 /** Everything the chat waits on the user for now: the running turn's approvals and questions, and Hermes's requests. */
 export function asksOf(session: Session): readonly News[] {
   const prompts = session.run.state === 'running'
@@ -189,8 +193,15 @@ export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>,
         click: open,
         press: button => {
           if (owner.hermes !== hermes) return open()
+          const { sessionId, promptId } = button.does
+          let after: Session | null = null
+          const stopWatching = hermes.changes(session => {
+            if (session.id === sessionId) after = session
+          })
           void owner.run(button.does).then(outcome => {
-            if (!outcome.ok) open()
+            stopWatching()
+            // Hermes takes an answer to an approval another client answered first, so the outcome alone cannot tell.
+            if (!outcome.ok || answeredElsewhere(after, promptId)) open()
           })
         }
       })

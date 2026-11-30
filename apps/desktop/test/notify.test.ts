@@ -56,6 +56,12 @@ const offering = (session: Session, choices: readonly string[]): Session => {
   return { ...session, run: { ...session.run, turn: { ...session.run.turn, items } } }
 }
 
+const answeredElsewhereIn = (session: Session): Session => {
+  if (session.run.state !== 'running') throw new Error('the approval is asked in a running turn')
+  const items = session.run.turn.items.map(item => (item.kind === 'prompt' ? { ...item, state: { s: 'answered' as const, reply: null } } : item))
+  return { ...session, run: { ...session.run, turn: { ...session.run.turn, items } } }
+}
+
 const requesting = (session: Session): Session => ({
   ...session,
   requests: [{ id: 'ask-1' as RequestId, ask: { kind: 'questions', questions: [{ id: 'q', text: 'Which folder?', choices: [], multi: false }], answers: {} }, state: { s: 'waiting', error: null }, deadline: null }]
@@ -532,6 +538,21 @@ describe('notify', () => {
     shown[0]!.press(shown[0]!.notice.buttons[1]!)
     await settle()
     expect(ran).toEqual([answer('deny'), { do: 'open', ref: { kind: 'chat', sessionId: STORY } }])
+    expect(raise).toHaveBeenCalledOnce()
+  })
+
+  it('raises the window and opens the chat when another client answered the approval first', async () => {
+    const stub = stubHermes(OTHER)
+    const { shown, raise, ran, owner } = observe(stub.hermes)
+    owner.run = (async (command: Command) => {
+      ran.push(command)
+      if (command.do === 'answer') stub.publish(answeredElsewhereIn(asking))
+      return { ok: true, value: undefined }
+    }) as ConnectionOwner['run']
+    stub.publish(asking)
+    shown[0]!.press(shown[0]!.notice.buttons[0]!)
+    await settle()
+    expect(ran).toEqual([answer('once'), { do: 'open', ref: { kind: 'chat', sessionId: STORY } }])
     expect(raise).toHaveBeenCalledOnce()
   })
 

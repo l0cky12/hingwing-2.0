@@ -364,9 +364,8 @@ const STEPS = {
   'press-notice': {
     arity: 2,
     run: async (ctx, title, label) => {
-      await ctx.app.evaluate(({ app }, press) => {
-        app.emit('highwing-verify:press-notice', press.title, press.label)
-      }, { title, label })
+      const heard = await ctx.app.evaluate(({ app }, press) => app.emit('highwing-verify:press-notice', press.title, press.label), { title, label })
+      if (!heard) throw new Error('main has no listener for presses; is HIGHWING_NOTIFY_LOG set?')
       log(ctx, `  pressed "${label}" on the notification "${title}"`)
     }
   },
