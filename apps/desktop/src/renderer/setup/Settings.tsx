@@ -5,13 +5,12 @@ import { CUES, NOTICE_KINDS, type Accent, type Cue, type Mode, type NoticeSwitch
 import { accentTone, toneOfBot } from '../chrome/accent'
 import { Switch } from '../chrome/Switch'
 import { playCue } from '../cues'
-import { KeyCaps } from '../chrome/ShortcutSheet'
-import { useChord, useShortcuts } from '../keys'
-import { SECTIONS, WHEN } from '../shortcuts'
+import { useChord } from '../keys'
 import { run, useTopic } from '../store'
 import { AppearanceRows } from './AppearanceRows'
 import { Bubble, ConnectionCard, line, People, Segmented, Server, type Look, type Segment } from './ConnectionCard'
 import { FollowUpRow } from './FollowUps'
+import { KeysPage } from './KeysPage'
 import { Models } from './Models'
 import { PasswordManagers } from './PasswordManagers'
 import { CommandRulesCard } from './Permissions'
@@ -320,7 +319,6 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
   const heading = useRef<HTMLHeadingElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const ids = useId()
-  const table = useShortcuts()
   const search = useRef<HTMLInputElement>(null)
   const pane = useRef<HTMLElement>(null)
   const [page, setPage] = useState<Page>(() => takeOpeningPage() ?? 'connection')
@@ -399,23 +397,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
         {!(off('allowed') && off('denied') && off('add-rule')) && <CommandRulesCard off={off} />}
       </div>
     ),
-    keys: SECTIONS.map((section, at) => {
-      const rows = table.filter(shortcut => shortcut.section === section)
-      const Heading = view.titlesPages ? 'h4' : 'h3'
-      return (
-        <section key={section} className="card-section" hidden={rows.every(({ id }) => off(`key:${id}`))} aria-labelledby={`${ids}-keys-${at}`}>
-          <Heading id={`${ids}-keys-${at}`}>{section}</Heading>
-          <div className="card rows">
-            {rows.map(shortcut => (
-              <div key={shortcut.id} className="row" hidden={off(`key:${shortcut.id}`)}>
-                <div className="text"><p className="label">{shortcut.label}</p><p className="desc">{WHEN[shortcut.when]}</p></div>
-                <div className="control keys"><KeyCaps row={shortcut} /></div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )
-    }),
+    keys: <KeysPage ids={ids} Heading={view.titlesPages ? 'h4' : 'h3'} off={off} />,
     usage: shown('usage') && <Usage />,
     about: <About off={off} />
   }
