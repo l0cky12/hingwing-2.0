@@ -39,6 +39,7 @@ export interface NotifyDeps {
   readonly notifier: Notifier
   readonly toasts: Pick<ToastShelf, 'add' | 'clear'>
   focused(): boolean
+  chatCovered(): boolean
   raise(): void
   notices(): Notices
   sounds(): Sounds
@@ -134,8 +135,8 @@ export function jobNotices(before: readonly Job[] | null, after: readonly Job[])
 
 /**
  * Shows each notice once, at its first sight, where `routeOf` sends it. A chat is on screen when it is shown in a focused window, with no
- * Settings, setup screen or first-run intro over it. A notice first seen on screen is not shown later, and one of a kind switched off is
- * not shown when it is switched on. Every finished reply plays the completion cue, wherever it is.
+ * Settings, setup screen, first-run intro or view the window draws over it. A notice first seen on screen is not shown later, and one of a
+ * kind switched off is not shown when it is switched on. Every finished reply plays the completion cue, wherever it is.
  */
 export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>, intro: Feed<Intro>, deps: NotifyDeps): () => void {
   const told = new Set<string>()
@@ -143,7 +144,7 @@ export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>,
   const serve = (hermes: Hermes) => {
     const onScreen = (id: SessionId) => {
       const setup = owner.setup.get()
-      return deps.focused() && (setup.at === 'chat' || setup.at === 'pinned') && !introInFront(setup, intro.get()) && shownChat(hermes.open.get())?.sessionId === id
+      return deps.focused() && (setup.at === 'chat' || setup.at === 'pinned') && !introInFront(setup, intro.get()) && shownChat(hermes.open.get())?.sessionId === id && !deps.chatCovered()
     }
 
     const tell = (notice: News) => {

@@ -40,7 +40,7 @@ function served(fixture: Fixture, notices: Notices = ON) {
   const intro = { get: (): Intro => OFF, subscribe: () => () => {} }
   const stop = notify(owner, intro, {
     notifier: { show: (notice, click) => shown.push({ notice, click }) }, toasts: { add: () => {}, clear: () => {} },
-    focused: () => false, raise: () => void raised++, notices: () => notices, sounds: () => ({ muted: false, cue: 'chime' }), cue: () => {}
+    focused: () => false, chatCovered: () => false, raise: () => void raised++, notices: () => notices, sounds: () => ({ muted: false, cue: 'chime' }), cue: () => {}
   })
   closers.push(() => hermes.close(), stop)
   return { hermes, shown, raised: () => raised }

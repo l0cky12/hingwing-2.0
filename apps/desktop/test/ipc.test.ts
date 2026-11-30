@@ -531,6 +531,8 @@ describe('validators', () => {
     ['a closed toast that names no toast', { do: 'dismissToast' }],
     ['a closed toast named by words', { do: 'dismissToast', id: '3' }],
     ['a closed toast named by a fraction', { do: 'dismissToast', id: 1.5 }],
+    ['a covered chat that says neither covered nor not', { do: 'coverChat', covered: 'yes' }],
+    ['a covered chat that names no state', { do: 'coverChat' }],
     ['a sounds pick of a cue Highwing does not have', { do: 'setSounds', sounds: { muted: false, cue: 'gong' } }],
     ['a sounds pick that says neither muted nor not', { do: 'setSounds', sounds: { muted: 'no', cue: 'bell' } }],
     ['a sounds pick with more than sounds', { do: 'setSounds', sounds: { muted: false, cue: 'bell', volume: 11 } }],
@@ -628,9 +630,10 @@ describe('validators', () => {
     expect(parseCommand({ do: 'setNotice', kind, on: false, extra: 1 })).toEqual({ do: 'setNotice', kind, on: false })
   })
 
-  it('keep a test notification, a closed toast and a sounds pick, and nothing else they carry', () => {
+  it('keep a test notification, a closed toast, a covered chat and a sounds pick, and nothing else they carry', () => {
     expect(parseCommand({ do: 'testNotice', extra: 1 })).toEqual({ do: 'testNotice' })
     expect(parseCommand({ do: 'dismissToast', id: 3, extra: 1 })).toEqual({ do: 'dismissToast', id: 3 })
+    expect(parseCommand({ do: 'coverChat', covered: true, extra: 1 })).toEqual({ do: 'coverChat', covered: true })
     expect(parseCommand({ do: 'setSounds', sounds: { muted: true, cue: 'bell' }, extra: 1 })).toEqual({ do: 'setSounds', sounds: { muted: true, cue: 'bell' } })
     expect(parseCommand({ do: 'setSounds', sounds: { cue: 'bell' } })).toEqual({ do: 'setSounds', sounds: { cue: 'bell' } })
   })
@@ -675,7 +678,7 @@ describe('validators', () => {
   it('cover every command verb', () => {
     expect(Object.keys(validators).sort()).toEqual([
       'accountUsage', 'addToolServer', 'answer', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkTarget', 'checkpointDiff',
-      'checkpoints', 'closePreview', 'completePath', 'compress', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
+      'checkpoints', 'closePreview', 'completePath', 'compress', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
       'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
@@ -837,6 +840,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const toasts = feed<readonly Toast[]>([{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }])
   const dismissed: number[] = []
   const cue = feed(0)
+  const covered = feed(false)
   let tests = 0
   const intro = feed<Intro>(OFF)
   const onClose = feed<OnClose>('quit')
@@ -852,7 +856,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     { intro, apply: async (event: IntroEvent) => intro.set(nextIntro(intro.get(), event)) },
     { read: async () => ({ ok: true, value: CATALOG }) },
     { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
-    { toasts: { ...toasts, dismiss: id => void dismissed.push(id) }, cue, test: () => void tests++ }
+    { toasts: { ...toasts, dismiss: id => void dismissed.push(id) }, cue, chatCovered: covered, test: () => void tests++ }
   )
   const setCatalog = (next: SlashCatalog) => {
     catalog = next
@@ -872,7 +876,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, onClose, appearance, intro, dismissed, tests: () => tests
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, onClose, appearance, intro, dismissed, covered, tests: () => tests
   }
 }
 
@@ -1105,7 +1109,7 @@ describe('serveWindows', () => {
 
   it('refuses a chat command a window sent for a connection that is no longer live, and passes setup, pane, mode, theme, accent, send key, show-work and spell-check commands whatever it sent', async () => {
     let owner: ConnectionOwner | undefined
-    const { handlers, event, commands, toPane, mode, theme, accent, notices, sounds, sendKey, showWork, spellCheck, dismissed, tests } = harness(hermes => (owner = switchable(hermes)))
+    const { handlers, event, commands, toPane, mode, theme, accent, notices, sounds, sendKey, showWork, spellCheck, dismissed, covered, tests } = harness(hermes => (owner = switchable(hermes)))
     const run = handlers.get(CHANNEL.run)!
     const pick = { do: 'open', ref: { kind: 'chat', sessionId: 'box-0001' } }
     await expect(run(event(), { do: 'editTarget' }, 1)).resolves.toEqual({ ok: true, value: undefined })
@@ -1128,6 +1132,7 @@ describe('serveWindows', () => {
     await expect(run(event(), { do: 'setSounds', sounds: { cue: 'blip' } }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'testNotice' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'dismissToast', id: 4 }, 1)).resolves.toEqual({ ok: true, value: undefined })
+    await expect(run(event(), { do: 'coverChat', covered: true }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setSendKey', sendKey: 'modEnter' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setShowWork', showWork: 'actions' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setSpellCheck', spellCheck: false }, 1)).resolves.toEqual({ ok: true, value: undefined })
@@ -1140,6 +1145,7 @@ describe('serveWindows', () => {
     expect(sounds.get(), 'a cue pick keeps the mute the pick before it set').toEqual({ muted: true, cue: 'blip' })
     expect(tests(), 'one test notification').toBe(1)
     expect(dismissed).toEqual([4])
+    expect(covered.get()).toBe(true)
     expect(sendKey.get()).toBe('modEnter')
     expect(showWork.get()).toBe('actions')
     expect(spellCheck.get()).toBe(false)

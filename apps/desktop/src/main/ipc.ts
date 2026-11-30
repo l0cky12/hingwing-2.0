@@ -64,6 +64,7 @@ export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown
 export interface Alerts {
   readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss'>
   readonly cue: Pick<Feed<number>, 'get' | 'subscribe'>
+  readonly chatCovered: { set(covered: boolean): void }
   test(): void
 }
 interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts }
@@ -288,6 +289,10 @@ export function serveWindows(
     }
     if (command.do === 'dismissToast') {
       alerts.toasts.dismiss(command.id)
+      return DONE
+    }
+    if (command.do === 'coverChat') {
+      alerts.chatCovered.set(command.covered)
       return DONE
     }
     if (command.do === 'setSounds') {

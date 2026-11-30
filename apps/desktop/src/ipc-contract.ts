@@ -163,6 +163,8 @@ export type NoticeCommand =
   /** One desktop alert now, whatever the switches say, so the user can see what their desktop lets through. */
   | { readonly do: 'testNotice' }
   | { readonly do: 'dismissToast'; readonly id: number }
+  /** A view the window draws, such as Tasks or a pane that fills a narrow window, hides the shown chat. */
+  | { readonly do: 'coverChat'; readonly covered: boolean }
 export const isNoticeSwitch = (raw: unknown): raw is NoticeSwitch => NOTICE_SWITCHES.includes(raw as NoticeSwitch)
 export const isNotices = (raw: unknown): raw is Notices =>
   isObject(raw) && Object.keys(raw).length === NOTICE_SWITCHES.length && NOTICE_SWITCHES.every(kind => typeof raw[kind] === 'boolean')
@@ -989,6 +991,7 @@ export const validators: Validators = {
   setNotice: raw => (isNoticeSwitch(raw.kind) && typeof raw.on === 'boolean' ? { do: 'setNotice', kind: raw.kind, on: raw.on } : null),
   testNotice: () => ({ do: 'testNotice' }),
   dismissToast: raw => (Number.isSafeInteger(raw.id) ? { do: 'dismissToast', id: raw.id as number } : null),
+  coverChat: raw => (typeof raw.covered === 'boolean' ? { do: 'coverChat', covered: raw.covered } : null),
   setSounds: raw => (isSoundsChange(raw.sounds) ? { do: 'setSounds', sounds: { ...(raw.sounds.muted === undefined ? {} : { muted: raw.sounds.muted }), ...(raw.sounds.cue === undefined ? {} : { cue: raw.sounds.cue }) } } : null),
   setAppearance: raw => (isAppearance(raw.appearance) ? { do: 'setAppearance', appearance: raw.appearance } : null)
 }
