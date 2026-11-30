@@ -21,7 +21,7 @@ const { botIn } = await import('../src/renderer/bots/roster-view')
 const { detailsKeys } = await import('../src/renderer/keys')
 const { capsOf, SHORTCUTS, shortcutOf } = await import('../src/renderer/shortcuts')
 
-const isDetailsKey = (event: KeyboardEvent, mac: boolean) => shortcutOf(event, mac)?.id === 'details'
+const isDetailsKey = (event: KeyboardEvent, mac: boolean) => shortcutOf(event, SHORTCUTS, mac)?.id === 'details'
 
 const RAE = 'rae' as BotId
 const open = (shown: OpenChat['shown']): OpenChat => ({ shown, opening: null, missing: null })

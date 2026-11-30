@@ -1,9 +1,9 @@
-import type { SendKey } from '../ipc-contract'
-import { shortcutOf, type ShortcutId } from './shortcuts'
+import type { SendKey, ShortcutId } from '../ipc-contract'
+import { SHORTCUTS, shortcutOf } from './shortcuts'
 
 export const MAC = navigator.userAgent.includes('Mac')
 
-export const isShortcut = (event: KeyboardEvent, id: ShortcutId) => shortcutOf(event, MAC)?.id === id
+export const isShortcut = (event: KeyboardEvent, id: ShortcutId) => shortcutOf(event, SHORTCUTS, MAC)?.id === id
 
 export const COMMAND_KEY = MAC ? '⌘' : 'Ctrl'
 
@@ -20,7 +20,7 @@ export const isSettingsChord = (event: KeyboardEvent) =>
 
 /** Whether this keydown sends the message. Ctrl+Enter, or Cmd+Enter on macOS, always sends. Plain Enter sends unless `sendKey` leaves it to add a line. */
 export const sendsMessage = (event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>, sendKey: SendKey) =>
-  event.key === 'Enter' && (sendKey === 'enter' ? !event.shiftKey : shortcutOf(event, MAC)?.id === 'send')
+  event.key === 'Enter' && (sendKey === 'enter' ? !event.shiftKey : shortcutOf(event, SHORTCUTS, MAC)?.id === 'send')
 
 /**
  * Whether this keydown sends one message the other way while Hermes works: Ctrl+Enter, or Cmd+Enter on macOS, where Enter sends,

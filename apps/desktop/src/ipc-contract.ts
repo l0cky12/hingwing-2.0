@@ -186,6 +186,26 @@ const isSoundsChange = (raw: unknown): raw is Partial<Sounds> =>
   isObject(raw) && Object.keys(raw).length > 0 && Object.keys(raw).every(key => key === 'muted' || key === 'cue')
   && (raw.muted === undefined || typeof raw.muted === 'boolean') && (raw.cue === undefined || isCue(raw.cue))
 
+export const SHORTCUT_IDS = [
+  'palette', 'newChat', 'details', 'find', 'sheet', 'bot', 'previousBot', 'nextBot', 'cycleBot', 'cycleBotBack', 'back', 'forward', 'focusComposer',
+  'addSelection', 'newGroup', 'settings', 'apps', 'tasks', 'compactSidebar', 'send', 'dictate', 'zoomIn', 'zoomOut', 'zoomReset'
+] as const
+export type ShortcutId = typeof SHORTCUT_IDS[number]
+/** `command` is Ctrl on Linux and Windows and Cmd on macOS. `ctrl` is Ctrl everywhere. `ctrlAlt` is Ctrl and Alt together. */
+export const MODS = ['command', 'ctrl', 'alt', 'ctrlAlt'] as const
+export type Mod = typeof MODS[number]
+/** A chord a person recorded. `key` is a `KeyboardEvent.key`, letters in lowercase. For `bot` only `mod` and `shift` count, and the digits stay 1 to 9. */
+export interface Binding { readonly mod: Mod; readonly shift: boolean; readonly key: string }
+/** The shortcuts a person changed. A missing id keeps its default. null: no keys, since another shortcut took them. Owned by Electron main and kept on disk. */
+export type KeyBindings = { readonly [I in ShortcutId]?: Binding | null }
+/** Carries the whole next map, which the window works out against the table it shows. */
+export type KeyBindingsCommand = { readonly do: 'setKeyBindings'; readonly keyBindings: KeyBindings }
+const KEY_MAX = 32
+const isBinding = (raw: unknown): raw is Binding =>
+  isObject(raw) && Object.keys(raw).length === 3 && MODS.includes(raw.mod as Mod) && typeof raw.shift === 'boolean' && text(raw.key) && raw.key !== '' && raw.key.length <= KEY_MAX
+export const isKeyBindings = (raw: unknown): raw is KeyBindings =>
+  isObject(raw) && Object.entries(raw).every(([id, binding]) => SHORTCUT_IDS.includes(id as ShortcutId) && (binding === null || isBinding(binding)))
+
 export type AppearanceCommand = { readonly do: 'setAppearance'; readonly appearance: Appearance }
 
 export type IntroCommand = { readonly do: 'examples' } | { readonly do: 'done' }
