@@ -66,7 +66,7 @@ const exists = (path: string) => stat(path).then(() => true, () => false)
 export const READS_PER_HOST = 4
 
 /** Runs at most `limit` tasks of one key at a time, the rest in the order they came. A finished task hands its place to the next. */
-function perKey<K>(limit: number) {
+export function perKey<K>(limit: number) {
   const running = new Map<K, number>()
   const waiting = new Map<K, (() => void)[]>()
   return async <T>(key: K, task: () => Promise<T>): Promise<T> => {

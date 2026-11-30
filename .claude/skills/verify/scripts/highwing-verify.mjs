@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -48,6 +48,8 @@ const LAPTOP = { id: 'laptop', name: 'This computer', pick: 'fastest', ways: [{ 
 /** An address the fake ssh cannot resolve, first in priority, so every dial has to fall back to the tailnet name. */
 const DEAD_FIRST = { id: 'home', name: 'hermes-host', pick: 'order', ways: [{ kind: 'ssh', host: '192.168.1.99' }, { kind: 'remote', host: FAKE_HOST }] }
 const savedServers = servers => JSON.stringify({ version: 2, current: servers[0].id, servers })
+// The ssh destination rule of packages/hermes/src/domain/reach.ts, so a run saves only what the app would.
+const parseSshHost = raw => (/^(?:[A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(raw) && raw.length <= 253 ? raw : null)
 
 const SAVED = {
   none: () => null,
@@ -327,6 +329,19 @@ const STEPS = {
       const held = await poll(ctx, read, found => found === size)
       if (held !== size) throw new Error(`saves/${name} ${existsSync(path) ? `decodes as ${held}, not ${size}` : 'was never written'}`)
       log(ctx, `  saves/${name} is a ${held} image of ${statSync(path).size} bytes`)
+    }
+  },
+  'tool-image': {
+    arity: 2,
+    run: async (ctx, path, want) => {
+      if (want !== 'drawn' && want !== 'refused') throw new Error(`tool-image takes drawn or refused, not ${JSON.stringify(want)}`)
+      const sessionId = JSON.parse(readFileSync(ctx.fixture ?? fail('tool-image needs --fixture'), 'utf8').split('\n')[0]).sessionId
+      const got = await ctx.page.evaluate(async request => {
+        const outcome = await window.highwing.image(request)
+        return outcome.ok ? `drawn as ${outcome.type}, ${outcome.bytes.byteLength} bytes` : 'refused'
+      }, { kind: 'tool', sessionId, path })
+      log(ctx, `  main answered ${got}`)
+      if ((got === 'refused') !== (want === 'refused')) throw new Error(`main answered ${got} for ${path}, not ${want}`)
     }
   },
   'nothing-saved': {
@@ -1247,7 +1262,12 @@ async function secretField(ctx, verb, label, text) {
 /** Each way a typed password can be written: as typed, and escaped inside a JSON or YAML string. */
 const writtenForms = secret => [secret, JSON.stringify(secret).slice(1, -1)]
 
-const aliased = (ctx, text) => (ctx.realHost === null ? text : text.split(ctx.realHost).join(STAND_IN_HOST))
+// Only the host as a name of its own, or a URL's: a short name such as hermes must not rewrite /home/user/.hermes or hermes.example.com.
+const hostPattern = host => {
+  const name = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<=//)${name}(?![\\w-]|\\.\\w)|(?<![\\w./-])${name}(?![\\w/-]|\\.\\w)`, 'g')
+}
+const aliased = (ctx, text) => (ctx.realHost === null ? text : text.replace(hostPattern(ctx.realHost), STAND_IN_HOST))
 
 const masked = (ctx, text) => aliased(ctx, [...ctx.secrets].flatMap(writtenForms).reduce((out, form) => out.split(form).join(MASK), text))
 
@@ -1263,24 +1283,25 @@ function maskedSnapshot(snapshot, labels) {
 }
 
 async function capture(ctx, path, options) {
-  await ctx.page.evaluate(([selector, mask, host, standIn]) => {
+  await ctx.page.evaluate(([selector, mask, hostSource, standIn]) => {
     globalThis.highwingVerifyTyped = new Map([...document.querySelectorAll(selector)].filter(input => input.value !== '').map(input => [input, input.value]))
     for (const input of globalThis.highwingVerifyTyped.keys()) input.value = mask
     globalThis.highwingVerifyNamed = []
-    if (host === null) return
+    if (hostSource === null) return
+    const alias = text => text.replace(new RegExp(hostSource, 'g'), standIn)
     for (const input of document.querySelectorAll('input, textarea')) {
-      if (globalThis.highwingVerifyTyped.has(input) || !input.value.includes(host)) continue
+      if (globalThis.highwingVerifyTyped.has(input) || alias(input.value) === input.value) continue
       globalThis.highwingVerifyTyped.set(input, input.value)
-      input.value = input.value.split(host).join(standIn)
+      input.value = alias(input.value)
     }
     const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
-      if (!node.data.includes(host)) continue
-      const drawn = node.data.split(host).join(standIn)
+      const drawn = alias(node.data)
+      if (drawn === node.data) continue
       globalThis.highwingVerifyNamed.push([node, node.data, drawn])
       node.data = drawn
     }
-  }, [PRIVATE_FIELDS, MASK, ctx.realHost, STAND_IN_HOST])
+  }, [PRIVATE_FIELDS, MASK, ctx.realHost === null ? null : hostPattern(ctx.realHost).source, STAND_IN_HOST])
   try {
     await ctx.page.screenshot({ path, ...options })
     const shown = await ctx.page.locator(PRIVATE_FIELDS).evaluateAll((inputs, mask) => inputs.filter(input => input.value !== '' && input.value !== mask).length, MASK)
@@ -2109,14 +2130,17 @@ async function quitApp(ctx) {
 
 async function run(argv) {
   ownDisplay()
-  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'link-previews': 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
+  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'ssh-host': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'link-previews': 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
   const steps = parseSteps(rest)
   const scenario = options['fake-host']
   const webScenario = options['fake-webapp']
   const realUrl = options['webapp-url'] ? addressOf(options['webapp-url']) : null
   const byAddress = Boolean(webScenario || realUrl)
-  if ([scenario, webScenario, realUrl].filter(Boolean).length > 1) fail('--fake-host, --fake-webapp and --webapp-url each name the gateway of a run. Pass one of them')
-  if (!options.fixture && !scenario && !byAddress) fail('pass --fixture <path> to replay a recorded gateway, --fake-host <scenario> to launch against the fake Hermes machine, --fake-webapp <scenario> to launch against the fake Hermes Webapp, or --webapp-url <url> to reach a real one')
+  const realSsh = options['ssh-host'] === undefined ? null : parseSshHost(options['ssh-host']) ?? fail(`--ssh-host takes an ssh destination, [user@]name, not "${options['ssh-host']}"`)
+  if ([scenario, webScenario, realUrl, realSsh].filter(Boolean).length > 1) fail('--fake-host, --fake-webapp, --webapp-url and --ssh-host each name the gateway of a run. Pass one of them')
+  if (!options.fixture && !scenario && !byAddress && !realSsh) fail('pass --fixture <path> to replay a recorded gateway, --fake-host <scenario> to launch against the fake Hermes machine, --fake-webapp <scenario> to launch against the fake Hermes Webapp, or --webapp-url <url> or --ssh-host <host> to reach a real one')
+  if (realSsh && options.fixture) fail('--ssh-host reaches a real gateway, which plays no fixture')
+  if (realSsh && options.saved) fail('--ssh-host saves its own server, one ssh way to that host')
   if (!scenario && !byAddress && options.saved) fail('--saved needs --fake-host, --fake-webapp or --webapp-url: without one the app would run the real ssh, tailscale and hermes')
   if (!scenario && options['hold-at']) fail('--hold-at needs --fake-host, because it holds one of the fake machine\'s tools')
   if (options['hermes-ms'] && (!scenario || !/^\d+$/.test(options['hermes-ms']))) fail('--hermes-ms takes a whole number of ms and needs --fake-host, whose hermes commands it slows')
@@ -2141,6 +2165,7 @@ async function run(argv) {
   if (options.cancel && !/^[^=]+=[^=]+$/.test(options.cancel)) fail(`--cancel takes <method>=<reason>, not "${options.cancel}"`)
   if (!options.yolo && (options['yolo-denied'] || options['yolo-elsewhere-after'])) fail('--yolo-denied and --yolo-elsewhere-after need --yolo, because a Hermes with no YOLO answers neither')
   if (options.tree && !options.profiles) fail('--tree needs --profiles, because the tree lists the chats that file seeds')
+  if (realSsh && edited) fail('--drop-after, --models, --profiles and the other fixture edits change the fixture a run replays. A real gateway plays none, so they do nothing with --ssh-host')
   if (realUrl && edited) fail('--drop-after, --models, --profiles and the other fixture edits change the fixture a run replays. A real gateway plays none, so they do nothing with --webapp-url')
   if ((scenario || webScenario) && Object.entries(edits).some(([edit, value]) => value && edit !== 'profiles')) fail('--drop-after, --models, --catalog, --connectors, --guarded, --usage, --paths, --create-warnings, --configure-clash, --asset-fails, --images, --display, --titles, --transcribe, --speech-to-text, --pets, --cron, --memory, --rules, --vault, --backups, --mcp, --plugins, --plugin-catalog, --plugin-refusals, --media, --tools, --toolsets, --task-models, --list-only, --delete-bots, --delete-ms, --kanban, --bound, --no-bot-chat, --tree, --yolo, --yolo-denied, --yolo-elsewhere-after, --approvals, --answered-elsewhere, --answer-here, --cancel, --acted-elsewhere, --serve, --attach-limit, --account and --stretch edit the fixture a --fixture run replays. They do nothing with --fake-host or --fake-webapp, which take only --profiles')
   if (options['configure-clash'] && !options.profiles) fail('--configure-clash needs --profiles: without it Hermes has no bots to rename')
@@ -2169,19 +2194,29 @@ async function run(argv) {
   const scratch = join(SCRATCH_ROOT, runId)
   mkdirSync(evidence, { recursive: true })
   mkdirSync(scratch, { recursive: true })
+  // A real host's run keeps its chats in record.jsonl, each shot and the raw video, and its address in the ssh shim, so only this user may read them.
+  if (realSsh) {
+    for (const folder of [EVIDENCE_ROOT, SCRATCH_ROOT, evidence, scratch]) {
+      const held = lstatSync(folder)
+      if (!held.isDirectory() || held.uid !== process.getuid()) fail(`${folder} is not a folder of this user's own, so --ssh-host will not write a real host's chats there`)
+    }
+    for (const folder of [evidence, scratch]) chmodSync(folder, 0o700)
+  }
   const given = options.fixture ? resolve(process.cwd(), options.fixture) : scenario || webScenario ? ERRAND : null
   const fixture = edited ? withEdits(given, edits, join(evidence, 'fixture-edited.jsonl')) : given
   const calls = join(evidence, 'gateway-calls.jsonl')
   rmSync(calls, { force: true })
   rmSync(join(evidence, 'timings.jsonl'), { force: true })
   const userData = join(scratch, 'user-data')
-  const ctx = { app: null, page: null, evidence, fixture, calls, userData, called: [], answered: [], errors: [], timeout: Number(options.timeout ?? 15_000), opens: join(evidence, 'opens.jsonl'), notices: join(evidence, 'notices.jsonl'), tray: join(evidence, 'tray.jsonl'), menus: join(evidence, 'menus.jsonl'), notified: [], cued: [], holding: null, clipboard: null, size: SIZE, clip: null, origin: site?.origin ?? null, served: site?.served ?? null, servedLast: null, home: null, dialogs: [], secrets: new Set(), secretLabels: new Set(), exposed: [], latencyMs: Number(options.latency ?? 0), timedShots: options['timed-shot']?.split(',').map(Number) ?? [], cpuProfile: options['cpu-profile'] === true, web: null, realHost: realUrl ? new URL(realUrl).hostname : null, signInFailures: [], pid: null }
+  const ctx = { app: null, page: null, evidence, fixture, calls, userData, called: [], answered: [], errors: [], timeout: Number(options.timeout ?? 15_000), opens: join(evidence, 'opens.jsonl'), notices: join(evidence, 'notices.jsonl'), tray: join(evidence, 'tray.jsonl'), menus: join(evidence, 'menus.jsonl'), notified: [], cued: [], holding: null, clipboard: null, size: SIZE, clip: null, origin: site?.origin ?? null, served: site?.served ?? null, servedLast: null, home: null, dialogs: [], secrets: new Set(), secretLabels: new Set(), exposed: [], latencyMs: Number(options.latency ?? 0), timedShots: options['timed-shot']?.split(',').map(Number) ?? [], cpuProfile: options['cpu-profile'] === true, web: null, realHost: realUrl ? new URL(realUrl).hostname : realSsh ? realSsh.replace(/^.*@/, '') : null, signInFailures: [], pid: null }
   const media = { ...(options['forced-colors'] && { forcedColors: 'active' }), ...(options['more-contrast'] && { contrast: 'more' }), ...(options['reduced-motion'] && { reducedMotion: 'reduce' }) }
 
   const userFiles = options['login-form'] ? { usernameFile: process.env.HIGHWING_VERIFY_USER_FILE, passwordFile: process.env.HIGHWING_VERIFY_PASSWORD_FILE } : null
   ctx.web = webScenario ? await startFakeWebapp(webScenario, fixture, userFiles, scratch) : realUrl ? { url: realUrl } : null
-  const saved = SAVED[options.saved ?? 'none'](ctx.web?.url)
-  if (scenario || byAddress) {
+  // The app is told the stand-in name, so its window never draws the real one. The shim below sends that name to the real host.
+  const standInSsh = realSsh ? realSsh.replace(/[^@]+$/, STAND_IN_HOST) : null
+  const saved = realSsh ? savedServers([{ id: 'real', name: STAND_IN_HOST, pick: 'fastest', ways: [{ kind: 'ssh', host: standInSsh }] }]) : SAVED[options.saved ?? 'none'](ctx.web?.url)
+  if (scenario || byAddress || realSsh) {
     rmSync(userData, { recursive: true, force: true })
     mkdirSync(userData, { recursive: true })
     if (saved !== null) writeFileSync(join(userData, SETTINGS_FILE), saved)
@@ -2211,14 +2246,23 @@ async function run(argv) {
     const dbusSend = options.keyring === 'system' ? spawnSync('which', ['dbus-send'], { encoding: 'utf8' }).stdout.trim() : ''
     if (dbusSend !== '') symlinkSync(dbusSend, join(noTools, 'dbus-send'))
   }
-  const env = { ...process.env, ...(host ? { PATH: host.bin } : {}), ...(noTools ? { PATH: noTools } : {}) }
+  const sshShim = realSsh ? join(scratch, 'ssh-shim') : null
+  if (sshShim) {
+    const ssh = spawnSync('which', ['ssh'], { encoding: 'utf8' }).stdout.trim() || fail('--ssh-host needs ssh on the PATH')
+    rmSync(sshShim, { recursive: true, force: true })
+    mkdirSync(sshShim, { recursive: true })
+    // The real destination goes back in place of the stand-in, so a Host of ~/.ssh/config keeps its User, Port and HostName.
+    writeFileSync(join(sshShim, 'ssh'), `#!/bin/sh\nfor arg; do shift; if [ "$arg" = '${standInSsh}' ]; then set -- "$@" '${realSsh}'; else set -- "$@" "$arg"; fi; done\nexec '${ssh}' "$@"\n`, { mode: 0o700 })
+  }
+  const env = { ...process.env, ...(host ? { PATH: host.bin } : {}), ...(noTools ? { PATH: noTools } : {}), ...(sshShim ? { PATH: `${sshShim}:${process.env.PATH}` } : {}) }
   delete env.WAYLAND_DISPLAY
   delete env.ELECTRON_RENDERER_URL
   delete env.HIGHWING_FIXTURE
   delete env.HIGHWING_RECORD
   delete env.HIGHWING_FIXTURE_CALLS
   delete env.HIGHWING_FIXTURE_LATENCY_MS
-  if (!host && !byAddress) Object.assign(env, { HIGHWING_FIXTURE: fixture, HIGHWING_FIXTURE_CALLS: calls, HIGHWING_FIXTURE_LATENCY_MS: String(ctx.latencyMs) })
+  if (realSsh) env.HIGHWING_RECORD = join(evidence, 'record.jsonl')
+  if (!host && !byAddress && !realSsh) Object.assign(env, { HIGHWING_FIXTURE: fixture, HIGHWING_FIXTURE_CALLS: calls, HIGHWING_FIXTURE_LATENCY_MS: String(ctx.latencyMs) })
   delete env.HIGHWING_SIGN_IN_MS
   if (options['sign-in-ms']) env.HIGHWING_SIGN_IN_MS = options['sign-in-ms']
   delete env.HIGHWING_TEST_KEYRING
@@ -2248,6 +2292,7 @@ async function run(argv) {
   ctx.bus = options['system-theme'] ? await startPrivateBus(scratch, options['system-theme'], chunk => appendFileSync(join(evidence, 'bus.log'), chunk)) : null
   if (ctx.bus) env.DBUS_SESSION_BUS_ADDRESS = ctx.bus.address
   const gateway = host ? `the fake host "${scenario}" as the whole PATH, saved connection "${options.saved ?? 'none'}"`
+    : realSsh ? `the real tailscale and hermes on the PATH, one saved server with an ssh way to ${standInSsh}, which an ssh shim sends to the real host, recording the first session to record.jsonl`
     : byAddress ? `${webScenario ? `the fake Webapp "${webScenario}"${options['login-form'] ? " behind Hermes's password form" : ''}` : 'a real Webapp'} at ${ctx.web.url}, no tool on the PATH, saved connection "${options.saved ?? 'none'}", ${options.keyring ? `the ${options.keyring} keyring` : 'no keyring'}`
       : `HIGHWING_FIXTURE=${fixture}`
   log(ctx, `run ${runId}: launching on ${process.env.DISPLAY} with ${gateway}${ctx.bus ? `, a desktop bus of its own set to ${options['system-theme']}` : ''}${Object.keys(media).length > 0 ? `, emulating ${JSON.stringify(media)}` : ''}${options.arg === undefined ? '' : `, with the argument ${JSON.stringify(options.arg)}`}${options.launcher ? ', through packaging/arch/highwing.sh from a scope of its own' : ''}`)
@@ -2339,9 +2384,11 @@ async function run(argv) {
     rmSync(join(scratch, 'host-pid'), { force: true })
   }
   if (ctx.realHost !== null) {
-    for (const path of filesUnder(evidence).filter(file => !file.endsWith('.png'))) {
+    // Only the helper's own text: rewriting a chance match in a video's or a saved archive's bytes would break it.
+    for (const path of filesUnder(evidence).filter(file => /\.(log|txt|jsonl|json|md)$/.test(file) && basename(file) !== 'record.jsonl')) {
       const text = readFileSync(path, 'utf8')
-      if (text.includes(ctx.realHost)) writeFileSync(path, aliased(ctx, text))
+      const rewritten = aliased(ctx, text)
+      if (rewritten !== text) writeFileSync(path, rewritten)
     }
   }
   const leaks = leaked(ctx, tokens)

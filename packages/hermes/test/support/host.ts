@@ -1,7 +1,7 @@
 import { afterEach } from 'vitest'
 import { settle } from '../../src/testing/clock'
 import { fakeHost, type FakeHost, type Gateway, type Hold, type ScenarioName } from '../../src/testing/fake-host'
-import type { Drive } from '../../src/testing/files'
+import type { Drive, Media } from '../../src/testing/files'
 import type { Fixture } from '../../src/testing/fixture'
 import { RING_FRAMES, ScriptedGateway } from '../../src/testing/gateway'
 import { loopback, type Loopback } from '../../src/testing/loopback'
@@ -28,6 +28,10 @@ export const errandGateway = (rules?: RulesHeader) => errandWith(rules === undef
 
 /** A gateway whose Hermes machine holds `drive`'s files, which its download route sends to the chats that own them. */
 export const drivenGateway = ({ files, chats }: Drive) => errandWith({ files, chats })
+
+/** A gateway whose Hermes machine holds `media`'s images, which its two data URL routes answer. */
+export const picturedGateway = (media: Media) => errandWith({ media })
+export const LAUNCH_HOME = (ERRAND.header.describe as { readonly profile_id: string }).profile_id
 
 export const listen = async (gateway: ScriptedGateway): Promise<Loopback> => closing(await loopback(gateway, systemClock), held => held.close())
 

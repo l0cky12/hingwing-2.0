@@ -19,8 +19,9 @@ import { RULES_PATH } from '../domain/rules'
 import { BOARD_PATH } from '../domain/tasks'
 import { parseGatewayUrl, type GatewayUrl, type UrlFailure } from '../domain/reach'
 import { DOWNLOAD_PATH } from '../wire/download'
+import { FAR_IMAGE_ROUTES } from '../wire/far-image'
 import { TICKET_PREFIX, type Clock } from '../wire/link'
-import { downloadAnswer, sendDownload } from './files'
+import { downloadAnswer, imageAnswer, sendDownload } from './files'
 import type { Front, Loopback } from './loopback'
 import { configCall } from './rules'
 
@@ -266,6 +267,12 @@ export async function fakeWebapp(
     [`PUT ${RULES_PATH}`]: asked => configReply(asked, 'PUT'),
     [`GET ${BOARD_PATH}`]: ({ bearer }) =>
       live(bearer) ? { status: 200, json: { columns: [{ name: 'todo', tasks: [] }] } } : UNAUTHORIZED,
+    ...Object.fromEntries(FAR_IMAGE_ROUTES.map(({ path }) => [`GET ${path}`, ({ bearer, query }: Asked): Reply => {
+      if (!live(bearer)) return UNAUTHORIZED
+      // A bearer binds no profile's home, so `/api/media` reads the launch profile's folders whatever `profile` the request names.
+      const { status, body } = imageAnswer(gateway.images.media, path, query, gateway.images.homeOf(null))
+      return { status, json: body }
+    }])),
     /** A bearer reaches every profile, so an omitted `profile` is the launch profile's. */
     ...(drive === null ? {} : {
       [`GET ${DOWNLOAD_PATH}`]: ({ bearer, query }: Asked): Reply => (live(bearer) ? { download: downloadAnswer(drive, query, query.get('profile') ?? 'default') } : UNAUTHORIZED)

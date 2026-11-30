@@ -1,6 +1,7 @@
 import { connect } from 'node:net'
 import { inspect, isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import type { BotId } from '../src/domain/bots'
 import type { FarFile } from '../src/domain/library'
 import { BOARD_PATH } from '../src/domain/tasks'
 import { failureOf, URL_FAILURES, type CheckStep, type GatewayUrl, type UrlFailure } from '../src/domain/reach'
@@ -11,9 +12,10 @@ import { WEBAPP_SCENARIOS, type FakeWebapp, type WebappScenarioName } from '../s
 import type { Drive } from '../src/testing/files'
 import { playToEnd } from '../src/testing/fixture'
 import type { Loopback } from '../src/testing/loopback'
+import { readFarImage } from '../src/wire/far-image'
 import { Credential } from '../src/wire/gateways'
 import { ERRAND } from './support/errand'
-import { closing, drivenGateway, errandGateway, listen, until } from './support/host'
+import { closing, drivenGateway, errandGateway, LAUNCH_HOME, listen, picturedGateway, until } from './support/host'
 import { errand, fold, ignoringStartTimes } from './support/story'
 import { webapp } from './support/webapp'
 
@@ -309,6 +311,46 @@ describe('a file from the Hermes machine through a gateway address, against the 
     const route = routeOf(await signedIn(web), web.url)
     web.signOut()
     expect(await route.download(FILE)).toEqual({ ok: false, refusal: { kind: 'offline', message: 'Your sign-in to the Hermes on 127.0.0.1 has ended.' } })
+  })
+})
+
+describe('an image from the Hermes machine through a gateway address, against the fake Webapp', () => {
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+  const OWN_SHOT = `${LAUNCH_HOME}/cache/images/computer_use_2c3d.png`
+  const SHOT = `${LAUNCH_HOME}/profiles/rae/cache/images/computer_use_0a1b.png`
+  const BIG = `${LAUNCH_HOME}/cache/images/big.png`
+  const MEDIA = { [OWN_SHOT]: Buffer.from(PNG).toString('base64'), [SHOT]: Buffer.from(PNG).toString('base64'), [BIG]: Buffer.from(Uint8Array.from({ length: 4096 }, (_, at) => PNG[at] ?? 0)).toString('base64') }
+  const reading = async () => {
+    const web = await webapp('ok', { gateway: await listen(picturedGateway(MEDIA)) })
+    const { call } = routeOf(await signedIn(web), web.url)
+    const read = async (path: string, bot: string | null) => {
+      const bytes = await readFarImage(call, { path, bot: bot as BotId | null }, 1024)
+      return typeof bytes === 'string' ? bytes : Uint8Array.from(bytes)
+    }
+    return { web, read }
+  }
+
+  it("reads the launch profile's screenshot from the media route with the sign-in's bearer", async () => {
+    const { web, read } = await reading()
+    expect(await read(OWN_SHOT, null)).toEqual(PNG)
+    expect([count(web, 'GET /api/media'), count(web, 'GET /api/fs/read-data-url')]).toEqual([1, 0])
+  })
+
+  it("reads another bot's screenshot from the data URL route, since a bearer's media route serves only the launch profile's home", async () => {
+    const { web, read } = await reading()
+    expect(await read(SHOT, 'rae')).toEqual(PNG)
+    expect([count(web, 'GET /api/media'), count(web, 'GET /api/fs/read-data-url')]).toEqual([1, 1])
+  })
+
+  it('is missing once Hermes ends the sign-in', async () => {
+    const { web, read } = await reading()
+    web.signOut()
+    await expect(read(OWN_SHOT, null)).rejects.toThrow('Your sign-in to the Hermes on 127.0.0.1 has ended.')
+  })
+
+  it('stops reading an answer once it passes what the cap can hold', async () => {
+    const { read } = await reading()
+    await expect(read(BIG, null)).rejects.toThrow('Hermes answered more than')
   })
 })
 

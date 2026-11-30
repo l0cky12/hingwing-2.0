@@ -12,7 +12,7 @@ import { inspect } from 'node:util'
 import type { Outcome } from '../domain/command'
 import { gatewayHost, URL_FAILURES, type GatewayUrl, type UrlFailure } from '../domain/reach'
 import type { CheckOptions } from './check'
-import { DialError, dialWith, GATEWAY_PROTOCOL, HANDSHAKE_MS, profiled, sessionAuthorityOf, systemClock, TICKET_PREFIX, type CallHermes, type Clock, type HermesAsk, type Endpoint, type Mint } from './link'
+import { bodyWithin, DialError, dialWith, GATEWAY_PROTOCOL, HANDSHAKE_MS, profiled, sessionAuthorityOf, systemClock, TICKET_PREFIX, type CallHermes, type Clock, type HermesAsk, type Endpoint, type Mint } from './link'
 import type { Route } from './remote'
 import { cantReach as cantGet, downloadAsk, downloadedOf, WHOLE_DOWNLOAD_MS, type Download } from './download'
 import { CANT_REACH, TRANSCRIBE_MS, TRANSCRIBE_PATH, transcribeBody, transcriptOf, type Transcribe } from './transcribe'
@@ -230,7 +230,8 @@ export function gatewaysByUrl(deps: GatewayDeps): Gateways {
     })
   }
 
-  const answerOf = async (response: Response): Promise<Answer> => ({ status: response.status, body: jsonOf(await response.text()) })
+  const answerOf = async (response: Response, maxBytes?: number): Promise<Answer> =>
+    ({ status: response.status, body: jsonOf(maxBytes === undefined ? await response.text() : await bodyWithin(chunksOf(response.body), maxBytes)) })
   const send = async (method: HermesAsk['method'], address: string, asked: Asked): Promise<Answer> => answerOf(await request(method, address, asked))
 
   const answered = async (url: GatewayUrl, path: string, asked: Asked): Promise<Obj | 'refused'> => {
@@ -490,7 +491,7 @@ export function gatewaysByUrl(deps: GatewayDeps): Gateways {
       const call: CallHermes = async ask => {
         if (namesCurrent(ask)) throw new Error(CURRENT_IS_OWN)
         const { path, json } = profiled(ask)
-        return answerOf(await authed(url, bearer => request(ask.method, `${url}${path}`, { bearer, signal: life.signal, ...(json === undefined ? {} : { json }), ...(ask.ms === undefined ? {} : { ms: ask.ms }) })))
+        return answerOf(await authed(url, bearer => request(ask.method, `${url}${path}`, { bearer, signal: life.signal, ...(json === undefined ? {} : { json }), ...(ask.ms === undefined ? {} : { ms: ask.ms }) })), ask.maxBytes)
       }
       return { dial: dialWith(minted), call, transcribe: transcribeAt(url), download: downloadAt(url, life.signal), dispose: () => life.abort() }
     },

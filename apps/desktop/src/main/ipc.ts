@@ -19,7 +19,7 @@ import type { DraftStore } from './drafts'
 import { openablePath, type Opener } from './files'
 import type { ToastShelf } from './notify'
 import { stepsOf } from './preview-page'
-import { CLIPBOARD_CAP, keptImage, type ImageClipboard, type ImageLoader } from './images'
+import { CLIPBOARD_CAP, keptImage, type Host, type ImageClipboard, type ImageLoader } from './images'
 import type { InlinePages } from './inline-page'
 import { snoozed, type PreferenceStore } from './preferences'
 import type { PreviewPane } from './preview'
@@ -215,6 +215,13 @@ export function serveWindows(
   const trusted = ({ senderFrame }: IpcEvent) => senderFrame !== null && senderFrame.parent === null && isAppUrl(senderFrame.url)
   const servedLive = (served: Served | undefined) => served !== undefined && served.servedBy === owner.hermes
   const servedHere = (served: Served | undefined) => servedLive(served) && isLocal(owner.setup.get())
+  const hostOf = (served: Served | undefined, sessionId: SessionId): Host | null => {
+    if (!servedLive(served)) return null
+    const setup = owner.setup.get()
+    if (isLocal(setup)) return { at: 'here' }
+    const call = owner.callAt(epochOf(setup))
+    return call === null ? null : { at: 'far', bot: owner.hermes?.botOf(sessionId) ?? null, call }
+  }
 
   const stopWindow = (windowId: number) => {
     for (const served of windows.get(windowId)?.values() ?? []) served.stop()
@@ -370,7 +377,7 @@ export function serveWindows(
       return held?.kind === 'image' ? { ok: true, type: held.mime as ImageType, bytes: held.bytes } : IMAGE_REFUSED
     }
     const watched = request.kind === 'tool' ? watchedBy(event, request.sessionId) : undefined
-    return images.load(request, { session: watched?.current() as Session | undefined, local: servedHere(watched) })
+    return images.load(request, { session: watched?.current() as Session | undefined, host: request.kind === 'tool' ? hostOf(watched, request.sessionId) : null })
   })
 
   ipc.handle(CHANNEL.saveImage, async (event, raw) => {

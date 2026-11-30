@@ -1,4 +1,5 @@
-import type { Session } from '@highwing/hermes/domain'
+import type { CallHermes } from '@highwing/hermes'
+import type { BotId, Session } from '@highwing/hermes/domain'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,13 +25,16 @@ const sessionWith = (image: string | null): Session => ({
 }) as unknown as Session
 
 const WEB = { kind: 'web', url: 'https://example.com/c.png' } as const
-const LOCAL: ImageContext = { session: sessionWith('/tmp/shot.png'), local: true }
+const LOCAL: ImageContext = { session: sessionWith('/tmp/shot.png'), host: { at: 'here' } }
+const FAR_CALL: CallHermes = async () => ({ status: 500, body: null })
+const FAR: ImageContext = { ...LOCAL, host: { at: 'far', bot: 'rae' as BotId, call: FAR_CALL } }
 const toolRequest = (path = '/tmp/shot.png') => ({ kind: 'tool', sessionId: 's1', path }) as never
 
 function deps(over: Partial<ImageDeps> = {}): ImageDeps {
   return {
     fetchWeb: async () => new Response(PNG),
     readLocal: async () => PNG,
+    readFar: async () => 'missing',
     cap: CAP,
     timeoutMs: 1000,
     ...over
@@ -150,16 +154,29 @@ describe('loading a tool image', () => {
     await expect(load(LOCAL)).resolves.toEqual({ ok: true, type: 'image/png', bytes: PNG })
   })
 
-  it('refuses a remote connection, and never reads the disk for it', async () => {
+  it("reads a far Hermes's path from its machine as the chat's bot, and never from this disk", async () => {
+    const asked: unknown[] = []
     let read = false
-    await expect(load({ ...LOCAL, local: false }, { readLocal: async () => (read = true, PNG) })).resolves.toEqual({ ok: false })
+    const over: Partial<ImageDeps> = { readLocal: async () => (read = true, PNG), readFar: async (call, file, cap) => (asked.push({ call, file, cap }), JPEG) }
+    await expect(load(FAR, over)).resolves.toEqual({ ok: true, type: 'image/jpeg', bytes: JPEG })
+    expect(asked).toEqual([{ call: FAR_CALL, file: { path: '/tmp/shot.png', bot: 'rae' }, cap: CAP }])
     expect(read).toBe(false)
   })
 
-  it('refuses a path no step named, and a session the window does not watch', async () => {
-    await expect(load(LOCAL, {}, '/etc/passwd')).resolves.toEqual({ ok: false })
-    await expect(load({ ...LOCAL, session: sessionWith(null) })).resolves.toEqual({ ok: false })
-    await expect(load({ ...LOCAL, session: undefined })).resolves.toEqual({ ok: false })
+  it('reads nothing for a session the live connection does not serve', async () => {
+    let read = false
+    const over: Partial<ImageDeps> = { readLocal: async () => (read = true, PNG), readFar: async () => (read = true, PNG) }
+    await expect(load({ ...LOCAL, host: null }, over)).resolves.toEqual({ ok: false })
+    expect(read).toBe(false)
+  })
+
+  it.each([['on this computer', LOCAL], ['on a far machine', FAR]])('refuses a path no step named, and a session the window does not watch, %s', async (_, context) => {
+    let read = false
+    const over: Partial<ImageDeps> = { readLocal: async () => (read = true, PNG), readFar: async () => (read = true, PNG) }
+    await expect(load(context, over, '/etc/passwd')).resolves.toEqual({ ok: false })
+    await expect(load({ ...context, session: sessionWith(null) }, over)).resolves.toEqual({ ok: false })
+    await expect(load({ ...context, session: undefined }, over)).resolves.toEqual({ ok: false })
+    expect(read).toBe(false)
   })
 
   it('refuses a step that is still running', async () => {
@@ -175,6 +192,20 @@ describe('loading a tool image', () => {
     await expect(load(LOCAL, { readLocal: async () => SVG })).resolves.toEqual({ ok: false })
     await expect(load(LOCAL, { readLocal: async () => 'missing' })).resolves.toEqual({ ok: false })
     await expect(load(LOCAL, { readLocal: async () => 'too-big' })).resolves.toEqual({ ok: false })
+  })
+
+  it('refuses the same of a far machine, and a Hermes that cannot be asked', async () => {
+    await expect(load(FAR, { readFar: async () => SVG })).resolves.toEqual({ ok: false })
+    await expect(load(FAR, { readFar: async () => 'missing' })).resolves.toEqual({ ok: false })
+    await expect(load(FAR, { readFar: async () => 'too-big' })).resolves.toEqual({ ok: false })
+    await expect(load(FAR, { readFar: async () => { throw new Error('no ticket') } })).resolves.toEqual({ ok: false })
+  })
+
+  it("takes a far machine's Windows path, and refuses one of this computer", async () => {
+    const shot = 'C:\\Users\\rae\\.hermes\\cache\\images\\shot.png'
+    const named = { session: sessionWith(shot) }
+    await expect(load({ ...named, host: { at: 'far', bot: null, call: FAR_CALL } }, { readFar: async () => PNG }, shot)).resolves.toMatchObject({ ok: true })
+    await expect(load({ ...named, host: { at: 'here' } }, {}, shot)).resolves.toEqual({ ok: false })
   })
 })
 
@@ -196,7 +227,7 @@ describe('readLocalFile', () => {
 
   it('loads a real file through the loader, and refuses one over the cap', async () => {
     const loader = imageLoader(deps({ readLocal: readLocalFile }))
-    const named = (path: string) => ({ session: sessionWith(path), local: true })
+    const named = (path: string): ImageContext => ({ session: sessionWith(path), host: { at: 'here' } })
     const fits = join(folder, 'fits.png')
     const big = join(folder, 'big.png')
     await expect(loader.load(toolRequest(fits), named(fits))).resolves.toMatchObject({ ok: true, type: 'image/png' })

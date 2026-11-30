@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import type { BotId } from '../src/domain/bots'
 import type { FarFile } from '../src/domain/library'
 import type { Link } from '../src/domain/session'
 import { DialError, openHermes, remoteRoute, type Hermes, type Route } from '../src/hub'
@@ -9,9 +10,10 @@ import { noCall, playToEnd } from '../src/testing/fixture'
 import type { Drive } from '../src/testing/files'
 import type { Loopback } from '../src/testing/loopback'
 import { DOWNLOAD_FIRST_BYTE_MS } from '../src/wire/download'
+import { readFarImage } from '../src/wire/far-image'
 import { UPGRADE_MS } from '../src/wire/ssh'
 import { ERRAND } from './support/errand'
-import { closing, drivenGateway, errandGateway, host, listen, PATIENT_TEST_MS, until } from './support/host'
+import { closing, drivenGateway, errandGateway, host, LAUNCH_HOME, listen, PATIENT_TEST_MS, picturedGateway, until } from './support/host'
 import { errand, fold, ignoringStartTimes } from './support/story'
 
 const PROBE = 'gateway tickets --probe --json'
@@ -225,5 +227,59 @@ describe("a file from the far machine, through the gateway's download route", { 
     expect(far.running()).toHaveLength(1)
     await clock.advance(1)
     expect(await download).toEqual({ ok: false, refusal: { kind: 'offline', message: "Highwing couldn't reach Hermes to get notes.md." } })
+  })
+})
+
+describe("an image from the far machine, through the gateway's data URL routes", { timeout: PATIENT_TEST_MS }, () => {
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+  const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])
+  const SHOT = `${LAUNCH_HOME}/profiles/rae/cache/images/computer_use_0a1b.png`
+  const OWN_SHOT = `${LAUNCH_HOME}/cache/images/computer_use_2c3d.png`
+  const ANALYZED = '/tmp/analyzed.jpg'
+  const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
+  const BIG = `${LAUNCH_HOME}/cache/images/big.png`
+  const MEDIA = { [SHOT]: base64(PNG), [OWN_SHOT]: base64(PNG), [ANALYZED]: base64(JPEG), [BIG]: base64(Uint8Array.from({ length: 4096 }, (_, at) => PNG[at] ?? 0)) }
+  const ASK = [SERVE, 'relay 50001']
+  const TWO_ASKS = [...ASK, SERVE, 'relay 50002']
+
+  const serving = async () => host('ok', await listen(picturedGateway(MEDIA)))
+  const read = async (far: FakeHost, path: string, bot: string | null) => {
+    const bytes = await readFarImage(routeTo(far).call, { path, bot: bot as BotId | null }, 1024)
+    return typeof bytes === 'string' ? bytes : Uint8Array.from(bytes)
+  }
+
+  it("reads a bot's screenshot from the media route, on one ticket minted for that bot", async () => {
+    const far = await serving()
+    expect(await read(far, SHOT, 'rae')).toEqual(PNG)
+    expect(far.calls).toEqual(ASK)
+  })
+
+  it("reads the launch profile's screenshot on a ticket that names no bot", async () => {
+    const far = await serving()
+    expect(await read(far, OWN_SHOT, null)).toEqual(PNG)
+    expect(far.calls).toEqual(ASK)
+  })
+
+  it('reads a file outside the media folders from the data URL route, on a second ticket', async () => {
+    const far = await serving()
+    expect(await read(far, ANALYZED, 'rae')).toEqual(JPEG)
+    expect(far.calls).toEqual(TWO_ASKS)
+  })
+
+  it("reads another bot's screenshot from the data URL route, since the media route serves only the ticket's own home", async () => {
+    const far = await serving()
+    expect(await read(far, SHOT, null)).toEqual(PNG)
+    expect(far.calls).toEqual(TWO_ASKS)
+  })
+
+  it('is missing for a file the machine does not have, after one ask', async () => {
+    const far = await serving()
+    expect(await read(far, `${LAUNCH_HOME}/cache/images/gone.png`, null)).toBe('missing')
+    expect(far.calls).toEqual(ASK)
+  })
+
+  it('stops reading an answer once it passes what the cap can hold', async () => {
+    const far = await serving()
+    await expect(read(far, BIG, null)).rejects.toThrow('Hermes answered more than')
   })
 })

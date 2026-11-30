@@ -86,7 +86,7 @@ export interface HttpAnswer { readonly status: number; readonly body: unknown }
  * the route's own credential belongs to. `json` is a PUT's or a POST's body. `profileIn: 'query'` is for a write route that
  * reads the profile from its query, as the toolset and cron routes do (hermes_cli/web_routers/tools.py:274-336). A DELETE names
  * its bot in `path`, and `profile` says only whose ticket it needs. `ms`: how long Hermes may take to answer, for a request that
- * does its work before it answers. Default 10 s.
+ * does its work before it answers. Default 10 s. `maxBytes`: the longest body read, and the call rejects once a body passes it.
  */
 export interface HermesAsk {
   readonly method: 'GET' | 'PUT' | 'POST' | 'DELETE'
@@ -95,6 +95,19 @@ export interface HermesAsk {
   readonly json?: Readonly<Record<string, unknown>>
   readonly profileIn?: 'query'
   readonly ms?: number
+  readonly maxBytes?: number
+}
+
+/** A body's bytes, rejecting as soon as they pass `maxBytes`, which stops the transfer. */
+export async function bodyWithin(chunks: AsyncIterable<Uint8Array>, maxBytes: number | undefined): Promise<string> {
+  const held: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of chunks) {
+    size += chunk.byteLength
+    if (maxBytes !== undefined && size > maxBytes) throw new Error(`Hermes answered more than ${maxBytes} bytes.`)
+    held.push(chunk)
+  }
+  return Buffer.concat(held).toString('utf8')
 }
 
 /**
