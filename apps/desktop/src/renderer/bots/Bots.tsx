@@ -8,7 +8,7 @@ import { groupRowsOf, type GroupRowView } from '../groups/group-rows'
 import { newChatIn } from '../new-chat'
 import { Chevron } from '../chrome/ModeSwitch'
 import { SearchIcon } from '../chrome/SidebarHead'
-import { COMMAND_KEY, isShortcut } from '../keys'
+import { isShortcut, titled, useChord } from '../keys'
 import { inFront, modalOpen } from '../shortcuts'
 import { run, useTopic } from '../store'
 import { dropBotDrafts, useBotDrafts } from '../composer/drafts'
@@ -31,7 +31,6 @@ import { RowMenu } from './RowMenu'
 import { drawnAbove, drawnAboveGroups, HIDDEN_CLOSED, hiddenTriggers, lineOf, nextHidden, rowsIn, sidebarOf, type BotLine, type Row, type RowGroup } from './sidebar-view'
 
 const CARET_KEYS: ReadonlySet<string> = new Set(['PageUp', 'PageDown', 'End'])
-const MAC = navigator.userAgent.includes('Mac')
 const SAID_MS = 5_000
 
 export function BotsSidebar({ head, compact, foot = null }: { readonly head: ReactNode; readonly compact: boolean; readonly foot?: ReactNode }) {
@@ -274,6 +273,8 @@ export function BotsPanel({
   const scroller = useRef<HTMLDivElement>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
   const compactButton = useRef<HTMLButtonElement>(null)
+  const compactKeys = useChord('compactSidebar')
+  const newChat = useChord('newChat')
   const selected = selectedIn(bots, open)
   const opening = open?.opening?.kind === 'bot' ? open.opening.bot : null
   useEffect(() => {
@@ -517,15 +518,15 @@ export function BotsPanel({
             ? <>
                 <button ref={searchButton} type="button" className="side-search" data-bots-search aria-label="Search bots" title="Search bots" onClick={() => setQuery('')}><SearchIcon /><span>Search</span></button>
                 {head}
-                <NewMenu items={plusMenuOf({ link, bots, groups, open, mac: MAC })} onPick={id => picks[id]()} />
+                <NewMenu items={plusMenuOf({ link, bots, groups, open, newChat })} onPick={id => picks[id]()} />
               </>
             : <>
                 <input autoFocus data-bots-search aria-label="Search bots" placeholder="Search bots" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={onSearchKey} />
                 <button type="button" aria-label="Close search" title="Close search" onClick={closeSearch}><Close /></button>
               </>}
           <button
-            ref={compactButton} type="button" data-compact-toggle aria-label="Compact sidebar" title={`Compact sidebar (${COMMAND_KEY}+B)`} aria-pressed={compact}
-            aria-keyshortcuts={MAC ? 'Meta+B' : 'Control+B'} onClick={toggleCompact}
+            ref={compactButton} type="button" data-compact-toggle aria-label="Compact sidebar" title={titled('Compact sidebar', compactKeys)} aria-pressed={compact}
+            aria-keyshortcuts={compactKeys?.aria} onClick={toggleCompact}
           >
             <Panel />
           </button>

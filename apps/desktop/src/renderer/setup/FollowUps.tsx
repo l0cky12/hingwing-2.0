@@ -1,7 +1,7 @@
 import { shownChat, type BusyMode } from '@highwing/hermes/domain'
 import { useId } from 'react'
 import { oppositeOf } from '../composer/busy'
-import { OPPOSITE_KEY } from '../keys'
+import { useOppositeChord } from '../keys'
 import { run, useTopic } from '../store'
 import { RowText } from './AppearanceRows'
 import type { RowId } from './settings-view'
@@ -28,7 +28,7 @@ export function FollowUpRow({ off }: { readonly off: (row: RowId) => boolean }) 
   const id = useId()
   const sessionId = shownChat(useTopic('open'))?.sessionId ?? null
   const session = useTopic(sessionId === null ? null : `session:${sessionId}`)
-  const sendKey = useTopic('sendKey') ?? 'enter'
+  const opposite = useOppositeChord(useTopic('sendKey') ?? 'enter')
   if (sessionId === null) {
     return (
       <div className="row" hidden={off('follow-up')}>
@@ -40,7 +40,7 @@ export function FollowUpRow({ off }: { readonly off: (row: RowId) => boolean }) 
   const live = session?.sync.state === 'live'
   const set = (to: BusyMode) => void run({ do: 'tune', sessionId, set: 'busy', to })
   const instead = oppositeOf(busy) === 'steer' ? 'steer with' : 'queue'
-  const desc = `${DOES[busy]} Press ${OPPOSITE_KEY[sendKey].shown} to ${instead} one message instead. Changes the open chat only.`
+  const desc = `${DOES[busy]}${opposite === null ? '' : ` Press ${opposite.shown} to ${instead} one message instead.`} Changes the open chat only.`
   return (
     <div className="row" hidden={off('follow-up')}>
       <RowText id={id} label={LABEL} desc={desc} reset={live && busy !== DEFAULT ? () => set(DEFAULT) : null} />

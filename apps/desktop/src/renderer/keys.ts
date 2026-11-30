@@ -1,37 +1,64 @@
-import type { SendKey, ShortcutId } from '../ipc-contract'
-import { SHORTCUTS, shortcutOf } from './shortcuts'
+import { useSyncExternalStore } from 'react'
+import type { Bridge, KeyBindings, SendKey, ShortcutId } from '../ipc-contract'
+import { chordOf, matches, rowOf, shortcutOf, shortcutsFor, type Chord, type Press, type Shortcut } from './shortcuts'
 
 export const MAC = navigator.userAgent.includes('Mac')
 
-export const isShortcut = (event: KeyboardEvent, id: ShortcutId) => shortcutOf(event, SHORTCUTS, MAC)?.id === id
+interface Live { readonly bindings: KeyBindings; readonly table: readonly Shortcut[] }
 
-export const COMMAND_KEY = MAC ? '⌘' : 'Ctrl'
-
-export const connectorsKeys = () => (MAC ? { shown: '⌘⇧M', aria: 'Meta+Shift+M' } : { shown: 'Ctrl+Shift+M', aria: 'Control+Shift+M' })
-
-/** Ctrl+Alt+B, or Cmd+Shift+I on macOS, where Option+B types a character. */
-export const detailsKeys = (mac: boolean) => (mac ? { shown: '⌘⇧I', aria: 'Meta+Shift+I' } : { shown: 'Ctrl+Alt+B', aria: 'Control+Alt+B' })
-
-/** Ctrl+Comma, or Cmd+Comma on macOS. A letter chord cannot name the comma key. */
-export const isSettingsChord = (event: KeyboardEvent) =>
-  !event.repeat && !event.isComposing && !event.altKey && !event.shiftKey
-  && (event.key === ',' || event.code === 'Comma')
-  && (MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
-
-/** Whether this keydown sends the message. Ctrl+Enter, or Cmd+Enter on macOS, always sends. Plain Enter sends unless `sendKey` leaves it to add a line. */
-export const sendsMessage = (event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>, sendKey: SendKey) =>
-  event.key === 'Enter' && (sendKey === 'enter' ? !event.shiftKey : shortcutOf(event, SHORTCUTS, MAC)?.id === 'send')
+let live: Live = { bindings: {}, table: shortcutsFor({}, MAC) }
+const listeners = new Set<() => void>()
 
 /**
- * Whether this keydown sends one message the other way while Hermes works: Ctrl+Enter, or Cmd+Enter on macOS, where Enter sends,
- * and the same with Shift where that chord is the send key.
+ * Follows main's key bindings for the life of the window. One copy, so a keydown listener outside render and a component that draws a
+ * shortcut never disagree. Until the first push the window has the defaults.
  */
-export const sendsOpposite = (event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>, sendKey: SendKey) =>
-  event.key === 'Enter' && !event.altKey && event.shiftKey === (sendKey === 'modEnter') && (MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
+export const watchKeyBindings = (watch: Bridge['watch']): (() => void) =>
+  watch('keyBindings', push => {
+    live = { bindings: push.full, table: shortcutsFor(push.full, MAC) }
+    for (const listener of listeners) listener()
+  })
 
-export const OPPOSITE_KEY: { readonly [K in SendKey]: { readonly shown: string; readonly aria: string } } = {
-  enter: { shown: `${COMMAND_KEY}+Enter`, aria: MAC ? 'Meta+Enter' : 'Control+Enter' },
-  modEnter: { shown: `${COMMAND_KEY}+Shift+Enter`, aria: MAC ? 'Meta+Shift+Enter' : 'Control+Shift+Enter' }
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+const liveNow = () => live
+
+/** The shortcuts as this window matches them, for a keydown listener. */
+export const liveShortcuts = (): readonly Shortcut[] => live.table
+
+/** The shortcuts and the bindings they came from, drawn again whenever a binding changes. */
+export const useKeyBindings = (): Live => useSyncExternalStore(subscribe, liveNow, liveNow)
+export const useShortcuts = (): readonly Shortcut[] => useKeyBindings().table
+/** Null while the shortcut has no keys. */
+export const useChord = (id: ShortcutId): Chord | null => chordOf(rowOf(useShortcuts(), id), MAC)
+
+export const isShortcut = (event: Press, id: ShortcutId) => shortcutOf(event, live.table, MAC)?.id === id
+
+/** `label` with its keys after it, as a tooltip names them. */
+export const titled = (label: string, chord: Chord | null) => (chord === null ? label : `${label} (${chord.shown})`)
+
+/** The settings chord, once per press and never mid-composition. */
+export const isSettingsChord = (event: KeyboardEvent) => !event.repeat && !event.isComposing && isShortcut(event, 'settings')
+
+/** The shortcut that sends one message the other way while Hermes works: the send shortcut where Enter sends, and that with Shift turned around where it is the send key. */
+const oppositeRow = (table: readonly Shortcut[], sendKey: SendKey): Shortcut => {
+  const send = rowOf(table, 'send')
+  return sendKey === 'enter' || send.shift === 'any' ? send : { ...send, shift: !send.shift }
 }
 
-export const SEND_KEY_LABEL: { readonly [K in SendKey]: string } = { enter: 'Enter', modEnter: `${COMMAND_KEY}+Enter` }
+/** Whether this keydown sends the message. The send shortcut always sends. Plain Enter sends unless `sendKey` leaves it to add a line. */
+export const sendsMessage = (event: Press, sendKey: SendKey) =>
+  (sendKey === 'enter' && event.key === 'Enter' && !event.shiftKey) || matches(rowOf(live.table, 'send'), event, MAC)
+
+export const sendsOpposite = (event: Press, sendKey: SendKey) => matches(oppositeRow(live.table, sendKey), event, MAC)
+
+/** The keys that send one message the other way while Hermes works, or null with no send shortcut. */
+export const useOppositeChord = (sendKey: SendKey): Chord | null => chordOf(oppositeRow(useShortcuts(), sendKey), MAC)
+
+/** The keys that send, as the Send button's tooltip names them. */
+export const useSendKeyLabel = (sendKey: SendKey): string | null => {
+  const send = useChord('send')
+  return sendKey === 'enter' ? 'Enter' : send?.shown ?? null
+}

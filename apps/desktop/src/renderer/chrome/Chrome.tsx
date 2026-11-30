@@ -1,7 +1,7 @@
 import { shownChat, shownGroup, type Bot, type Link, type Target } from '@highwing/hermes/domain'
 import { useCallback, useEffect, useRef, type ReactNode, type Ref, type RefObject } from 'react'
 import type { WindowCommand } from '../../ipc-contract'
-import { detailsKeys, isShortcut, MAC } from '../keys'
+import { isShortcut, titled, useChord } from '../keys'
 import { inFront, modalOpen } from '../shortcuts'
 import { Avatar } from '../bots/Avatar'
 import { BotPanel, useBotPanel } from '../bots/BotPanel'
@@ -83,13 +83,13 @@ export function TopBar({ target }: { readonly target: Target | null }) {
   const named = useHermesName(target)
   const machine = named === null ? null : `on ${named}`
   const where = [group?.name ?? name, machine].filter(part => part !== null).join(' ')
-  const keys = detailsKeys(MAC)
+  const keys = useChord('details')
   const rest = [title === null ? null : `· ${title}`, machine].filter(part => part !== null).join(' ')
   const shown = pill === null ? undefined : (
     <>
       <button
-        type="button" className="bot-pill" aria-label={`Details for ${pill.name}`} aria-haspopup="dialog" aria-keyshortcuts={keys.aria}
-        title={`Bot details (${keys.shown})`} onClick={() => void open(pill)}
+        type="button" className="bot-pill" aria-label={`Details for ${pill.name}`} aria-haspopup="dialog" aria-keyshortcuts={keys?.aria}
+        title={titled('Bot details', keys)} onClick={() => void open(pill)}
       >
         <Avatar bot={pill} size={20} /><span className="name">{pill.name}</span>
       </button>

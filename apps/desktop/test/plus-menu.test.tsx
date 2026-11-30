@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { PlusItems } from '../src/renderer/bots/NewMenu'
 import { plusMenuOf, seatableIn, type PlusScene } from '../src/renderer/bots/plus-menu'
 import { newChatIn } from '../src/renderer/new-chat'
+import { chordOf, rowOf as shortcutRowOf, SHORTCUTS } from '../src/renderer/shortcuts'
 import { APPROVED, fact, listed } from './support/bots'
 
 const ONLINE: Link = { state: 'online' }
 const DROPPED: Link = { state: 'waiting', attempt: 1, retryAt: 0, why: 'dropped', message: 'Reconnecting to Hermes.' }
 const AT_EMU: OpenChat = { shown: { kind: 'bot', bot: 'default' as BotId, sessionId: 's1' as SessionId }, opening: null, missing: null }
 const GROUPS: Groups = { state: 'listed', driver: true, seatable: null, rows: [] }
-const scene = (more: Partial<PlusScene> = {}): PlusScene => ({ link: ONLINE, bots: APPROVED, groups: GROUPS, open: AT_EMU, mac: false, ...more })
+const scene = (more: Partial<PlusScene> = {}): PlusScene => ({ link: ONLINE, bots: APPROVED, groups: GROUPS, open: AT_EMU, newChat: chordOf(shortcutRowOf(SHORTCUTS, 'newChat'), false), ...more })
 const rowOf = (id: string, more: Partial<PlusScene> = {}) => plusMenuOf(scene(more)).find(item => item.id === id)!
 const decoded = (text: string) => text.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
 const attr = (tag: string, name: string) => {
@@ -25,7 +26,7 @@ describe('the plus menu', () => {
       ['New group chat…', null, null, false],
       ['New bot…', null, null, true]
     ])
-    expect(rowOf('new-chat', { mac: true }).keys).toEqual({ shown: '⌘N', aria: 'Meta+N' })
+    expect(rowOf('new-chat', { newChat: null }).keys, 'a new chat shortcut whose keys another one took').toBeNull()
     const research: OpenChat = { ...AT_EMU, shown: { kind: 'chat', bot: 'research' as BotId, sessionId: 's2' as SessionId } }
     expect(rowOf('new-chat', { open: research }).label).toBe('New chat with Research')
     expect(rowOf('new-chat', { open: { ...AT_EMU, shown: { kind: 'chat', bot: null, sessionId: 's3' as SessionId } } }).label, 'a chat with no bot to name').toBe('New chat')

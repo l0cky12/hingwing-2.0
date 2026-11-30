@@ -1,5 +1,5 @@
 import { botsIn, shownChat, shownUnasked, type Bot, type CommandOutcome, type FoundMessage, type SidebarRow, type Version } from '@highwing/hermes/domain'
-import { NOT_NOW, OTHER_CONNECTION, type WindowCommand } from '../../ipc-contract'
+import { NOT_NOW, OTHER_CONNECTION, type ShortcutId, type WindowCommand } from '../../ipc-contract'
 import { DOING, listedRows, named } from '../chats/chat-list'
 import { ACTIONS, type Scene } from './actions'
 import { foundIn, NOT_SEARCHED, statusOf, type MessageSearch, type SearchStatus } from './messages'
@@ -10,7 +10,7 @@ export type PaletteItem =
       readonly preview: string | null; readonly doing: string | null; readonly badge: SidebarRow['badge']; readonly lastActiveAt: number | null
     }
   | { readonly kind: 'bot'; readonly key: string; readonly title: string; readonly command: WindowCommand; readonly bot: Bot }
-  | { readonly kind: 'action'; readonly key: string; readonly title: string; readonly command: WindowCommand; readonly keys: string | null }
+  | { readonly kind: 'action'; readonly key: string; readonly title: string; readonly command: WindowCommand; readonly keys: ShortcutId | null }
   | {
       readonly kind: 'message'; readonly key: string; readonly title: string; readonly command: WindowCommand
       readonly bot: string | null; readonly landing: Version | null

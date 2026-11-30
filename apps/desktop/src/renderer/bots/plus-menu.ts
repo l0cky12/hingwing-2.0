@@ -1,6 +1,6 @@
 import { botsIn, GROUP_SIZE, shownBot, shownUnasked, type Bot, type Bots, type Groups, type Link, type OpenChat } from '@highwing/hermes/domain'
 import { botNameOf } from '../chats/chat-list'
-import { newChatKeys } from '../new-chat'
+import type { Chord } from '../shortcuts'
 import { NEW_BOT_BLOCKS, newBotBlock, NOTES } from './roster-view'
 
 export const NEW_GROUP_BLOCKS: { readonly [S in Exclude<Groups['state'], 'listed'>]: string } = {
@@ -34,7 +34,7 @@ export function newGroupBlock(link: Link | undefined, bots: Bots | undefined, gr
 export interface PlusItem {
   readonly id: 'new-chat' | 'new-group' | 'new-bot'
   readonly label: string
-  readonly keys: ReturnType<typeof newChatKeys> | null
+  readonly keys: Chord | null
   readonly block: string | null
   readonly dividerAbove: boolean
 }
@@ -44,13 +44,14 @@ export interface PlusScene {
   readonly bots: Bots | undefined
   readonly groups: Groups | undefined
   readonly open: OpenChat | undefined
-  readonly mac: boolean
+  /** The keys of the new chat shortcut, or null while it has none. */
+  readonly newChat: Chord | null
 }
 
-export function plusMenuOf({ link, bots, groups, open, mac }: PlusScene): readonly PlusItem[] {
+export function plusMenuOf({ link, bots, groups, open, newChat }: PlusScene): readonly PlusItem[] {
   const bot = botNameOf(bots, shownBot(open))
   return [
-    { id: 'new-chat', label: bot === null ? 'New chat' : `New chat with ${bot}`, keys: newChatKeys(mac), block: null, dividerAbove: false },
+    { id: 'new-chat', label: bot === null ? 'New chat' : `New chat with ${bot}`, keys: newChat, block: null, dividerAbove: false },
     { id: 'new-group', label: 'New group chat…', keys: null, block: newGroupBlock(link, bots, groups), dividerAbove: false },
     { id: 'new-bot', label: 'New bot…', keys: null, block: newBotBlock(link, bots), dividerAbove: true }
   ]

@@ -1,7 +1,6 @@
 import { shownChat, type Bots, type Link, type OpenChat, type Session, type Sidebar, type Target } from '@highwing/hermes/domain'
-import type { WindowCommand } from '../../ipc-contract'
-import { newChatIn, newChatKeys } from '../new-chat'
-import { MAC } from '../keys'
+import type { ShortcutId, WindowCommand } from '../../ipc-contract'
+import { newChatIn } from '../new-chat'
 
 export interface Scene {
   readonly sidebar: Sidebar | undefined
@@ -17,12 +16,12 @@ export interface Scene {
 export interface ActionRow {
   readonly id: string
   readonly label: string
-  readonly keys: string | null
+  readonly keys: ShortcutId | null
   readonly offer: (scene: Scene) => WindowCommand | null
 }
 
 export const ACTIONS: readonly ActionRow[] = [
-  { id: 'new-chat', label: 'New chat', keys: newChatKeys(MAC).shown, offer: ({ open, draftId }) => newChatIn(open, draftId) },
+  { id: 'new-chat', label: 'New chat', keys: 'newChat', offer: ({ open, draftId }) => newChatIn(open, draftId) },
   {
     id: 'stop', label: 'Stop', keys: null,
     offer: ({ open, openSession: session }) => {

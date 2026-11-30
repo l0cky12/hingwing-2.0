@@ -8,7 +8,7 @@ import { FaceArt } from '../bots/LookPicker'
 import { useDrawPetQuietly } from '../bots/pictures'
 import { useImage } from '../chat/Image'
 import { Switch } from '../chrome/Switch'
-import { connectorsKeys } from '../keys'
+import { titled, useChord } from '../keys'
 import { line } from '../setup/ConnectionCard'
 import { run, runAt, useTopic } from '../store'
 import { useSwitches } from '../switches'
@@ -31,8 +31,8 @@ const GridPlus = () => (
 )
 
 export function ConnectorsButton({ onOpen }: { readonly onOpen: () => void }) {
-  const keys = connectorsKeys()
-  return <button type="button" className="connectors-open" aria-label="Connectors" title={`Connectors (${keys.shown})`} aria-keyshortcuts={keys.aria} onClick={onOpen}><GridPlus /></button>
+  const keys = useChord('apps')
+  return <button type="button" className="connectors-open" aria-label="Connectors" title={titled('Connectors', keys)} aria-keyshortcuts={keys?.aria} onClick={onOpen}><GridPlus /></button>
 }
 
 interface Waiting {

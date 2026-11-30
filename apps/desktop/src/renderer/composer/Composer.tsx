@@ -4,7 +4,8 @@ import { MAX_ATTACHMENTS, type StageResult } from '../../ipc-contract'
 import { Avatar } from '../bots/Avatar'
 import { botIn } from '../bots/roster-view'
 import { Chips } from '../chat/Attachments'
-import { COMMAND_KEY, isShortcut, OPPOSITE_KEY, SEND_KEY_LABEL, sendsMessage, sendsOpposite } from '../keys'
+import { isShortcut, liveShortcuts, sendsMessage, sendsOpposite, useChord, useOppositeChord, useSendKeyLabel } from '../keys'
+import { rowOf } from '../shortcuts'
 import { useTopic } from '../store'
 import { busyHint, oppositeOf, type Plan } from './busy'
 import { inserted, pressOf } from './dictation'
@@ -137,12 +138,17 @@ export function admitted(results: readonly StageResult[], held: readonly Attachm
   return { added, refused }
 }
 
+const RELEASES: ReadonlySet<string> = new Set(['Control', 'Meta', 'Alt', 'Shift'])
+
 const draggingFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true
 
 export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionId = null, cwd = null, canSend, canAttach, hermes = null, showStop, onSend, onStop, onInput, planFor = IDLE_ALWAYS, busy = 'queue', editing = null, onCancelEdit, above, onEscape, stack, start, end, children }: ComposerProps) {
   const catalog = useTopic('slash') ?? NO_CATALOG
   const roster = useTopic('bots')
   const sendKey = useTopic('sendKey') ?? 'enter'
+  const sendLabel = useSendKeyLabel(sendKey)
+  const opposite = useOppositeChord(sendKey)
+  const dictateKeys = useChord('dictate')
   const relay = useTopic('relay')
   const open = useTopic('open')
   const own = shownChat(open)?.bot ?? null
@@ -404,9 +410,9 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
     event.preventDefault()
     void submit()
   }
-  // macOS sends no keyup for D while Cmd is down, so letting go of Cmd ends a push to talk too.
+  // macOS sends no keyup for the key while Cmd is down, so letting go of a modifier ends a push to talk too.
   const onKeyUp = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!dictateKeyDown.current || !/^(?:d|D|Control|Meta)$/.test(event.key)) return
+    if (!dictateKeyDown.current || !(RELEASES.has(event.key) || rowOf(liveShortcuts(), 'dictate').keys.includes(event.key.toLowerCase()))) return
     dictateKeyDown.current = false
     dictate({ do: 'release', at: performance.now() })
   }
@@ -487,12 +493,12 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
                 <svg aria-hidden="true" viewBox="0 0 10 10" width="10" height="10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor" /></svg>
               </button>
             )}
-            <button type="submit" form={FORM_ID} className={`send tone-${ownBot?.tone ?? 'ink'}${blocked || draft.trim() === '' ? '' : ' ready'}`} aria-label="Send" title={`Send (${SEND_KEY_LABEL[sendKey]})`} disabled={blocked}>
+            <button type="submit" form={FORM_ID} className={`send tone-${ownBot?.tone ?? 'ink'}${blocked || draft.trim() === '' ? '' : ' ready'}`} aria-label="Send" title={sendLabel === null ? 'Send' : `Send (${sendLabel})`} disabled={blocked}>
               <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
             {picksMode && (
               <SendMenu
-                key={`send-${sessionId}`} chat={busy} opposite={OPPOSITE_KEY[sendKey]} disabled={blocked || draft.trim() === ''} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)}
+                key={`send-${sessionId}`} chat={busy} opposite={opposite} disabled={blocked || draft.trim() === ''} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)}
                 onFocusIn={held => { inMenu.current = held }}
               />
             )}
@@ -504,7 +510,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
         </div>
       </div>
       {hint !== null && <p className="busy" id={HINT_ID}>{hint}</p>}
-      {dictation.at === 'recording' && <p className="busy" role="status">Listening. Press {COMMAND_KEY}+D or the microphone to stop.</p>}
+      {dictation.at === 'recording' && <p className="busy" role="status">Listening. Press {dictateKeys === null ? '' : `${dictateKeys.shown} or `}the microphone to stop.</p>}
       {dictation.at === 'transcribing' && <p className="busy" role="status">Turning speech into text…</p>}
       {told?.kind === 'said' && <p className="err refusal" role="alert">{told.words}</p>}
       {told?.kind === 'unset' && (

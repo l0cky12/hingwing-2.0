@@ -1,6 +1,7 @@
 import type { BusyMode } from '@highwing/hermes/domain'
 import { useId } from 'react'
 import { oppositeOf, type Plan } from './busy'
+import type { Chord } from '../shortcuts'
 import { usePopover } from './popover'
 
 const CHOICES = [
@@ -12,8 +13,8 @@ const CHOICES = [
 interface SendMenuProps {
   /** What a plain Send does in this chat, which the menu marks. */
   readonly chat: BusyMode
-  /** The chord that sends this message the other way from the chat's mode, which the menu shows by that choice. */
-  readonly opposite: { readonly shown: string; readonly aria: string }
+  /** The chord that sends this message the other way from the chat's mode, which the menu shows by that choice. Null with no send shortcut. */
+  readonly opposite: Chord | null
   readonly disabled: boolean
   /** How this message would go if sent as `mode`. A choice that would not go as it says is off. */
   readonly planAs: (mode: BusyMode) => Plan
@@ -48,10 +49,10 @@ export function SendMenu({ chat, opposite, disabled, planAs, onPick, onFocusIn }
           {offered.map(({ mode, label, on }) => (
             <button
               key={mode} type="button" className="choice" disabled={!on} autoFocus={mode === first}
-              aria-describedby={mode === chat ? markId : undefined} aria-keyshortcuts={mode === other ? opposite.aria : undefined} onClick={() => pick(mode)}
+              aria-describedby={mode === chat ? markId : undefined} aria-keyshortcuts={mode === other ? opposite?.aria : undefined} onClick={() => pick(mode)}
             >
               <span>{label}</span>
-              {mode === other && <kbd aria-hidden="true">{opposite.shown}</kbd>}
+              {mode === other && opposite !== null && <kbd aria-hidden="true">{opposite.shown}</kbd>}
               {mode === chat && <span className="mark" aria-hidden="true">✓</span>}
             </button>
           ))}

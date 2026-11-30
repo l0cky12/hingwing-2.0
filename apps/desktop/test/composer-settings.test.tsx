@@ -6,7 +6,8 @@ const seen = vi.hoisted(() => ({ commands: [] as unknown[], topics: {} as Record
 
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
-  useId: () => 'id'
+  useId: () => 'id',
+  useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read()
 }))
 vi.mock('../src/renderer/store', () => ({
   Epoch: {},
@@ -14,7 +15,6 @@ vi.mock('../src/renderer/store', () => ({
   useTopic: (topic: string | null) => (topic === null ? undefined : seen.topics[topic])
 }))
 
-const { COMMAND_KEY } = await import('../src/renderer/keys')
 const { ComposerRows } = await import('../src/renderer/setup/Settings')
 
 type Props = { readonly children?: ReactNode; readonly role?: string; readonly checked?: boolean; readonly 'aria-labelledby'?: string; readonly onChange?: (event: { target: { checked: boolean } }) => void }
@@ -50,7 +50,7 @@ describe('the Composer page of Settings', () => {
     expect(named('id-spell').checked).toBe(false)
   })
 
-  it(`sends setSendKey with the key that sends, from the ${COMMAND_KEY}+Enter switch`, () => {
+  it('sends setSendKey with the key that sends, from the Ctrl+Enter switch', () => {
     seen.topics = { sendKey: 'enter' }
     named('id-send-key').onChange!({ target: { checked: true } })
     seen.topics = { sendKey: 'modEnter' }
