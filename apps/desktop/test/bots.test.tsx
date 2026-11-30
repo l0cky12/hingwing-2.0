@@ -1,4 +1,4 @@
-import { BOT_TONES, botsIn, type BotActivity, type BotId, type BotStatus, type BotStatuses, type Bots, type GroupId, type Groups, type Link, type MemberId, type OpenChat, type SessionId } from '@highwing/hermes/domain'
+import { BOT_TONES, botsIn, NO_STATUS, type BotActivity, type BotId, type BotStatus, type BotStatuses, type Bots, type GroupId, type Groups, type Link, type MemberId, type OpenChat, type SessionId } from '@highwing/hermes/domain'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -23,7 +23,7 @@ const showing = (
   renderToStaticMarkup(
     <BotsPanel
       compact={compact} onCompact={() => {}} bots={bots} open={open} link={link} groups={groups} activity={activity} drafts={drafts} onOpen={async () => ({ ok: true, value: null })} onNewChat={() => {}} onNew={async () => ({ ok: true, value: null })}
-      onMark={async () => ({ ok: true, value: { edition: 2 } })}
+      onMark={async () => ({ ok: true, value: { edition: 2 } })} onSwitch={async () => ({ ok: true, value: undefined })}
       onCreate={async () => ({ ok: true, value: { bot: 'rae' as BotId, warnings: [] } })} onCreateGroup={async () => ({ ok: true, value: undefined })} onOpenGroup={() => {}}
       onRenameGroup={async () => ({ ok: true, value: undefined })} onDeleteGroup={async () => ({ ok: true, value: undefined })}
       onCanDeleteBots={async () => ({ ok: true, value: true })} onDeleteBot={async bot => ({ ok: true, value: { bot, retry: null } })}
@@ -219,7 +219,7 @@ describe('deleting a bot from its menu', () => {
   if (editor === undefined) throw new Error('expected Editor in the roster')
   const HOW = 'This Hermes can&#x27;t delete bots from Highwing. To delete Editor, run hermes profile delete editor on the Hermes machine.'
   const menu = (deletes: boolean) => renderToStaticMarkup(
-    <RowMenu name="Editor" items={botMenuOf(editor, 'section', false, deletes)} more={{ to: 'more', bot: editor.id }} anchor={() => ({ at: 'point', x: 0, y: 0 })} onChoose={() => {}} onBlocked={() => {}} onClose={() => {}} />
+    <RowMenu name="Editor" items={botMenuOf(editor, 'section', false, deletes, NO_STATUS)} more={{ to: 'more', bot: editor.id }} anchor={() => ({ at: 'point', x: 0, y: 0 })} onChoose={() => {}} onBlocked={() => {}} onClose={() => {}} />
   )
   const dialog = (state: BotDelete | null) => {
     if (state === null) throw new Error('expected the dialog to stay open')
@@ -305,6 +305,24 @@ describe('bot activity in the sidebar', () => {
     expect(described(html, 'Timothy · CEO')).toEqual(['Should I start building Launch'])
     expect(attr(named(html, 'Emu, default bot')!, 'aria-describedby')).toBeUndefined()
     expect(showing(APPROVED, AT_LAUNCH, ONLINE, NO_GROUPS, undefined)).not.toContain('bot-activity')
+  })
+
+  it('draws a muted mark beside a waiting mark and an unread mark, and a screen reader hears that the bot is muted', () => {
+    const html = busy({ timothy: showingFace('waiting', true), research: showingFace('unread', true), default: showingFace('unread', true) } as BotStatuses)
+    for (const bot of ['timothy', 'research', 'default']) {
+      expect(rowOf(html, bot), bot).toMatch(/data-muted="true"/)
+      expect(rowOf(html, bot), bot).toMatch(/<span class="bot-activity"[^>]*>.*<\/span><span class="bot-muted" aria-hidden="true"><svg/s)
+    }
+    expect(described(html, 'Timothy · CEO')).toEqual(['Waiting for you, muted', 'Should I start building Launch'])
+    expect(described(html, 'Emu, default bot')).toEqual(['New reply, muted'])
+  })
+
+  it('draws a muted mark alone on a muted bot with nothing else to show, and none on a bot that is not muted', () => {
+    const html = busy({ timothy: { busy: null, unread: false, muted: true } } as BotStatuses)
+    expect(rowOf(html, 'timothy')).not.toContain('data-activity')
+    expect(html.match(/class="bot-muted"/g)).toHaveLength(1)
+    expect(described(html, 'Timothy · CEO')).toEqual(['Muted', 'Should I start building Launch'])
+    expect(rowOf(html, 'research')).not.toContain('data-muted')
   })
 })
 

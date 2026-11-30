@@ -1561,8 +1561,10 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .bot-activity[data-activity="unread"] { width: 10px; height: 10px; top: -1px; right: -1px; background: var(--signal); }
 .bot-badged .bot-activity { top: -1px; right: -3px; }
 .bot-badged .bot-activity[data-activity="unread"] { top: 1px; right: 1px; }
-:is(.bot, .bot-feature)[aria-current] .bot-activity { box-shadow: 0 0 0 2px var(--sheet); }
-:is(.bot, .bot-feature):hover:not([aria-current]) .bot-activity, .bot-row[data-menu] :is(.bot, .bot-feature):not([aria-current]) .bot-activity { box-shadow: 0 0 0 2px var(--bots-hover); }
+.bot-muted { position: absolute; left: -4px; bottom: -3px; width: 14px; height: 14px; display: grid; place-items: center; border-radius: var(--radius-round); color: var(--ink); background: var(--sheet); box-shadow: 0 0 0 2px var(--rail); }
+.bot-badged .bot-muted { left: -1px; bottom: -1px; }
+:is(.bot, .bot-feature)[aria-current] :is(.bot-activity, .bot-muted) { box-shadow: 0 0 0 2px var(--sheet); }
+:is(.bot, .bot-feature):hover:not([aria-current]) :is(.bot-activity, .bot-muted), .bot-row[data-menu] :is(.bot, .bot-feature):not([aria-current]) :is(.bot-activity, .bot-muted) { box-shadow: 0 0 0 2px var(--bots-hover); }
 .bot-row { position: relative; }
 .bots .bot-more { position: absolute; top: 50%; right: 8px; translate: 0 -50%; width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--graphite); background: var(--sheet); font-size: var(--text-xl); letter-spacing: 1px; opacity: 0; }
 .bot-row-feature .bot-more { top: 8px; translate: none; }
@@ -1649,6 +1651,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
   .bot-activity[data-activity="working"] > span { background: CanvasText; }
   .bot-activity[data-activity="waiting"] { background: Highlight; color: HighlightText; }
   .bot-activity[data-activity="unread"] { background: CanvasText; }
+  .bot-muted { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
   .bots .bot-more, .bot-picture button, .bot-new { border: 1px solid ButtonText; }
   .look-pop { border: 2px solid CanvasText; }
   .look-badge { border: 1px solid CanvasText; }

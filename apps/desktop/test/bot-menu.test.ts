@@ -1,6 +1,6 @@
-import { rosterOf, type BotFacts, type BotId, type BotMark, type Bots, type GroupId } from '@highwing/hermes/domain'
+import { NO_STATUS, rosterOf, type BotFacts, type BotId, type BotMark, type Bots, type BotStatus, type GroupId } from '@highwing/hermes/domain'
 import { describe, expect, it } from 'vitest'
-import { afterDelete, anchorOf, botMenuOf, DELETE_WORDS, deleteRefusal, groupMenuOf, MENUS, type MenuOwner, type OpenMenu } from '../src/renderer/bots/bot-menu'
+import { afterDelete, anchorOf, botMenuOf, DELETE_WORDS, deleteRefusal, groupMenuOf, MENUS, SWITCH_COMMANDS, type MenuOwner, type OpenMenu } from '../src/renderer/bots/bot-menu'
 import { EDGE, GAP, isMenuKey, keyMove, placeMenu, type Box } from '../src/renderer/chrome/popup-menu'
 import { afterBotOf, afterGroupOf, fallbackOf, openerTarget } from '../src/renderer/bots/focus'
 import { busyIn, focusAfter, runsAt, SAID, type MarkRun } from '../src/renderer/bots/marks'
@@ -13,21 +13,40 @@ const roster = listed(fact('default', 'Hermes', { isDefault: true, hidden: true 
 if (roster.state !== 'listed' || roster.roster.featured === null) throw new Error('expected a listed roster with a default bot')
 const hermes = roster.roster.featured
 const editor = roster.roster.sections.flatMap(section => section.bots).find(bot => bot.id === 'editor')!
-const words = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured, true).map(group => group.map(item => item.label))
-const actions = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured, true).flat().map(item => item.action)
+const words = (place: BotPlace, featured = false, status: BotStatus = NO_STATUS) => botMenuOf(featured ? hermes : editor, place, featured, true, status).map(group => group.map(item => item.label))
+const actions = (place: BotPlace, featured = false) => botMenuOf(featured ? hermes : editor, place, featured, true, NO_STATUS).flat().map(item => item.action)
 const blocks = (place: BotPlace, featured: boolean, deletes: boolean) =>
-  botMenuOf(featured ? hermes : editor, place, featured, deletes).flat().flatMap(item => (item.block === null ? [] : [[item.action, item.block]]))
+  botMenuOf(featured ? hermes : editor, place, featured, deletes, NO_STATUS).flat().flatMap(item => (item.block === null ? [] : [[item.action, item.block]]))
+const SWITCHES = ['Mark as unread', 'Mute notifications']
 
 describe("a bot's menu", () => {
-  it('offers a normal row Open chat and New chat, Edit…, then Pin to top and Hide from list', () => {
-    expect(words('section')).toEqual([['Open chat', 'New chat'], ['Edit…'], ['Pin to top', 'Hide from list'], ['Delete…']])
+  it('offers a normal row Open chat and New chat, Mark as unread and Mute notifications, Edit…, then Pin to top and Hide from list', () => {
+    expect(words('section')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Pin to top', 'Hide from list'], ['Delete…']])
   })
 
   it('offers Unpin on a pinned row, no Pin on the default bot, and Show in list on a hidden row', () => {
-    expect(words('pinned')).toEqual([['Open chat', 'New chat'], ['Edit…'], ['Unpin', 'Hide from list'], ['Delete…']])
-    expect(words('card', true)).toEqual([['Open chat', 'New chat'], ['Edit…', 'Memory…'], ['Hide from list']])
-    expect(words('hidden', true)).toEqual([['Open chat', 'New chat'], ['Edit…', 'Memory…'], ['Show in list'], ['Delete…']])
-    expect(words('hidden')).toEqual([['Open chat', 'New chat'], ['Edit…'], ['Show in list'], ['Delete…']])
+    expect(words('pinned')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Unpin', 'Hide from list'], ['Delete…']])
+    expect(words('card', true)).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Memory…'], ['Hide from list']])
+    expect(words('hidden', true)).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Memory…'], ['Show in list'], ['Delete…']])
+    expect(words('hidden')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Show in list'], ['Delete…']])
+  })
+
+  it('offers Mark as read while the bot holds anything unread and Unmute while it is muted, whatever its face shows', () => {
+    for (const place of ['card', 'pinned', 'section', 'hidden'] as const) {
+      expect(words(place, place === 'card', { busy: null, unread: true, muted: false })[1], place).toEqual(['Mark as read', 'Mute notifications'])
+      expect(words(place, place === 'card', { busy: null, unread: false, muted: true })[1], place).toEqual(['Mark as unread', 'Unmute'])
+    }
+    expect(words('section', false, { busy: 'working', unread: true, muted: true })[1], 'an unread reply under a working mark').toEqual(['Mark as read', 'Unmute'])
+    expect(words('section', false, { busy: 'waiting', unread: false, muted: false })[1], 'a waiting bot with nothing unread').toEqual(SWITCHES)
+  })
+
+  it('sets each switch on this computer, saying which way', () => {
+    expect([SWITCH_COMMANDS.read(id('editor')), SWITCH_COMMANDS.unread(id('editor')), SWITCH_COMMANDS.mute(id('editor')), SWITCH_COMMANDS.unmute(id('editor'))]).toEqual([
+      { do: 'setBotUnread', bot: 'editor', unread: false },
+      { do: 'setBotUnread', bot: 'editor', unread: true },
+      { do: 'setBotMuted', bot: 'editor', muted: true },
+      { do: 'setBotMuted', bot: 'editor', muted: false }
+    ])
   })
 
   it('offers Delete… last in every menu except the default bot\'s card', () => {
@@ -41,11 +60,11 @@ describe("a bot's menu", () => {
     expect(deleteRefusal(hermes, true)).toBe("The default bot can't be deleted.")
   })
 
-  it('keeps Edit… third in every menu, and Memory… only on the default bot', () => {
+  it('keeps Edit… right after the switches in every menu, and Memory… only on the default bot', () => {
     for (const place of ['card', 'pinned', 'section', 'hidden'] as const) {
-      expect(actions(place, false)[2], place).toBe('edit')
-      expect(actions(place, true)[2], place).toBe('edit')
-      expect(actions(place, true)[3], place).toBe('memory')
+      expect(actions(place, false)[4], place).toBe('edit')
+      expect(actions(place, true)[4], place).toBe('edit')
+      expect(actions(place, true)[5], place).toBe('memory')
       expect(actions(place, false), place).not.toContain('memory')
     }
   })
