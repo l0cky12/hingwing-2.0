@@ -8,7 +8,8 @@ import { sharedTempDir } from '../../../scripts/temp-dir'
 import { inlinePages, KEPT_PAGES, READS_PER_HOST, type InlinePageDeps } from '../src/main/inline-page'
 import { stepsOf, type Reach } from '../src/main/preview-page'
 
-const home = realpathSync(sharedTempDir('inline-home-'))
+// The long name of a Windows temp folder, which is what the page scheme serves from.
+const home = realpathSync.native(sharedTempDir('inline-home-'))
 const site = join(home, 'work/site')
 const page = join(site, 'report.html')
 const PAGE_HTML = '<!doctype html><title>Q3</title><link rel="stylesheet" href="style.css"><h1>Q3</h1>'
@@ -106,6 +107,17 @@ describe('a page drawn in the thread', () => {
     const body = await (await inline.handle(new Request(url))).text()
     expect(body).toMatch(/^<h1>far<\/h1><script>/)
     expect((await inline.handle(new Request(new URL('style.css', url)))).status).toBe(404)
+  })
+
+  it.each([
+    ['a POSIX machine', '/home/rae/my site/report.html'],
+    ['a Windows machine', 'C:\\Users\\rae\\my site\\report.html']
+  ])("serves a page of %s by that machine's path, whatever this computer is", async (_, far) => {
+    const inline = pages(OVER_SSH, { ok: true, text: '<h1>far</h1>' })
+    const named = stepsOf({ cwd: null, history: [{ items: [{ kind: 'tool', status: { s: 'done', diffs: [{ path: far }] } }] }], run: { state: 'idle' } } as unknown as Session)
+    const url = await urlOf(inline.ask(named, far))
+    expect(await (await inline.handle(new Request(url))).text()).toMatch(/^<h1>far<\/h1><script>/)
+    expect((await inline.handle(new Request(new URL('other.html', url)))).status).toBe(404)
   })
 
   it('reads at most a few pages at once from one ssh machine, and every page in the end', async () => {

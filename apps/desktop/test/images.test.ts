@@ -203,11 +203,21 @@ describe('loading a tool image', () => {
     await expect(load(FAR, { readFar: async () => { throw new Error('no ticket') } })).resolves.toEqual({ ok: false })
   })
 
-  it("takes a far machine's Windows path, and refuses one of this computer", async () => {
-    const shot = 'C:\\Users\\rae\\.hermes\\cache\\images\\shot.png'
-    const named = { session: sessionWith(shot), watch: null }
-    await expect(load({ ...named, host: { at: 'far', bot: null, call: FAR_CALL } }, { readFar: async () => PNG }, shot)).resolves.toMatchObject({ ok: true })
-    await expect(load({ ...named, host: { at: 'here', bot: null, call: null } }, {}, shot)).resolves.toEqual({ ok: false })
+  const WINDOWS_SHOT = 'C:\\Users\\rae\\.hermes\\cache\\images\\shot.png'
+  const namedOnWindows = { session: sessionWith(WINDOWS_SHOT), watch: null }
+  const HERE = { at: 'here', bot: null, call: null } as const
+
+  it("takes a far machine's Windows path", async () => {
+    await expect(load({ ...namedOnWindows, host: { at: 'far', bot: null, call: FAR_CALL } }, { readFar: async () => PNG }, WINDOWS_SHOT)).resolves.toMatchObject({ ok: true })
+  })
+
+  // On Windows such a path is one of this computer's.
+  it.skipIf(process.platform === 'win32')('refuses a Windows path of this computer, which names no file here', async () => {
+    await expect(load({ ...namedOnWindows, host: HERE }, {}, WINDOWS_SHOT)).resolves.toEqual({ ok: false })
+  })
+
+  it.runIf(process.platform === 'win32')('takes a path from a drive of this computer', async () => {
+    await expect(load({ ...namedOnWindows, host: HERE }, {}, WINDOWS_SHOT)).resolves.toMatchObject({ ok: true })
   })
 })
 

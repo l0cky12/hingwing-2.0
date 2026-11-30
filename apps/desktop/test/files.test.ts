@@ -20,6 +20,22 @@ describe('openablePath', () => {
     expect(openablePath(edited('notes.md', '/work'), 'notes.md')).toBe('/work/notes.md')
   })
 
+  it('normalizes a path from a Windows drive, which is no URL', () => {
+    expect(openablePath(edited('C:\\work\\.\\notes.md', null), 'C:\\work\\.\\notes.md')).toBe('C:\\work\\notes.md')
+    expect(openablePath(edited('C:/work/notes.md', null), 'C:/work/notes.md')).toBe('C:\\work\\notes.md')
+    expect(openablePath(edited('\\\\server\\share\\notes.md', null), '\\\\server\\share\\notes.md')).toBe('\\\\server\\share\\notes.md')
+  })
+
+  it('resolves a relative path against a Windows working folder, written with either slash', () => {
+    expect(openablePath(edited('docs\\notes.md', 'C:\\work'), 'docs\\notes.md')).toBe('C:\\work\\docs\\notes.md')
+    expect(openablePath(edited('docs/notes.md', 'C:\\work'), 'docs/notes.md')).toBe('C:\\work\\docs\\notes.md')
+  })
+
+  it("reads a path by its machine's rules, which the working folder names, whatever this computer is", () => {
+    expect(openablePath(edited('C:\\notes.md', '/work'), 'C:\\notes.md')).toBe('/work/C:\\notes.md')
+    expect(openablePath(edited('/srv/notes.md', 'C:\\work'), '/srv/notes.md')).toBe('\\srv\\notes.md')
+  })
+
   it.each([['no working folder', null], ['a relative working folder', 'work']])('refuses a relative path with %s', (_, cwd) => {
     expect(openablePath(edited('notes.md', cwd), 'notes.md')).toBeNull()
   })

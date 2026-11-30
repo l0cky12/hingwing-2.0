@@ -4,7 +4,7 @@ import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isWebPage, type PageLoad, type PaneLayout, type Preview, type Setup, type Table } from '../ipc-contract'
-import { openablePath } from './files'
+import { isDrivePath, isWindowsPath, openablePath } from './files'
 import { MISSING } from './preview-file'
 
 /** `ssh`: an HTML file on the machine Hermes runs on, read over ssh. */
@@ -16,12 +16,20 @@ export type Page =
 /** A file page loads from this scheme, never from `file:`, where its script could read any file on the disk. */
 export const PAGE_SCHEME = 'highwing-page'
 
-export const pageUrlOf = (path: string): string => `${PAGE_SCHEME}://file${pathToFileURL(path).pathname}`
+/**
+ * The path part of a page URL for `path`. A page may be on a far machine, so the path goes by the rules its own
+ * shape names, and `/home/rae/a.html` reads the same on a Windows computer as on the machine that holds it.
+ */
+export const urlPathOf = (path: string): string => pathToFileURL(path, { windows: isWindowsPath(path) }).pathname
 
-/** The file a page scheme URL's path names. */
+export const pageUrlOf = (path: string): string => `${PAGE_SCHEME}://file${urlPathOf(path)}`
+
+const DRIVE_URL_PATH = /^\/[a-z]:(?:\/|$)/i
+
+/** The file a page scheme URL's path names: `urlPathOf` backwards. */
 export const pathOfUrlPath = (pathname: string): string | null => {
   try {
-    return fileURLToPath(`file://${pathname}`)
+    return fileURLToPath(`file://${pathname}`, { windows: DRIVE_URL_PATH.test(pathname) })
   } catch {
     return null
   }
@@ -109,10 +117,10 @@ export const PAGE_FILE = /\.html?$/i
 const LOOPBACK = /^(?:localhost|.+\.localhost|0\.0\.0\.0|\[::1\]|127(?:\.\d{1,3}){3})\.?$/i
 
 const pathIn = (request: string, url: URL | null): string | null => {
-  if (url === null) return request
+  if (url === null || isDrivePath(request)) return request
   if (url.protocol !== 'file:') return null
   try {
-    return fileURLToPath(url)
+    return fileURLToPath(url, { windows: DRIVE_URL_PATH.test(url.pathname) })
   } catch {
     return null
   }
@@ -133,7 +141,8 @@ export function pageFor(request: string, source: Source | undefined, { local, ma
   const path = pathIn(request, url)
   const named = path === null || source === undefined ? null : source.named(path)
   if (named === null) return null
-  if (local) return { address: named, page: { kind: 'file', path: named } }
+  // A path of another kind of machine names no file here, and would be read from the folder Highwing started in.
+  if (local) return isAbsolute(named) ? { address: named, page: { kind: 'file', path: named } } : null
   if (host !== null && PAGE_FILE.test(named)) return { address: named, page: { kind: 'ssh', host, path: named } }
   return { address: named, failed: source?.elsewhere === undefined ? `This file is on ${machine}.` : `This file is on ${machine}. ${source.elsewhere}` }
 }

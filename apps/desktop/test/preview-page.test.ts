@@ -40,6 +40,26 @@ describe('pageFor', () => {
     expect(pageFor('site/index.html', stepsOf(wrote('site/index.html')), local)).toEqual({ address: SITE, page: { kind: 'file', path: SITE } })
   })
 
+  const WINDOWS_SITE = 'C:\\work\\site\\index.html'
+  const onWindows = (path: string) => stepsOf({ ...wrote(path), cwd: 'C:\\work' })
+
+  it('loads a file from a Windows drive, which is no URL, over ssh from a Hermes on Windows', () => {
+    const loaded = { address: WINDOWS_SITE, page: { kind: 'ssh', host: 'hermes-host', path: WINDOWS_SITE } }
+    expect(pageFor(WINDOWS_SITE, onWindows(WINDOWS_SITE), overSsh)).toEqual(loaded)
+    expect(pageFor('site/index.html', onWindows('site/index.html'), overSsh)).toEqual(loaded)
+    expect(pageFor('file:///C:/work/site/index.html', onWindows(WINDOWS_SITE), overSsh)).toEqual(loaded)
+    expect(pageFor('C:\\work\\other.html', onWindows(WINDOWS_SITE), overSsh)).toBeNull()
+  })
+
+  it.runIf(process.platform === 'win32')('loads a file from a drive of this computer from a local Hermes', () => {
+    expect(pageFor(WINDOWS_SITE, onWindows(WINDOWS_SITE), local)).toEqual({ address: WINDOWS_SITE, page: { kind: 'file', path: WINDOWS_SITE } })
+  })
+
+  // On Windows such a path is one of this computer's.
+  it.skipIf(process.platform === 'win32')('refuses a Windows path from a local Hermes, which names no file of this computer', () => {
+    expect(pageFor(WINDOWS_SITE, onWindows(WINDOWS_SITE), local)).toBeNull()
+  })
+
   it("says a remote Hermes's file is on that machine", () => {
     expect(pageFor(SITE, steps, remote)).toEqual({ address: SITE, failed: 'This file is on hermes-host.' })
   })
@@ -187,6 +207,11 @@ describe('a file page', () => {
     expect(pathOfPageUrl('file:///tmp/site/index.html')).toBeNull()
   })
 
+  it('does the same for a path from a Windows drive, on any computer', () => {
+    expect(pageUrlOf('C:\\Users\\rae\\my site\\index.html')).toBe('highwing-page://file/C:/Users/rae/my%20site/index.html')
+    expect(pathOfPageUrl(pageUrlOf('C:\\Users\\rae\\my site\\index.html'))).toBe('C:\\Users\\rae\\my site\\index.html')
+  })
+
   it.each(['/home/someone/work/site/index.html', '/home/someone/work/site/style.css', '/home/someone/work/site/img/logo.png'])('reaches %s', path => {
     expect(reachable(PAGE, path, HOME)).toBe(true)
   })
@@ -204,7 +229,7 @@ describe('a file page', () => {
 })
 
 describe('the page scheme', () => {
-  const home = realpathSync(sharedTempDir('preview-home-'))
+  const home = realpathSync.native(sharedTempDir('preview-home-'))
   const site = join(home, 'work/site')
   mkdirSync(site, { recursive: true })
   const page = join(site, 'index.html')

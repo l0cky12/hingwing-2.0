@@ -2,10 +2,9 @@ import type { RemoteRead } from '@highwing/hermes'
 import type { SshHost } from '@highwing/hermes/domain'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
 import { PAGE_REFUSED, type InlinePageOutcome } from '../ipc-contract'
 import { MISSING } from './preview-file'
-import { notFound, PAGE_FILE, pageFor, pathOfUrlPath, serve, unread, type Reach, type Served, type Source } from './preview-page'
+import { notFound, PAGE_FILE, pageFor, pathOfUrlPath, serve, unread, urlPathOf, type Reach, type Served, type Source } from './preview-page'
 
 /** The scheme the thread's frames load a page from, on the window's own session. The URL's host is a token for one version of one page. */
 export const INLINE_SCHEME = 'highwing-inline'
@@ -95,7 +94,7 @@ export function inlinePages(deps: InlinePageDeps): InlinePages {
     kept.set(token, served)
     const same = [...kept].filter(([, each]) => each.kind === served.kind)
     for (const [old] of same.slice(0, Math.max(0, same.length - KEPT_PAGES[served.kind]))) kept.delete(old)
-    return { ok: true, url: `${INLINE_SCHEME}://${token}${pathToFileURL(pageOf(served)).pathname}` }
+    return { ok: true, url: `${INLINE_SCHEME}://${token}${urlPathOf(pageOf(served))}` }
   }
 
   return {
