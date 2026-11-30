@@ -251,7 +251,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
 }
 
 /** On the root, so the palette, dialogs portaled to the body and the diagrams' palette all take the accent. */
-function useAccentOnRoot(tone: AvatarTone | null) {
+export function useAccentOnRoot(tone: AvatarTone | null) {
   useLayoutEffect(() => {
     if (tone === null) return
     document.documentElement.dataset.accent = tone
@@ -259,7 +259,7 @@ function useAccentOnRoot(tone: AvatarTone | null) {
   }, [tone])
 }
 
-function useAppearance(appearance: Appearance | undefined) {
+export function useAppearance(appearance: Appearance | undefined) {
   useLayoutEffect(() => {
     if (appearance === undefined) return
     const { style } = document.documentElement
