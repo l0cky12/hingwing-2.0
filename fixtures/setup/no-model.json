@@ -1,0 +1,1 @@
+{ "ok": false, "provider": "acme", "model": "careful-large", "source": "config", "error": "No usable credentials found for acme. Add a key with hermes auth add acme." }
