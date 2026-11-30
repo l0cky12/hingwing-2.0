@@ -1,19 +1,37 @@
 import { BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isWebLink, poppedQuery, type PoppedChat } from '../ipc-contract'
 import { attachContextMenu, type ShowMenu } from './context-menu'
 import type { Opener } from './files'
 import { INLINE_SCHEME } from './inline-page'
 import type { PreviewPane } from './preview'
 
-const INDEX_HTML = join(import.meta.dirname, '../renderer/index.html')
 const DEV_URL = process.env.ELECTRON_RENDERER_URL
+const APP_PAGE = DEV_URL ? new URL(DEV_URL) : pathToFileURL(join(import.meta.dirname, '../renderer/index.html'))
 
-export const isAppUrl = (url: string) => {
-  const page = url.split(/[?#]/)[0]
-  return DEV_URL ? page === new URL(DEV_URL).href : page === pathToFileURL(INDEX_HTML).href
+const pathOf = (url: URL): string | null => {
+  try {
+    return fileURLToPath(url)
+  } catch {
+    return null
+  }
 }
+
+/** Whether a frame's URL is `page`, whatever its query or hash. File URLs are compared as paths: Chromium writes `[`, `]` and `%` in a folder name differently from `pathToFileURL`. */
+export const isPage = (page: URL) => (url: string): boolean => {
+  const frame = URL.parse(url)
+  if (frame === null || frame.protocol !== page.protocol) return false
+  if (frame.protocol === 'file:') {
+    const path = pathOf(frame)
+    return path !== null && path === pathOf(page)
+  }
+  frame.search = ''
+  frame.hash = ''
+  return frame.href === page.href
+}
+
+export const isAppUrl = isPage(APP_PAGE)
 
 const FRAME_SCHEMES: ReadonlySet<string> = new Set([`${INLINE_SCHEME}:`, 'about:'])
 
@@ -55,12 +73,11 @@ function appWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, size: { reado
   return window
 }
 
+/** Not `loadFile`: it leaves a `%` in the folder name unescaped, so a folder such as `a%41b` loads `aAb`. */
 function load(window: BrowserWindow, query: Record<string, string>): void {
-  if (DEV_URL) {
-    const url = new URL(DEV_URL)
-    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
-    void window.loadURL(url.href)
-  } else void window.loadFile(INDEX_HTML, { query })
+  const url = new URL(APP_PAGE)
+  for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
+  void window.loadURL(url.href)
 }
 
 export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPane, 'attach'>, show: ShowMenu): BrowserWindow {
