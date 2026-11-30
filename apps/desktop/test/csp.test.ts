@@ -26,4 +26,8 @@ describe('the renderer Content Security Policy', () => {
   it('lets images come from the app, from blob urls and from the connector logo host, and nowhere else', () => {
     expect(directives.get('img-src')).toEqual(["'self'", 'blob:', LOGOS])
   })
+
+  it('lets frames load only the pages the thread draws, which main serves from a scheme of their own', () => {
+    expect(directives.get('frame-src')).toEqual(['highwing-inline:'])
+  })
 })

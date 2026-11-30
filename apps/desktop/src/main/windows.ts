@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { isWebLink } from '../ipc-contract'
 import { attachContextMenu, type ShowMenu } from './context-menu'
 import type { Opener } from './files'
+import { INLINE_SCHEME } from './inline-page'
 import type { PreviewPane } from './preview'
 
 const INDEX_HTML = join(import.meta.dirname, '../renderer/index.html')
@@ -13,6 +14,14 @@ export const isAppUrl = (url: string) => {
   const page = url.split(/[?#]/)[0]
   return DEV_URL ? page === new URL(DEV_URL).href : page === pathToFileURL(INDEX_HTML).href
 }
+
+const FRAME_SCHEMES: ReadonlySet<string> = new Set([`${INLINE_SCHEME}:`, 'about:'])
+
+/** A frame inside the window loads a page the thread draws, or an `about:` document such as a code block's preview, and nothing else. */
+export const frameMayLoad = (url: string): boolean => FRAME_SCHEMES.has(URL.parse(url)?.protocol ?? '')
+
+/** A page the thread draws asks from a frame, and is refused. The window's own document keeps what Electron grants it. */
+export const grantsPermission = ({ isMainFrame }: { readonly isMainFrame: boolean }): boolean => isMainFrame
 
 /** The content size design C was drawn and reviewed at. */
 const DESIGN_SIZE = { width: 1180, height: 860 } as const
@@ -34,6 +43,9 @@ export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPan
     return { action: 'deny' }
   })
   window.webContents.on('will-navigate', event => event.preventDefault())
+  window.webContents.on('will-frame-navigate', event => {
+    if (!event.isMainFrame && !frameMayLoad(event.url)) event.preventDefault()
+  })
   const repaint = () => window.setBackgroundColor(paper())
   nativeTheme.on('updated', repaint)
   window.once('closed', () => nativeTheme.off('updated', repaint))

@@ -3,12 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Preview } from '../src/ipc-contract'
 import { paneKey, reloadsPane, seenNext, type PaneSeen } from '../src/renderer/chat/page-reload'
-import { NewestPagesContext, Pages } from '../src/renderer/chat/Pages'
+import { FRAME_HEIGHT, frameHeightOf, measureOf, NewestPagesContext, Pages } from '../src/renderer/chat/Pages'
 
 describe('the pages a turn made', () => {
-  it('draws a card for each page, titled, with its file name and an Open named for it', () => {
+  it('draws a card for each page, titled, with its file name, an Open named for it, and a Hide for the page drawn below', () => {
     const html = renderToStaticMarkup(<Pages pages={[{ path: '/w/site/index.html', title: 'Q3 report', version: 't1/0' }, { path: '/w/board.html', title: 'board.html', version: 't1/1' }]} />)
-    expect(html).toContain('<section class="page-card" aria-label="Q3 report" data-page-path="/w/site/index.html" data-page-version="t1/0"><div class="page-card-text"><h3>Q3 report</h3><p title="/w/site/index.html">index.html</p></div><button type="button" class="page-open" aria-label="Open Q3 report">Open</button></section>')
+    expect(html).toMatch(new RegExp(
+      '<section class="page-card inline" aria-label="Q3 report" data-page-path="/w/site/index.html" data-page-version="t1/0"><div class="page-card-text"><h3>Q3 report</h3><p title="/w/site/index.html">index.html</p></div>' +
+      '<div class="page-actions"><button type="button" class="page-toggle" aria-expanded="true" aria-controls="([^"]+)">Hide</button><button type="button" class="page-open" aria-label="Open Q3 report">Open</button></div>' +
+      '<div class="page-frame" id="\\1"></div></section>'
+    ))
     expect(html).toContain('aria-label="Open board.html"')
   })
 
@@ -26,7 +30,24 @@ describe('the pages a turn made', () => {
     expect(older).toContain('class="page-card older"')
     expect(older).toMatch(/<button type="button" class="page-newer"><svg aria-hidden="true"[^>]*>.*<\/svg>Newer version below<\/button>/)
     expect(older).toContain('aria-label="Open Report"')
+    expect(older).not.toContain('page-frame')
     expect(drawn('t2/1')).not.toContain('Newer version below')
+  })
+})
+
+describe("the inline page's report", () => {
+  it('is taken only in the shape the page script posts, with a finite height', () => {
+    expect(measureOf({ highwing: 'inline-page', height: 812.5, atEnd: false })).toEqual({ height: 812.5, atEnd: false })
+    for (const data of [null, 'inline-page', { highwing: 'inline-page', height: '812', atEnd: false }, { highwing: 'inline-page', height: Infinity, atEnd: true }, { highwing: 'inline-page', height: NaN, atEnd: true }, { highwing: 'other', height: 10, atEnd: true }, { highwing: 'inline-page', height: 10 }]) {
+      expect(measureOf(data), JSON.stringify(data)).toBeNull()
+    }
+  })
+
+  it('sizes the frame to the page between a floor and a cap, and at the cap before the page reports', () => {
+    expect(frameHeightOf(null)).toBe(FRAME_HEIGHT.cap)
+    expect(frameHeightOf({ height: 300.2, atEnd: true })).toBe(301)
+    expect(frameHeightOf({ height: 12, atEnd: true })).toBe(FRAME_HEIGHT.floor)
+    expect(frameHeightOf({ height: 1e9, atEnd: false })).toBe(FRAME_HEIGHT.cap)
   })
 })
 

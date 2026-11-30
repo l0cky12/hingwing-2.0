@@ -170,6 +170,8 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `nothing-opened` | none | fails if `opens.jsonl` holds any call, so nothing went to the desktop or the browser |
 | `previewing <url>` | URL or `/regex/` | waits until the preview pane's page has finished loading that URL, and logs where main draws it and whether it is visible. A failed page counts once its load has stopped |
 | `page-says <text>` | text | waits until the text of the page in the preview pane holds the text |
+| `frame-says <title> <text>` | frame title, text | waits until the text of the window's first frame with that title, such as a page drawn in the thread, holds the text |
+| `frame-end <title> yes\|no` | frame title, `yes` or `no` | waits until the document in the window's first frame with that title is, or is not, scrolled to its end, and logs how far it is scrolled |
 | `saved <name> <text>` | file name, text | waits until `saves/<name>` in the evidence directory holds the text, and fails at the timeout. It logs the file's start |
 | `nothing-saved` | none | fails if main saved any file into `saves/` |
 | `blur` | none | takes focus from the window, and fails if any Highwing window still has focus. Playwright's clicks do not give it back |

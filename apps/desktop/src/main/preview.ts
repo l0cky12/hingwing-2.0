@@ -3,13 +3,12 @@ import type { CommandOutcome, PaneAsk, Session, SshHost } from '@highwing/hermes
 import { net, protocol, session as sessions, WebContentsView, type BrowserWindow, type Session as WebSession } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import type { PageLoad, PaneLayout, Preview, PreviewCommand, Rect, Setup } from '../ipc-contract'
 import type { Opener } from './files'
+import { INLINE_SCHEME } from './inline-page'
 import { formatOf, MISSING, readPreviewFile, type FileContents, type Format } from './preview-file'
 import {
-  failureOf, nextPane, PAGE_SCHEME, pageFor, pageInView, pageUrlOf, pathOfPageUrl, previewOf, servedPath, stepsOf, type Page, type Pane, type PaneEvent, type Reach, type Source
+  failureOf, nextPane, PAGE_SCHEME, pageFor, pageInView, notFound, pageUrlOf, pathOfPageUrl, previewOf, serve, stepsOf, unread, type Body, type Page, type Pane, type PaneEvent, type Reach, type Served, type Source
 } from './preview-page'
 
 /** The pane beside the chat: one page at a time, drawn by main in a view of its own over the window. */
@@ -32,17 +31,14 @@ export interface PreviewDeps {
 }
 
 const DONE = { ok: true, value: undefined } as const
-const notFound = () => new Response(null, { status: 404 })
 const ABORTED = -3
 const NAVIGABLE: ReadonlySet<string> = new Set(['http:', 'https:', `${PAGE_SCHEME}:`])
 
-/** Before the app is ready, as Electron asks: a standard scheme resolves a page's relative links. */
-export const registerPageScheme = () =>
-  protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+const PAGE_PRIVILEGES = { standard: true, secure: true, supportFetchAPI: true } as const
 
-/** `folder`: a page on this computer and what sits beside it. `bytes`: one file already read, a checked PDF or a far machine's page. */
-type Served = { readonly kind: 'folder'; readonly page: string } | { readonly kind: 'bytes'; readonly path: string; readonly body: Body }
-interface Body { readonly bytes: Uint8Array<ArrayBuffer>; readonly type: string }
+/** Before the app is ready, as Electron asks, and in one call, as Electron takes only one: a standard scheme resolves a page's relative links. */
+export const registerPageSchemes = () =>
+  protocol.registerSchemesAsPrivileged([PAGE_SCHEME, INLINE_SCHEME].map(scheme => ({ scheme, privileges: PAGE_PRIVILEGES })))
 
 let configured: WebSession | null = null
 
@@ -56,18 +52,11 @@ function previewSession(served: () => Served | null): WebSession {
   session.protocol.handle(PAGE_SCHEME, async request => {
     const serving = served()
     const path = pathOfPageUrl(request.url)
-    if (serving === null || path === null) return notFound()
-    if (serving.kind === 'bytes') return path === serving.path ? new Response(serving.body.bytes, { headers: { 'content-type': serving.body.type } }) : notFound()
-    const real = await servedPath(serving.page, path, homedir())
-    return real === null ? notFound() : net.fetch(pathToFileURL(real).href)
+    return serving === null || path === null ? notFound() : serve(serving, path, homedir(), url => net.fetch(url))
   })
   configured = session
   return session
 }
-
-/** Why a far machine's page did not come: words for the pane, as the CSV and PDF reasons are. */
-const unread = (why: Exclude<RemoteRead, { ok: true }>['why'], path: string, machine: string): string =>
-  why === 'missing' ? MISSING : why === 'too-big' ? `${basename(path)} is over 10 MB. Highwing shows a page up to 10 MB.` : `Highwing couldn't reach ${machine} to read this page.`
 
 const epochOf = (setup: Setup) => (setup.at === 'pinned' ? 0 : setup.live?.epoch ?? null)
 

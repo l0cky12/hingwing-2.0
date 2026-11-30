@@ -317,6 +317,29 @@ const STEPS = {
       if (said?.includes(text) !== true) throw new Error(`the previewed page does not say ${JSON.stringify(text)}: ${JSON.stringify(said?.slice(0, 200) ?? 'no page')}`)
     }
   },
+  'frame-says': {
+    arity: 2,
+    run: async (ctx, title, text) => {
+      const read = () => inFrame(ctx, title, () => document.body ? document.body.innerText : '').catch(() => null)
+      const said = await poll(ctx, read, held => held?.includes(text) === true)
+      if (said?.includes(text) !== true) throw new Error(`the frame "${title}" does not say ${JSON.stringify(text)}: ${JSON.stringify(said?.slice(0, 200) ?? 'no frame')}`)
+    }
+  },
+  'frame-end': {
+    arity: 2,
+    run: async (ctx, title, wanted) => {
+      if (wanted !== 'yes' && wanted !== 'no') throw new Error(`frame-end takes yes or no, not "${wanted}"`)
+      const read = () => inFrame(ctx, title, () => {
+        const page = document.scrollingElement ?? document.documentElement
+        return { top: page.scrollTop, view: page.clientHeight, height: page.scrollHeight }
+      }).catch(() => null)
+      const atEnd = m => m !== null && m.top + m.view >= m.height - 2
+      const m = await poll(ctx, read, held => held !== null && atEnd(held) === (wanted === 'yes'))
+      if (m === null) throw new Error(`no frame titled "${title}"`)
+      log(ctx, `  frame "${title}" scrolled ${m.top}px of ${m.height - m.view}px, ${m.view}px tall`)
+      if (atEnd(m) !== (wanted === 'yes')) throw new Error(`the frame "${title}" is ${atEnd(m) ? '' : 'not '}at its end`)
+    }
+  },
   blur: {
     arity: 0,
     run: async ctx => {
@@ -948,6 +971,13 @@ const inPreview = (ctx, what) => ctx.app.evaluate(async ({ BrowserWindow }, what
   if (what === 'state' || !state.visible) return state
   return { ...state, png: (await contents.capturePage()).toPNG().toString('base64') }
 }, what)
+
+async function inFrame(ctx, title, read) {
+  const element = await ctx.page.locator(`iframe[title=${JSON.stringify(title)}]`).first().elementHandle({ timeout: 1000 })
+  const frame = await element?.contentFrame()
+  if (!frame) return null
+  return frame.evaluate(read)
+}
 
 async function poll(ctx, read, done) {
   const deadline = Date.now() + ctx.timeout
