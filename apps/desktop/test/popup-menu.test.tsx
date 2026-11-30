@@ -1,7 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { anchorAt, EDGE, GAP, placeSubmenu, type Box } from '../src/renderer/chrome/popup-menu'
+import { anchorAt, EDGE, GAP, placeMenu, placeSubmenu, type Box } from '../src/renderer/chrome/popup-menu'
 import { PopupMenu, type PopupMenuProps } from '../src/renderer/chrome/PopupMenu'
 
 const box = (left: number, top: number, right: number, bottom: number): Box => ({ left, top, right, bottom })
@@ -13,6 +13,23 @@ describe('where a menu opens', () => {
     expect(anchorAt({ by: 'pointer', x: 120, y: 230 }, MORE, MORE.right)).toEqual({ at: 'point', x: 120, y: 230 })
     expect(anchorAt({ by: 'more' }, MORE, MORE.right)).toEqual({ at: 'under', right: 272, top: 212, bottom: 240 })
     expect(anchorAt({ by: 'keys' }, box(8, 200, 280, 252), MORE.right)).toEqual({ at: 'under', right: 272, top: 200, bottom: 252 })
+  })
+})
+
+describe('where a link preview opens', () => {
+  const CARD = { width: 300, height: 60 }
+  const WINDOW = { width: 1180, height: 860 }
+
+  it('sits under the link, starting where it starts', () => {
+    expect(placeMenu({ at: 'line', left: 240, top: 400, bottom: 420 }, CARD, WINDOW)).toEqual({ left: 240, top: 420 + GAP })
+  })
+
+  it('sits over the link when the window has no room below', () => {
+    expect(placeMenu({ at: 'line', left: 240, top: 800, bottom: 820 }, CARD, WINDOW)).toEqual({ left: 240, top: 800 - GAP - CARD.height })
+  })
+
+  it('stays inside the window for a link near its right edge', () => {
+    expect(placeMenu({ at: 'line', left: 1100, top: 400, bottom: 420 }, CARD, WINDOW)).toEqual({ left: WINDOW.width - CARD.width - EDGE, top: 420 + GAP })
   })
 })
 
