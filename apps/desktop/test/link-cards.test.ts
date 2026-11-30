@@ -217,11 +217,19 @@ describe('linkCards, the previews main reads for links', () => {
     expect(await rig({ [A]: html(page) }).cards.read(A)).toMatchObject({ s: 'page', title: null })
   })
 
+  it('reads a > inside a quoted value as part of that value', async () => {
+    const page = `<title lang=">">The guide</title><meta property="og:site_name" content="A > B"><link href='/i.png?a>b' rel="icon">`
+    const { cards, gets } = rig({ [A]: html(page), 'https://docs.example.com/i.png?a%3Eb': image(PNG), 'https://docs.example.com/i.png?a>b': image(PNG) })
+    expect(await cards.read(A)).toMatchObject({ s: 'page', title: 'The guide', site: 'A > B', icon: { type: 'image/png' } })
+    expect(gets[1]).toMatch(/\/i\.png\?a(?:>|%3E)b$/)
+  })
+
   it.each([
     ['unclosed meta tags', '<meta '],
     ['unclosed link tags', '<link '],
     ['titles that never close', '<title>'],
     ['unclosed quotes in a tag', '<meta a="x>'],
+    ['closers inside quoted values', '<meta content="a > b">'],
     ['title closers with no end', '<title></title ']
   ])('reads a full head of %s without holding main for seconds', async (_, unit) => {
     const page = unit.repeat(Math.floor(HEAD_CAP / unit.length))

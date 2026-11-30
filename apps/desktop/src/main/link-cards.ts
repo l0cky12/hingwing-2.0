@@ -100,63 +100,68 @@ const SPACE = /\s/
 const NAME_END = /[\s"'<>/=]/
 const BARE_END = /[\s>]/
 
-/** Every scan here moves forward only, so a hostile head costs time linear in its length. The work is synchronous in main, where no timeout can stop it. */
-function attributesOf(tag: string): ReadonlyMap<string, string> {
-  const found = new Map<string, string>()
-  const end = tag.length
-  let at = tag.search(/[\s/>]/)
-  while (at >= 0 && at < end) {
-    while (at < end && (SPACE.test(tag[at]!) || tag[at] === '/')) at++
-    if (at >= end || tag[at] === '>') break
+interface Tag { readonly attributes: ReadonlyMap<string, string>; readonly close: number }
+
+/**
+ * The tag whose name ends just before `at`: its attributes, and where its closing `>` is, past any `>` inside a quoted
+ * value. Null when the head ends first. Every scan here moves forward only, so a hostile head costs time linear in its
+ * length. The work is synchronous in main, where no timeout can stop it.
+ */
+function tagFrom(head: string, at: number): Tag | null {
+  const attributes = new Map<string, string>()
+  const end = head.length
+  for (;;) {
+    while (at < end && (SPACE.test(head[at]!) || head[at] === '/')) at++
+    if (at >= end) return null
+    if (head[at] === '>') return { attributes, close: at }
     const nameAt = at
-    while (at < end && !NAME_END.test(tag[at]!)) at++
+    while (at < end && !NAME_END.test(head[at]!)) at++
     if (at === nameAt) {
       at++
       continue
     }
-    const name = tag.slice(nameAt, at).toLowerCase()
-    while (at < end && SPACE.test(tag[at]!)) at++
+    const name = head.slice(nameAt, at).toLowerCase()
+    while (at < end && SPACE.test(head[at]!)) at++
     let value = ''
-    if (tag[at] === '=') {
+    if (head[at] === '=') {
       at++
-      while (at < end && SPACE.test(tag[at]!)) at++
-      const quote = tag[at]
+      while (at < end && SPACE.test(head[at]!)) at++
+      const quote = head[at]
       if (quote === '"' || quote === "'") {
-        const close = tag.indexOf(quote, at + 1)
-        const stop = close < 0 ? end : close
-        value = tag.slice(at + 1, stop)
-        at = stop + 1
+        const close = head.indexOf(quote, at + 1)
+        if (close < 0) return null
+        value = head.slice(at + 1, close)
+        at = close + 1
       } else {
         const valueAt = at
-        while (at < end && !BARE_END.test(tag[at]!)) at++
-        value = tag.slice(valueAt, at)
+        while (at < end && !BARE_END.test(head[at]!)) at++
+        value = head.slice(valueAt, at)
       }
     }
-    if (!found.has(name)) found.set(name, value)
+    if (!attributes.has(name)) attributes.set(name, value)
   }
-  return found
 }
 
 function tagsOf(head: string, name: string): ReadonlyMap<string, string>[] {
   const found: ReadonlyMap<string, string>[] = []
   const opener = new RegExp(`<${name}[\\s/>]`, 'gi')
   for (let open = opener.exec(head); open !== null; open = opener.exec(head)) {
-    const close = head.indexOf('>', open.index + 1)
-    if (close < 0) break
-    found.push(attributesOf(head.slice(open.index, close + 1)))
-    opener.lastIndex = close + 1
+    const tag = tagFrom(head, opener.lastIndex - 1)
+    if (tag === null) break
+    found.push(tag.attributes)
+    opener.lastIndex = tag.close + 1
   }
   return found
 }
 
 function titleOf(head: string): string | undefined {
   const open = /<title[\s>]/i.exec(head)
-  const start = open === null ? -1 : head.indexOf('>', open.index + 1)
-  if (start < 0) return undefined
+  const start = open === null ? null : tagFrom(head, open.index + open[0].length - 1)
+  if (start === null) return undefined
   const closer = /<\/title[\s>]/gi
-  closer.lastIndex = start + 1
+  closer.lastIndex = start.close + 1
   const close = closer.exec(head)
-  return close === null ? undefined : head.slice(start + 1, close.index)
+  return close === null ? undefined : head.slice(start.close + 1, close.index)
 }
 
 const isSvg = (href: string, type: string | undefined) => type?.trim().toLowerCase() === 'image/svg+xml' || /\.svgz?$/i.test(URL.parse(href)?.pathname ?? '')
