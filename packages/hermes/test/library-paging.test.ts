@@ -10,9 +10,8 @@ const page = (id: string) => ({
   rows: [{ role: 'tool', name: 'write_file', content: JSON.stringify({ bytes_written: 3, files_modified: [`/home/rae/${id}.md`] }), row_kind: 'message' }]
 }) as unknown as StoredTranscriptResult
 
-describe('Library steps page by offset over a list Hermes orders by last activity', () => {
+describe('Library steps over a list Hermes orders by last activity', () => {
   it('reads every chat once across the steps, even when an older chat gets a new message between two steps', async () => {
-    // 15 stored chats, newest first, as Hermes lists them (ORDER BY last_active DESC).
     let order = Array.from({ length: 15 }, (_, at) => `chat-${at}`)
     const via: Calls = {
       link: { state: 'online' }, respond: () => {}, clarifyBatch: false,
@@ -24,10 +23,10 @@ describe('Library steps page by offset over a list Hermes orders by last activit
         return page(params.session_id as string)
       }) as Calls['call']
     }
-    const first = await readMade({ bot: RAE, via }, 0, () => {})
-    // The bot works in chat-12 while the user looks at the Library: it is now the most recently active chat.
-    order = ['chat-12', ...order.filter(id => id !== 'chat-12')]
-    const second = await readMade({ bot: RAE, via }, 1, () => {})
+    const first = await readMade({ bot: RAE, via }, [], () => {})
+    const workedIn = 'chat-12'
+    order = [workedIn, ...order.filter(id => id !== workedIn)]
+    const second = await readMade({ bot: RAE, via }, first.ok ? first.value.looked : [], () => {})
     const read = [first, second].flatMap(step => (step.ok ? step.value.chats.map(chat => chat.sessionId) : []))
     expect(second.ok && second.value.reach).toBe('all')
     expect(read.toSorted(), 'chats the Library read across both steps').toEqual(Array.from({ length: 15 }, (_, at) => `chat-${at}`).toSorted())

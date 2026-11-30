@@ -1,8 +1,8 @@
-import type { CommandOutcome, LibraryItem, LibraryItemId, LibraryRead } from '@highwing/hermes/domain'
+import type { CommandOutcome, LibraryItem, LibraryItemId, LibraryRead, SessionId } from '@highwing/hermes/domain'
 import { whenWords, joinLibrary, type ViewClock } from '@highwing/thread'
 
-/** Every step read so far, as one list. `step`: the last step read. `chats`: how many chats the steps looked at. */
-export interface LibraryPages { readonly step: number; readonly items: readonly LibraryItem[]; readonly chats: number; readonly reach: 'more' | 'all'; readonly unread: number }
+/** Every step read so far, as one list. `looked`: the chats the steps looked at, each once. */
+export interface LibraryPages { readonly items: readonly LibraryItem[]; readonly looked: readonly SessionId[]; readonly reach: 'more' | 'all'; readonly unread: number }
 
 export interface LibraryRow {
   readonly id: LibraryItemId
@@ -23,20 +23,19 @@ export type LibraryView =
 
 const TYPES: { readonly [K in LibraryItem['kind']]: LibraryRow['type'] } = { file: 'File', image: 'Image', link: 'Link' }
 
-export function afterStep(held: LibraryPages | null, step: number, read: LibraryRead): LibraryPages {
+export function afterStep(held: LibraryPages | null, read: LibraryRead): LibraryPages {
   return {
-    step,
     items: joinLibrary(held?.items ?? [], read.items),
-    chats: (held?.chats ?? 0) + read.chats,
+    looked: [...(held?.looked ?? []), ...read.looked],
     reach: read.reach,
     unread: (held?.unread ?? 0) + read.unread
   }
 }
 
-function reachedWords({ chats, reach, unread }: LibraryPages, bot: string): string | null {
+function reachedWords({ looked, reach, unread }: LibraryPages, bot: string): string | null {
   const missed = unread === 0 ? '' : `Highwing couldn't read ${unread} of `
   if (reach === 'all') return unread === 0 ? null : `${missed}${bot}'s chats.`
-  return `From ${bot}'s ${chats} newest chats.${unread === 0 ? '' : ` ${missed}them.`}`
+  return `From ${bot}'s ${looked.length} newest chats.${unread === 0 ? '' : ` ${missed}them.`}`
 }
 
 export function libraryViewOf(read: CommandOutcome<LibraryPages> | null, bot: string, clock: ViewClock): LibraryView {

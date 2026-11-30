@@ -270,10 +270,10 @@ export type LinkPreviewCommand = { readonly do: 'linkPreview'; readonly url: str
 
 /**
  * A bot's Library, which main reads and keeps. A window names an item only by the id main gave it, so main acts on no path
- * or address a window sent. `step`: how far back through the bot's chats, from 0.
+ * or address a window sent. `after`: the chats the window's earlier steps looked at, none for the first step.
  */
 export type LibraryCommand =
-  | { readonly do: 'readLibrary'; readonly bot: BotId; readonly step: number }
+  | { readonly do: 'readLibrary'; readonly bot: BotId; readonly after: readonly SessionId[] }
   | { readonly do: 'previewLibraryItem'; readonly bot: BotId; readonly id: LibraryItemId }
   /** Saves a file of the Hermes machine on this computer. Answers where it went, or null when the user cancelled. */
   | { readonly do: 'saveLibraryItem'; readonly bot: BotId; readonly id: LibraryItemId }
@@ -908,7 +908,7 @@ export const validators: Validators = {
   },
   readLibrary: raw => {
     const bot = botIdOf(raw.bot)
-    return bot && Number.isSafeInteger(raw.step) && (raw.step as number) >= 0 ? { do: 'readLibrary', bot, step: raw.step as number } : null
+    return bot && Array.isArray(raw.after) && raw.after.every(filled) ? { do: 'readLibrary', bot, after: raw.after as SessionId[] } : null
   },
   previewLibraryItem: raw => {
     const bot = botIdOf(raw.bot)

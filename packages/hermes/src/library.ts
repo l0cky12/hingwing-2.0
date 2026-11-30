@@ -2,6 +2,7 @@ import { refusalOf } from './actor'
 import type { BotId } from './domain/bots'
 import type { Outcome } from './domain/command'
 import { LIBRARY_STEP_CHATS, type ChatMade, type MadeRead, type MadeRow } from './domain/library'
+import type { SessionId } from './domain/session'
 import type { Owned } from './messages'
 import { chatsOf, rowsOf, unlessRefused } from './stored'
 import type { Calls } from './wire/link'
@@ -18,11 +19,17 @@ function stamped(rows: readonly StoredMade[], lastActiveAt: number | null): read
   })
 }
 
-/** One step of a bot's chats, `LIBRARY_STEP_CHATS` at a time, as their stored rows say. A chat Hermes refuses counts as unread. */
-export async function readMade({ bot, via }: { readonly bot: BotId; readonly via: Calls }, step: number, owned: Owned): Promise<Outcome<MadeRead>> {
+/**
+ * One step of a bot's chats, the newest `LIBRARY_STEP_CHATS` that `after` doesn't name, as their stored rows say. A chat Hermes
+ * refuses counts as unread. `after`: the chats earlier steps looked at. Hermes lists by last activity, so an older chat that got
+ * a new message since moves above them, and an offset into the list would pass it by.
+ */
+export async function readMade({ bot, via }: { readonly bot: BotId; readonly via: Calls }, after: readonly SessionId[], owned: Owned): Promise<Outcome<MadeRead>> {
   try {
-    const listing = await chatsOf(via, (step + 1) * LIBRARY_STEP_CHATS)
-    const chats = listing.chats.slice(step * LIBRARY_STEP_CHATS)
+    const looked = new Set(after)
+    const listing = await chatsOf(via, looked.size + LIBRARY_STEP_CHATS)
+    const fresh = listing.chats.filter(chat => !looked.has(chat.id))
+    const chats = fresh.slice(0, LIBRARY_STEP_CHATS)
     owned(bot, chats.map(chat => chat.id))
     const made: ChatMade[] = []
     let unread = 0
@@ -31,7 +38,7 @@ export async function readMade({ bot, via }: { readonly bot: BotId; readonly via
       if (rows === null) unread++
       else made.push({ sessionId: chat.id, title: chat.title, rows: stamped(rows, chat.lastActiveAt) })
     }
-    return { ok: true, value: { chats: made, reach: listing.more ? 'more' : 'all', unread } }
+    return { ok: true, value: { chats: made, looked: chats.map(chat => chat.id), reach: listing.more || fresh.length > chats.length ? 'more' : 'all', unread } }
   } catch (error) {
     return { ok: false, refusal: refusalOf(error) }
   }

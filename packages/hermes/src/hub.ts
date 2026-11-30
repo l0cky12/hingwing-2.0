@@ -777,7 +777,7 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'startToolsetSetup') return startToolsetSetup(options.call, command.bot, command.toolset, command.key)
     if (command.do === 'toolsetSetup') return readToolsetSetup(options.call, command.bot)
     if (command.do === 'listRoutines') return listRoutines(conn, command.bot)
-    if (command.do === 'readMade') return readMade({ bot: command.bot, via: conn.as(command.bot) }, command.step, desk.listed)
+    if (command.do === 'readMade') return readMade({ bot: command.bot, via: conn.as(command.bot) }, command.after, desk.listed)
     if (command.do === 'controlRoutine') return controlRoutine(conn, command.bot, command.routine, command.action)
     if (command.do === 'botPicture') return botPicture(conn, command.bot)
     if (command.do === 'canGeneratePicture') return canGeneratePicture(conn)

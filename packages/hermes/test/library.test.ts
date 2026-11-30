@@ -88,11 +88,11 @@ describe('readMade', () => {
       { role: 'tool', name: 'patch', content: wrote(['/b.md']), row_kind: 'message' },
       { role: 'assistant', text: 'done', row_kind: 'message' }
     ])))
-    expect(await readMade({ bot: RAE, via }, 0, () => {})).toEqual({
+    expect(await readMade({ bot: RAE, via }, [], () => {})).toEqual({
       ok: true,
       value: {
         chats: [{ sessionId: 'chat-0', title: 'Chat 0', rows: [{ at: 5_000_000, wrote: ['/a.md'] }, { at: 2_000_000, wrote: ['/b.md'] }, { at: 2_000_000, said: 'done' }] }],
-        reach: 'all', unread: 0
+        looked: ['chat-0'], reach: 'all', unread: 0
       }
     })
   })
@@ -104,19 +104,21 @@ describe('readMade', () => {
       return page([])
     })
     const owned: SessionId[] = []
-    const first = await readMade({ bot: RAE, via }, 0, (_bot, ids) => owned.push(...ids))
+    const first = await readMade({ bot: RAE, via }, [], (_bot, ids) => owned.push(...ids))
     expect(first).toMatchObject({ ok: true, value: { reach: 'more', unread: 1 } })
     expect(first.ok && first.value.chats.map(chat => chat.sessionId)).toEqual(['chat-0', 'chat-1', 'chat-2', 'chat-4', 'chat-5', 'chat-6', 'chat-7', 'chat-8', 'chat-9'])
     expect(owned, 'botOf knows the chats it read').toHaveLength(10)
     expect(calls[0]).toEqual({ method: 'session.list', params: { scope: 'stored', include_hidden: true, limit: 11 } })
-    const second = await readMade({ bot: RAE, via }, 1, () => {})
+    expect(first.ok && first.value.looked, 'the refused chat was looked at too').toHaveLength(10)
+    const second = await readMade({ bot: RAE, via }, first.ok ? first.value.looked : [], () => {})
     expect(second.ok && second.value.chats.map(chat => chat.sessionId)).toEqual(['chat-10', 'chat-11'])
+    expect(calls.at(-3), 'the second step lists past the ten chats the first looked at').toEqual({ method: 'session.list', params: { scope: 'stored', include_hidden: true, limit: 21 } })
     expect(second).toMatchObject({ ok: true, value: { reach: 'all' } })
   })
 
   it("is the refusal itself when Hermes won't list the bot's chats", async () => {
     const { via } = hermes(() => { throw new RpcRefusal(-32601, 'unknown_method', 'unknown method: session.list') })
-    expect(await readMade({ bot: RAE, via }, 0, () => {})).toMatchObject({ ok: false })
+    expect(await readMade({ bot: RAE, via }, [], () => {})).toMatchObject({ ok: false })
   })
 })
 
@@ -126,7 +128,7 @@ describe('readMade through the hub', () => {
     const script = scriptedDialer(WITH_LIBRARY, { clock })
     const hub = openHermes({ call: noCall, dial: script, clock, client: { name: 'highwing-test', version: '0.0.0' } })
     await clock.advance(0)
-    const read = await hub.run({ do: 'readMade', bot: RAE, step: 0 })
+    const read = await hub.run({ do: 'readMade', bot: RAE, after: [] })
     expect(read.ok && read.value.chats.map(chat => [chat.sessionId, chat.rows.length]), "the failed write is left out, and Rae's Bot Chat is read too").toEqual([['local-0301', 3], ['local-0302', 2], ['local-0007', 1]])
     const asked = callsIn(script.received).filter(call => call.method === 'session.list' || call.method === 'session.transcript')
     expect(asked.filter(call => call.params?.profile === 'rae' && (call.method === 'session.transcript' || call.params.limit === 11))).toEqual([

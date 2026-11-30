@@ -1,4 +1,4 @@
-import type { BotId, CommandOutcome, LibraryItemId, LibraryRead } from '@highwing/hermes/domain'
+import type { BotId, CommandOutcome, LibraryItemId, LibraryRead, SessionId } from '@highwing/hermes/domain'
 import { useEffect, useState } from 'react'
 import { TIME_ZONE } from '../chat/wake'
 import { afterStep, libraryViewOf, type LibraryPages, type LibraryRow, type LibraryView } from './library-view'
@@ -6,7 +6,7 @@ import { afterStep, libraryViewOf, type LibraryPages, type LibraryRow, type Libr
 export interface LibraryProps {
   readonly bot: BotId
   readonly name: string
-  readonly onRead: (bot: BotId, step: number) => Promise<CommandOutcome<LibraryRead>>
+  readonly onRead: (bot: BotId, after: readonly SessionId[]) => Promise<CommandOutcome<LibraryRead>>
   readonly onPreview: (bot: BotId, id: LibraryItemId) => Promise<CommandOutcome<void>>
   readonly onSave: (bot: BotId, id: LibraryItemId) => Promise<CommandOutcome<string | null>>
   /** An item is in the pane, which the panel covers. */
@@ -23,18 +23,17 @@ export function Library({ bot, name, onRead, onPreview, onSave, onShown }: Libra
   const [busy, setBusy] = useState<Busy>(null)
   useEffect(() => {
     let current = true
-    void onRead(bot, 0).then(outcome => { if (current) setRead(outcome.ok ? { ok: true, value: afterStep(null, 0, outcome.value) } : outcome) })
+    void onRead(bot, []).then(outcome => { if (current) setRead(outcome.ok ? { ok: true, value: afterStep(null, outcome.value) } : outcome) })
     return () => { current = false }
   }, [bot, onRead])
 
   const older = async () => {
     setSaid(null)
     if (read?.ok !== true) return
-    const step = read.value.step + 1
     setBusy('older')
-    const outcome = await onRead(bot, step)
+    const outcome = await onRead(bot, read.value.looked)
     setBusy(null)
-    if (outcome.ok) setRead(held => (held?.ok === true ? { ok: true, value: afterStep(held.value, step, outcome.value) } : held))
+    if (outcome.ok) setRead(held => (held?.ok === true ? { ok: true, value: afterStep(held.value, outcome.value) } : held))
     else setSaid({ words: outcome.refusal.message, tone: 'alert' })
   }
   const open = async (row: LibraryRow) => {
