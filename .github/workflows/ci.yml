@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, 't3/issue-443-windows-installer']
+    branches: [main, 't3/issue-443-**']
 
 permissions:
   contents: read
