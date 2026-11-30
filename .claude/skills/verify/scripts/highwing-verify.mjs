@@ -1988,6 +1988,7 @@ async function toWindow(ctx, which) {
   if (!known.has(page)) {
     known.add(page)
     watchPage(ctx, page)
+    if (Object.keys(ctx.launch.media).length > 0) await page.emulateMedia(ctx.launch.media)
   }
   await page.waitForLoadState('domcontentloaded')
   ctx.page = page
@@ -2013,6 +2014,8 @@ async function launchApp(ctx) {
   ctx.app.process().stderr?.on('data', chunk => appendFileSync(mainLog, chunk))
   ctx.page = await ctx.app.firstWindow({ timeout: ctx.timeout })
   ctx.main = ctx.page
+  ctx.watched = new Set([ctx.page])
+  ctx.mainSize = undefined
   if (Object.keys(media).length > 0) await ctx.page.emulateMedia(media)
   watchPage(ctx, ctx.page)
   await ctx.page.waitForLoadState('domcontentloaded')
