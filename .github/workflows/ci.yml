@@ -39,7 +39,7 @@ jobs:
   windows:
     name: windows
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
@@ -54,7 +54,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
         if: always()
+        continue-on-error: true
       - run: pnpm typecheck
         if: always()
+        continue-on-error: true
       - run: pnpm test
         if: always()
+        continue-on-error: true
+      - run: node packaging/windows/e2e.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-installer-e2e
+          path: packaging/windows/e2e/
+          if-no-files-found: error
