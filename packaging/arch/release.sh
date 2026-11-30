@@ -5,7 +5,7 @@
 #
 # Run it as a normal user, with the PKGBUILD's makedepends installed and the secret key in gpg's keyring.
 # The directory then holds what a GitHub Release serves to pacman: the package, highwing.db and highwing.files,
-# a signature for each, and SHA256SUMS.
+# a signature for each, the public key and SHA256SUMS.
 set -euo pipefail
 
 if (( $# != 2 )); then
@@ -41,5 +41,6 @@ for file in "$name" highwing.db highwing.files; do
   gpgv --keyring "$work/keyring.gpg" "$file.sig" "$file"
 done
 
+cp "$root/packaging/arch/highwing.asc" .
 sha256sum -- * > SHA256SUMS
 ls -l
