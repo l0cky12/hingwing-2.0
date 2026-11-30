@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { loadFixture, type Fixture, type FixtureStep, type Reads } from '../../src/testing/fixture'
 import type { Admission } from '../../src/domain/queue'
 import { parseControl, parseCorrection, parseEvent, parseFast, parsePending, parseProcesses, parseReactions, parseRows, parseServerRequest } from '../../src/wire/parse'
@@ -278,14 +279,16 @@ export function foldWithDrop(story: Story, afterFrame: number, missed: number): 
 export const ignoringStartTimes = <T extends { readonly history: readonly SettledTurn[] }>(session: T): T =>
   ({ ...session, history: session.history.map(turn => ({ ...turn, began: null })) })
 
-export const errand = () => readStory(new URL('../../../../fixtures/errand.jsonl', import.meta.url).pathname)
-export const delegate = () => readStory(new URL('../../../../fixtures/delegate.jsonl', import.meta.url).pathname)
-export const choose = () => readStory(new URL('../../../../fixtures/choose.jsonl', import.meta.url).pathname)
-export const says = () => readStory(new URL('../../../../fixtures/says.jsonl', import.meta.url).pathname)
-export const asks = () => readStory(new URL('../../../../fixtures/asks.jsonl', import.meta.url).pathname)
-export const queue = () => readStory(new URL('../../../../fixtures/queue.jsonl', import.meta.url).pathname)
-export const commands = () => readStory(new URL('../../../../fixtures/commands.jsonl', import.meta.url).pathname)
-export const panels = () => readStory(new URL('../../../../fixtures/panels.jsonl', import.meta.url).pathname)
+const recorded = (name: string) => readStory(fileURLToPath(new URL(`../../../../fixtures/${name}.jsonl`, import.meta.url)))
+
+export const errand = () => recorded('errand')
+export const delegate = () => recorded('delegate')
+export const choose = () => recorded('choose')
+export const says = () => recorded('says')
+export const asks = () => recorded('asks')
+export const queue = () => recorded('queue')
+export const commands = () => recorded('commands')
+export const panels = () => recorded('panels')
 
 export const ignoringClocks = <T extends { readonly history: readonly SettledTurn[]; readonly interlude: SessionContent['interlude'] }>(session: T): T => {
   const unclocked = <I extends Item<'settled'>>(item: I): I =>
