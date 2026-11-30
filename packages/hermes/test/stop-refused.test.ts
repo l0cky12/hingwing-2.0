@@ -25,7 +25,7 @@ describe('a stop Hermes did not carry out', () => {
     held.event(started)
     const stopped = held.command({ do: 'stop', sessionId: ID })
     held.drop()
-    expect(await stopped).toMatchObject({ ok: false, refusal: { kind: 'offline', message: expect.stringMatching(/^The turn was not stopped\. /) } })
+    expect(await stopped).toMatchObject({ ok: false, refusal: { kind: 'offline', message: "The Stop may not have reached Hermes. Highwing isn't connected to this chat right now." } })
     held.online()
     await held.answer('session.events.since', { events: [], latest_seq: 1, last_sequence: 1, epoch: 'e1', replay_epoch: 'e1', truncated: false, snapshot_required: false, count: 0 })
     await held.answer('session.resume', {
@@ -48,5 +48,16 @@ describe('a stop Hermes did not carry out', () => {
     expect(await first).toMatchObject({ ok: false })
     const run = held.actor.session.run
     expect({ generation: run.state === 'running' ? run.generation : null, stop: run.state === 'running' ? run.stop : null }).toEqual({ generation: 2, stop: 'requested' })
+  })
+  it('sends one interrupt for two Stops of the same turn, and gives both its answer', async () => {
+    const held = await stage({ watched: true })
+    held.event(started)
+    const first = held.command({ do: 'stop', sessionId: ID })
+    const second = held.command({ do: 'stop', sessionId: ID })
+    expect(held.sent().filter(([method]) => method === 'session.interrupt')).toHaveLength(1)
+    await held.answer('session.interrupt', { status: 'interrupted' })
+    expect([await first, await second]).toEqual([{ ok: true, value: undefined }, { ok: true, value: undefined }])
+    const run = held.actor.session.run
+    expect(run.state === 'running' ? run.stop : null).toBe('requested')
   })
 })
