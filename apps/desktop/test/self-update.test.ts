@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHECK_EVERY_MS, keepUpdated, type Updater, type UpdateState } from '../src/main/updates'
+import { CHECK_EVERY_MS, keepUpdated, type Updater, type UpdateState } from '../src/main/self-update'
 
 type Check = Awaited<ReturnType<Updater['checkForUpdates']>>
 

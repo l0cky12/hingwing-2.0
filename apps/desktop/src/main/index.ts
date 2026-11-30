@@ -7,6 +7,7 @@ import { appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { version } from '../../package.json'
+import { APP_ID } from './app-id'
 import { attachmentStore, ATTACHMENTS_DIR, desktopSources, HERMES_LIMITS } from './attachments'
 import { bringForward, chatWindows, closeOnNewConnection } from './chat-windows'
 import { feed, ownConnection, pinnedConnection, refreshBotsOnFocus, type ConnectionOwner } from './connection'
@@ -36,7 +37,7 @@ import { loadSettings, saveSettings } from './settings'
 import { startupTiming, timeHermes } from './timing'
 import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
-import { keepUpdated } from './updates'
+import { keepUpdated } from './self-update'
 import { grantsPermission, isAppUrl, openChatWindow, openWindow } from './windows'
 import { isLoopbackPage } from './web-get'
 import { isWebPage } from '../ipc-contract'
@@ -123,6 +124,7 @@ links.holdLatest(process.argv)
 if (process.platform === 'linux' && fixture === null && !app.commandLine.hasSwitch('password-store') && hasSecretService(dbusSend(process.env))) {
   app.commandLine.appendSwitch('password-store', 'gnome-libsecret')
 }
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID)
 // Only an installed build claims the scheme: a dev or verify run would point the user's desktop at a build that goes away.
 if (app.isPackaged) app.setAsDefaultProtocolClient('highwing')
 
