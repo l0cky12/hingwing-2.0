@@ -207,6 +207,15 @@ code, pre { font-family: var(--mono); }
 .banner button { margin-left: auto; padding: 4px 14px; border-radius: var(--radius-sm); border: 1px solid var(--ink); background: transparent; }
 .banner button:hover { background: var(--sheet); }
 
+.update-notice { padding: 9px var(--space-7); background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.update-line { display: flex; align-items: center; gap: var(--space-4); }
+.update-line p { margin: 0; }
+.update-actions { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; flex: none; }
+.update-actions :is(button, a) { padding: 4px 14px; border-radius: var(--radius-sm); border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; text-decoration: none; }
+.update-actions :is(button, a):hover { background: var(--paper); }
+.update-notes { max-height: 40vh; overflow-y: auto; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--hair); }
+.settings .update-control { display: flex; align-items: center; gap: var(--space-4); }
+
 .screen > main { grid-row: 2; grid-column: 1; }
 .top ~ main { padding-top: var(--bar-height); scroll-padding-block-start: var(--bar-height); }
 /* The thread runs on under the composer, as under the chat's bar, so its scrollbar reaches the window's bottom edge. Its end makes room for the strip (`--below`), and the strip leaves the scrollbar's gutter clear (`--gutter`). */
