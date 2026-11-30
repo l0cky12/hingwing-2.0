@@ -980,8 +980,8 @@ async function timeClick(ctx, label, role, name, until) {
 const served = (ctx, text) => (ctx.origin === null ? text : text.replaceAll(DEV_ORIGIN, ctx.origin))
 
 /** Reads the pane's page in main: the view main drew over the window, beside the window's own. null while there is none. */
-const inPreview = (ctx, what) => ctx.app.evaluate(async ({ BrowserWindow }, what) => {
-  const window = BrowserWindow.getAllWindows()[0]
+const inPreview = (ctx, what) => ctx.app.evaluate(async ({ BrowserWindow }, [what, home]) => {
+  const window = BrowserWindow.getAllWindows().find(held => held.webContents.getURL() === home)
   const view = window?.contentView.children.find(child => child.webContents !== undefined && child.webContents !== window.webContents)
   if (view === undefined || view.webContents.isDestroyed()) return null
   const contents = view.webContents
@@ -989,7 +989,7 @@ const inPreview = (ctx, what) => ctx.app.evaluate(async ({ BrowserWindow }, what
   const state = { url: contents.getURL(), loading: contents.isLoading(), visible: view.getVisible(), bounds: view.getBounds() }
   if (what === 'state' || !state.visible) return state
   return { ...state, png: (await contents.capturePage()).toPNG().toString('base64') }
-}, what)
+}, [what, ctx.home])
 
 async function inFrame(ctx, title, read) {
   const element = await ctx.page.locator(`iframe[title=${JSON.stringify(title)}]`).first().elementHandle({ timeout: 1000 })
