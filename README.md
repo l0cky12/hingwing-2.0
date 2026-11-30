@@ -4,9 +4,42 @@ Highwing is a desktop client for the Hermes agent gateway.
 
 ## Install on Arch
 
-Highwing builds as an Arch package from this repository. The package bundles Electron 45.4.1, because Arch's `extra` repository has `electron39` to `electron44` and no `electron45`. The installed package takes about 275 MB.
+Each Highwing release publishes a signed pacman repository. Add it once, and `pacman -Syu` updates Highwing with the rest of your system. The package bundles Electron 45.4.1, because Arch's `extra` repository has `electron39` to `electron44` and no `electron45`. The installed package takes about 275 MB.
 
-The build needs a network connection. It downloads the Electron release zip and checks its sha256 sum. It also downloads the npm packages that the repository's `pnpm-lock.yaml` pins.
+1. Trust the key that signs Highwing's packages. The first command downloads the key, and the second one marks it as trusted on this computer.
+
+   ```sh
+   curl -fsSL https://github.com/l0cky12/hingwing-2.0/releases/latest/download/highwing.asc | sudo pacman-key --add -
+   sudo pacman-key --lsign-key ACB06B484693926B898F0050430FDC48892EE2E3
+   ```
+
+2. Add the repository to the end of `/etc/pacman.conf`.
+
+   ```ini
+   [highwing]
+   SigLevel = Required DatabaseRequired
+   Server = https://github.com/l0cky12/hingwing-2.0/releases/latest/download
+   ```
+
+3. Install Highwing.
+
+   ```sh
+   sudo pacman -Syu highwing
+   ```
+
+4. Start Highwing. Open **Highwing** from your application menu, or run `highwing` in a shell.
+
+The first time Highwing starts, it asks where Hermes runs. To use the Hermes on this computer, choose **This computer** and then **Connect**. To use a Hermes on another machine, see [Connect over Tailscale](#connect-over-tailscale).
+
+### Update or remove
+
+To update, run `sudo pacman -Syu`, then restart Highwing. Highwing checks for a new release when it starts and every 6 hours after that. When a release is newer than the version you run, a banner shows its version and what changed. To turn the check off, open **Settings** and turn off **Check for updates**. The check only reads the release list on GitHub. It never changes the installed version.
+
+To remove Highwing, run `sudo pacman -Rns highwing`, and remove the `[highwing]` section from `/etc/pacman.conf`. Your saved connection and Electron's cache stay in `~/.config/Highwing`. Delete that directory to remove them.
+
+### Build from source
+
+To build the package yourself, for example to try a change, build it from a checkout. The build needs a network connection. It downloads the Electron release zip and checks its sha256 sum. It also downloads the npm packages that the repository's `pnpm-lock.yaml` pins.
 
 1. Install the tools that `makepkg` needs. It installs the other build dependencies itself.
 
@@ -27,22 +60,29 @@ The build needs a network connection. It downloads the Electron release zip and 
    git archive --prefix=highwing/ -o packaging/arch/highwing.tar.gz HEAD
    ```
 
-4. Build and install the package. Run `makepkg` as your normal user, not as root.
+4. Build and install the package. Run `makepkg` as your normal user, not as root. Add `-f` to rebuild a package that you built before.
 
    ```sh
    cd packaging/arch
    makepkg -si
    ```
 
-5. Start Highwing. Open **Highwing** from your application menu, or run `highwing` in a shell.
+### Release a version
 
-The first time Highwing starts, it asks where Hermes runs. To use the Hermes on this computer, choose **This computer** and then **Connect**. To use a Hermes on another machine, see [Connect over Tailscale](#connect-over-tailscale).
+1. Set the new version. The command writes it to `apps/desktop/package.json` and `packaging/arch/PKGBUILD`. CI fails when the two files disagree.
 
-### Update or remove
+   ```sh
+   node scripts/version.mjs set 0.2.0
+   ```
 
-To update, pull the new commits, repeat steps 3 and 4, and add `-f` to `makepkg` so that it rebuilds the existing package.
+2. Merge the change to `main`, then tag that commit and push the tag.
 
-To remove Highwing, run `sudo pacman -Rns highwing`. Your saved connection and Electron's cache stay in `~/.config/Highwing`. Delete that directory to remove them.
+   ```sh
+   git tag -a v0.2.0 -m "Highwing 0.2.0"
+   git push origin v0.2.0
+   ```
+
+The `Release` workflow builds the package and signs the package and the repository with the key in the `PACMAN_SIGNING_KEY` secret. It then publishes them to a GitHub Release with notes generated from the merged pull requests. A version with a prerelease part, such as `0.2.0-rc.1`, makes a prerelease. pacman and the update check skip a prerelease.
 
 ## Connect over Tailscale
 
