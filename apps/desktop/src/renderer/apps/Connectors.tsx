@@ -7,6 +7,7 @@ import { pictureOf } from '../bots/look'
 import { FaceArt } from '../bots/LookPicker'
 import { useDrawPetQuietly } from '../bots/pictures'
 import { useImage } from '../chat/Image'
+import { Switch } from '../chrome/Switch'
 import { connectorsKeys } from '../keys'
 import { line } from '../setup/ConnectionCard'
 import { run, runAt, useTopic } from '../store'
@@ -358,7 +359,7 @@ function SkillsPanel({ name, switches }: { readonly name: string; readonly switc
         <ul className="hub-grid">
           {library.skills.map(skill => (
             <Card key={skill.name} name={skill.name} detail={skill.description}>
-              <input type="checkbox" role="switch" className="hub-switch" aria-label={`Use ${skill.name}`} {...of(skill)} />
+              <Switch aria-label={`Use ${skill.name}`} {...of(skill)} />
             </Card>
           ))}
         </ul>
@@ -479,7 +480,7 @@ function PluginsPanel({ name, plugins }: { readonly name: string; readonly plugi
                     key={plugin.key} name={plugin.name} kind={installedKind(plugin)} tile={<PluginTile name={plugin.name} image={art.get(plugin.catalogName ?? plugin.name) ?? null} />}
                     detail={plugin.description} later={restart.has(plugin.key)}
                   >
-                    <input type="checkbox" role="switch" className="hub-switch" aria-label={`Use ${plugin.name}`} {...of(plugin)} />
+                    <Switch aria-label={`Use ${plugin.name}`} {...of(plugin)} />
                   </Card>
                 ))}
               </ul>
@@ -551,7 +552,7 @@ export function ToolsetList({ name, toolsets, locked, of }: ToolsetListProps) {
               key={toolset.name} name={toolset.label} {...(toolset.place === null ? {} : { kind: toolset.place })} detail={toolset.description}
               lines={toolset.name === 'web' && web !== null ? [web] : []}
             >
-              <input type="checkbox" role="switch" className="hub-switch" aria-label={`Use ${toolset.label}`} {...of(toolset)} />
+              <Switch aria-label={`Use ${toolset.label}`} {...of(toolset)} />
             </Card>
           ) : (
             <Card

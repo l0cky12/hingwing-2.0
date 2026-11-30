@@ -3,6 +3,7 @@ import {
   CHAT_WIDTHS, CONTRAST, DEFAULT_APPEARANCE, FONT_ROLES, fontChoices, isDefaultRole, MOTION, ROLE_ORDER, WIDTH_ORDER, WRAP_LABELS,
   type Appearance, type ChatWidth, type FontRole
 } from '../../appearance'
+import { Switch } from '../chrome/Switch'
 import { run, useTopic } from '../store'
 import { line } from './ConnectionCard'
 import type { RowId } from './settings-view'
@@ -92,7 +93,7 @@ function FontRow({ role, appearance, installed, hidden, pick }: { readonly role:
       <Sample role={role} />
       {wrap !== null && (
         <label className="sample-wrap">
-          <input type="checkbox" role="switch" checked={appearance.wrap[wrap]} onChange={event => { const on = event.target.checked; pick(from => ({ ...from, wrap: { ...from.wrap, [wrap]: on } })) }} />
+          <Switch checked={appearance.wrap[wrap]} onChange={event => { const on = event.target.checked; pick(from => ({ ...from, wrap: { ...from.wrap, [wrap]: on } })) }} />
           {WRAP_LABELS[wrap]}
         </label>
       )}
@@ -133,7 +134,7 @@ function SwitchRow({ label, desc, checked, hidden, onPick }: { readonly label: s
     <div className="row" hidden={hidden}>
       <RowText id={id} label={label} desc={desc} reset={null} />
       <div className="control">
-        <input type="checkbox" role="switch" aria-labelledby={id} aria-describedby={`${id}-desc`} checked={checked} onChange={event => onPick(event.target.checked)} />
+        <Switch aria-labelledby={id} aria-describedby={`${id}-desc`} checked={checked} onChange={event => onPick(event.target.checked)} />
       </div>
     </div>
   )

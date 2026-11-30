@@ -9,6 +9,7 @@ const BY_KIND = [
   { selector: `BinaryExpression[operator=/^[!=]==?$/]:matches([right.value=${TARGET_KIND}]:matches(${KIND('left')}), [left.value=${TARGET_KIND}]:matches(${KIND('right')}))`, message: byKindOnly },
   { selector: `SwitchStatement:matches(${KIND('discriminant')}) > SwitchCase[test.value=${TARGET_KIND}]`, message: byKindOnly }
 ]
+const SWITCH = { selector: "JSXAttribute[name.name='role'][value.value='switch']", message: 'Draw an on/off setting with <Switch> from renderer/chrome/Switch.tsx.' }
 
 export default tseslint.config(
   { ignores: ['docs/**', '**/node_modules/**', 'apps/desktop/out/**', 'packages/hermes/src/wire/contract.generated.ts'] },
@@ -17,13 +18,17 @@ export default tseslint.config(
     files: ['apps/**', 'packages/**', 'scripts/**'],
     ignores: ['packages/hermes/src/domain/reach.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...BY_KIND]
+      'no-restricted-syntax': ['error', ...BY_KIND, SWITCH]
     }
+  },
+  {
+    files: ['apps/desktop/src/renderer/chrome/Switch.tsx'],
+    rules: { 'no-restricted-syntax': ['error', ...BY_KIND] }
   },
   {
     files: ['apps/desktop/src/renderer/chat/{MessageActions,Copy,Reactions}.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', ...BY_KIND,
+      'no-restricted-syntax': ['error', ...BY_KIND, SWITCH,
         { selector: 'JSXOpeningElement[name.name=/^(svg|path|circle|rect|line|polyline|polygon|ellipse|g)$/]', message: 'Draw icons with <Icon name> from renderer/chrome/icons.tsx, and add a new glyph there.' }
       ]
     }

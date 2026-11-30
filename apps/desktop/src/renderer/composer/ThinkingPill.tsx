@@ -1,5 +1,6 @@
 import type { CommandOutcome, Tuning } from '@highwing/hermes/domain'
 import { useId, useState } from 'react'
+import { Switch } from '../chrome/Switch'
 import { LATER } from './ModelPicker'
 import { usePopover } from './popover'
 import { EFFORT_WORDS, LEVELS, thinkingLabel, type ThinkingTune } from './tuning'
@@ -73,13 +74,13 @@ export function ThinkingChoices({ tuning, sending, onTune }: {
         <div className="switches">
           {fast !== null && (
             <label className="choice">
-              <input type="checkbox" role="switch" checked={fast} disabled={sending} onChange={() => onTune({ set: 'fast', on: !fast })} />
+              <Switch checked={fast} disabled={sending} onChange={() => onTune({ set: 'fast', on: !fast })} />
               Fast
             </label>
           )}
           {reasoning !== null && (
             <label className="choice">
-              <input type="checkbox" role="switch" checked={reasoning} disabled={sending} onChange={() => onTune({ set: 'reasoning', on: !reasoning })} />
+              <Switch checked={reasoning} disabled={sending} onChange={() => onTune({ set: 'reasoning', on: !reasoning })} />
               Show reasoning
             </label>
           )}
