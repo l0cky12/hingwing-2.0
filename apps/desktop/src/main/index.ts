@@ -22,7 +22,7 @@ import { serveScreen } from './screen'
 import { dbusSend, hasSecretService } from './keyring'
 import { chatLinks } from './links'
 import { ACCENT, APPEARANCE, LAST_BOTS, MODE, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME } from './preferences'
-import { desktopNotifier, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
+import { desktopNotifier, NOTICE_PRESS, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
 import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
 import { inlinePages, INLINE_SCHEME } from './inline-page'
@@ -185,7 +185,10 @@ app.whenReady().then(async () => {
   const sources = desktopSources({ dialog, clipboard, focused: () => BrowserWindow.getFocusedWindow() }, HIGHWING_PICK_FILES)
   const images = imageLoader(fixture ? fixtureImageDeps(fixture.header.media) : desktopImageDeps(net))
   const saver = HIGHWING_SAVE_DIR ? folderSaver(HIGHWING_SAVE_DIR) : dialogSaver(dialog, () => app.getPath('downloads'))
-  const notifier = HIGHWING_NOTIFY_LOG ? recordingNotifier(HIGHWING_NOTIFY_LOG) : desktopNotifier(Notification, () => sounds.get().muted)
+  const recorder = HIGHWING_NOTIFY_LOG ? recordingNotifier(HIGHWING_NOTIFY_LOG) : null
+  // Electron's App types only its own events, so the verify run's press event is registered on it as a plain emitter.
+  if (recorder !== null) (app as NodeJS.EventEmitter).on(NOTICE_PRESS, recorder.press)
+  const notifier = recorder ?? desktopNotifier(Notification, () => sounds.get().muted)
   const toasts = toastShelf()
   const cues = feed(0)
   const chatCovered = feed(false)

@@ -1,15 +1,23 @@
+import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Feed, Hermes } from '@highwing/hermes'
-import type { Command, GroupId, Job, JobId, OpenChat, Outcome, Session, SessionId, SettledTurn } from '@highwing/hermes/domain'
-import { loadFixture, play } from '@highwing/hermes/testing'
+import type { Command, GroupId, Job, JobId, OpenChat, Outcome, PromptId, RequestId, Session, SessionId, SettledTurn } from '@highwing/hermes/domain'
+import { loadFixture, play, type FixtureStep } from '@highwing/hermes/testing'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { tempDir } from '../../../scripts/temp-dir'
 import { DUE, OFF, type Intro } from '../src/intro'
 import { NOTICE_KINDS, type NoticeKind, type Notices, type Setup, type Sounds, type Toast } from '../src/ipc-contract'
 import type { ConnectionOwner } from '../src/main/connection'
 import { live } from './support/live'
-import { asksOf, creditsOf, jobNotices, noticeOf, notify, processNotice, routeOf, testNotice, toastShelf, type Notice } from '../src/main/notify'
+import {
+  asksOf, creditsOf, desktopNotifier, jobNotices, noticeOf, notify, processNotice, recordingNotifier, routeOf, testNotice, toastShelf, type Notice, type NoticeButton
+} from '../src/main/notify'
 
 const fixture = loadFixture('fixtures/errand.jsonl')
 const STORY = fixture.header.sessionId as SessionId
+const PROMPT = ((fixture.steps.find(step => 'await' in step && step.await === 'approval.respond') as Extract<FixtureStep, { await: string }>).params as { prompt_id: PromptId }).prompt_id
+const answer = (value: string): Command => ({ do: 'answer', sessionId: STORY, promptId: PROMPT, reply: { kind: 'choice', value } })
 const OTHER = 'other-chat' as SessionId
 
 let moments: readonly Session[] = []
@@ -41,6 +49,25 @@ let clarifying: Session
 beforeAll(() => {
   clarifying = clarifyingOf(asking)
 })
+
+const offering = (session: Session, choices: readonly string[]): Session => {
+  if (session.run.state !== 'running') throw new Error('the approval is asked in a running turn')
+  const items = session.run.turn.items.map(item => (item.kind === 'prompt' && item.ask.kind === 'approval' ? { ...item, ask: { ...item.ask, choices } } : item))
+  return { ...session, run: { ...session.run, turn: { ...session.run.turn, items } } }
+}
+
+const answeredElsewhereIn = (session: Session): Session => {
+  if (session.run.state !== 'running') throw new Error('the approval is asked in a running turn')
+  const items = session.run.turn.items.map(item => (item.kind === 'prompt' ? { ...item, state: { s: 'answered' as const, reply: null } } : item))
+  return { ...session, run: { ...session.run, turn: { ...session.run.turn, items } } }
+}
+
+const requesting = (session: Session): Session => ({
+  ...session,
+  requests: [{ id: 'ask-1' as RequestId, ask: { kind: 'questions', questions: [{ id: 'q', text: 'Which folder?', choices: [], multi: false }], answers: {} }, state: { s: 'waiting', error: null }, deadline: null }]
+})
+
+const labels = (notice: Notice | null | undefined) => notice?.buttons.map(button => button.label)
 
 const processEnded = (session: Session, count: number, text = 'Background Process Finished: npm test'): Session => ({ ...session, processEnds: { count, last: { text, at: 1_000 + count } } })
 
@@ -131,7 +158,7 @@ const ON: Notices = { enabled: true, toasts: true, approval: true, input: true, 
 const LOUD: Sounds = { muted: false, cue: 'chime' }
 
 function observe(hermes: Hermes, focused = false, notices: Notices = ON, at: Intro = OFF, sounds: Sounds = LOUD) {
-  const shown: { notice: Notice; click: () => void }[] = []
+  const shown: { notice: Notice; click: () => void; press: (button: NoticeButton) => void }[] = []
   const toasts: Pick<Toast, 'title' | 'body' | 'opens'>[] = []
   const cues: string[] = []
   const raise = vi.fn()
@@ -141,12 +168,14 @@ function observe(hermes: Hermes, focused = false, notices: Notices = ON, at: Int
   let covered = false
   const owner = { setup, hermes: hermes as Hermes | null, run: (async (command: Command) => (ran.push(command), { ok: true, value: undefined })) as ConnectionOwner['run'] }
   const stop = notify(owner, intro, {
-    notifier: { show: (notice, click) => shown.push({ notice, click }) },
+    notifier: { show: (notice, { click, press }) => shown.push({ notice, click, press }) },
     toasts: { add: toast => void toasts.push(toast), clear: () => void toasts.splice(0) },
     focused: () => focused, chatCovered: () => covered, raise, notices: () => notices, sounds: () => sounds, cue: cue => void cues.push(cue)
   })
   return { shown, toasts, cues, raise, stop, owner, setup, ran, cover: (next: boolean) => { covered = next } }
 }
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
 const titles = (shown: readonly { notice: Notice }[]) => shown.map(({ notice }) => notice.title)
 
@@ -164,6 +193,34 @@ describe('asksOf', () => {
   it('is empty once the turn has settled', () => {
     expect(asksOf(ended)).toEqual([])
   })
+
+  it("gives an approval an Approve once and a Deny button, each with the card's answer for that choice", () => {
+    expect(asksOf(asking)[0]?.buttons).toEqual([{ label: 'Approve once', does: answer('once') }, { label: 'Deny', does: answer('deny') }])
+  })
+
+  it('offers only the choices Hermes offers for the approval', () => {
+    expect(labels(asksOf(offering(asking, ['deny', 'session']))[0])).toEqual(['Deny'])
+    expect(labels(asksOf(offering(asking, ['session', 'always']))[0])).toEqual([])
+  })
+
+  it('gives a question and a request no buttons', () => {
+    expect(asksOf(clarifying).map(labels)).toEqual([[]])
+    expect(asksOf(requesting(ended)).map(notice => [notice.body, labels(notice)])).toEqual([['Which folder?', []]])
+  })
+})
+
+describe('buttons', () => {
+  it('every notice but an approval carries none', () => {
+    const others = [
+      noticeOf(running, ended), processNotice(ended, processEnded(ended, 1)), ...creditsOf({ ...ended, interlude: [credit('credits.depleted', 5_000)] }),
+      ...jobNotices([job(null)], [job('2026-11-26T08:00:00')])
+    ]
+    const tested: Notice[] = []
+    testNotice({ notifier: { show: notice => void tested.push(notice) }, raise: () => {} })
+    expect([...others, ...tested].map(notice => [notice?.title, labels(notice)])).toEqual([
+      ['Hermes finished', []], ['Background task finished', []], ['Credit alert', []], ['Scheduled job finished', []], ['Test notification', []]
+    ])
+  })
 })
 
 describe('jobNotices', () => {
@@ -173,7 +230,7 @@ describe('jobNotices', () => {
 
   it('says a job finished once for each new run, and opens no chat', () => {
     expect(jobNotices([job(null)], [job('2026-11-26T08:00:00')])).toEqual([
-      { kind: 'job', key: 'digest 2026-11-26T08:00:00', opens: null, title: 'Scheduled job finished', body: 'Morning digest' }
+      { kind: 'job', key: 'digest 2026-11-26T08:00:00', opens: null, title: 'Scheduled job finished', body: 'Morning digest', buttons: [] }
     ])
     expect(jobNotices([job('2026-11-26T08:00:00')], [job('2026-11-26T08:00:00')])).toEqual([])
   })
@@ -231,7 +288,7 @@ describe('notify', () => {
     const { shown, toasts } = observe(stub.hermes, true)
     stub.publish(running)
     stub.publish(ended)
-    expect(toasts).toEqual([{ kind: 'reply', key: `${STORY} ${ended.history.at(-1)!.id}`, opens: STORY, title: 'Hermes finished', body: expect.stringMatching(/^Done\./) }])
+    expect(toasts).toEqual([{ kind: 'reply', key: `${STORY} ${ended.history.at(-1)!.id}`, opens: STORY, title: 'Hermes finished', body: expect.stringMatching(/^Done\./), buttons: [] }])
     expect(shown).toEqual([])
   })
 
@@ -463,6 +520,65 @@ describe('notify', () => {
     expect(ran).toEqual([])
   })
 
+  it('answers on a button press and leaves the window where it is', async () => {
+    const stub = stubHermes(OTHER)
+    const { shown, raise, ran } = observe(stub.hermes)
+    stub.publish(asking)
+    shown[0]!.press(shown[0]!.notice.buttons[0]!)
+    await settle()
+    expect(ran).toEqual([answer('once')])
+    expect(raise).not.toHaveBeenCalled()
+  })
+
+  it('raises the window and opens the chat when Hermes refuses the answer', async () => {
+    const stub = stubHermes(OTHER)
+    const { shown, raise, ran, owner } = observe(stub.hermes)
+    owner.run = (async (command: Command) => (ran.push(command), command.do === 'answer' ? { ok: false, refusal: { kind: 'stale', message: 'That question is no longer open.' } } : { ok: true, value: undefined })) as ConnectionOwner['run']
+    stub.publish(asking)
+    shown[0]!.press(shown[0]!.notice.buttons[1]!)
+    await settle()
+    expect(ran).toEqual([answer('deny'), { do: 'open', ref: { kind: 'chat', sessionId: STORY } }])
+    expect(raise).toHaveBeenCalledOnce()
+  })
+
+  it('raises the window and opens the chat when another client answered the approval first', async () => {
+    const stub = stubHermes(OTHER)
+    const { shown, raise, ran, owner } = observe(stub.hermes)
+    owner.run = (async (command: Command) => {
+      ran.push(command)
+      if (command.do === 'answer') stub.publish(answeredElsewhereIn(asking))
+      return { ok: true, value: undefined }
+    }) as ConnectionOwner['run']
+    stub.publish(asking)
+    shown[0]!.press(shown[0]!.notice.buttons[0]!)
+    await settle()
+    expect(ran).toEqual([answer('once'), { do: 'open', ref: { kind: 'chat', sessionId: STORY } }])
+    expect(raise).toHaveBeenCalledOnce()
+  })
+
+  it('sends nothing on a press from a connection that was replaced, and raises the window', async () => {
+    const old = stubHermes(OTHER)
+    const { shown, raise, owner, setup, ran } = observe(old.hermes)
+    old.publish(asking)
+    owner.hermes = stubHermes(OTHER).hermes
+    setup.set({ at: 'pinned' })
+    shown[0]!.press(shown[0]!.notice.buttons[0]!)
+    await settle()
+    expect(ran).toEqual([])
+    expect(raise).toHaveBeenCalledOnce()
+  })
+
+  it('answers on a press while the intro is in front', async () => {
+    const stub = stubHermes(OTHER)
+    const { shown, raise, ran, setup } = observe(stub.hermes, false, ON, DUE)
+    stub.publish(asking)
+    setup.set({ at: 'chat', live: live({ kind: 'local' }, 1) })
+    shown[0]!.press(shown[0]!.notice.buttons[0]!)
+    await settle()
+    expect(ran).toEqual([answer('once')])
+    expect(raise).not.toHaveBeenCalled()
+  })
+
   it('stops when told to', () => {
     const stub = stubHermes()
     const { shown, stop } = observe(stub.hermes)
@@ -508,7 +624,7 @@ describe('processNotice', () => {
 describe('creditsOf', () => {
   it('names each credit notice heard live and still shown, in the interlude or the running turn', () => {
     const between: Session = { ...ended, interlude: [credit('credits.depleted', 5_000), credit('credits.usage', null), credit('credits.restored', 6_000, 'cleared'), { ...credit('sign-in', 7_000) }] }
-    expect(creditsOf(between)).toEqual([{ kind: 'credits', key: `${STORY} credits.depleted 5000`, opens: STORY, title: 'Credit alert', body: '✕ Credit access paused · run /topup to top up' }])
+    expect(creditsOf(between)).toEqual([{ kind: 'credits', key: `${STORY} credits.depleted 5000`, opens: STORY, title: 'Credit alert', body: '✕ Credit access paused · run /topup to top up', buttons: [] }])
     if (running.run.state !== 'running') throw new Error('running')
     const during: Session = { ...running, run: { ...running.run, turn: { ...running.run.turn, items: [...running.run.turn.items, credit('credits.window.weekly', 8_000)] } } }
     expect(creditsOf(during).map(notice => notice.key)).toEqual([`${STORY} credits.window.weekly 8000`])
@@ -517,12 +633,82 @@ describe('creditsOf', () => {
 
 describe('testNotice', () => {
   it('shows one desktop alert through the notifier, and its click raises the window', () => {
-    const shown: { notice: Notice; click: () => void }[] = []
+    const shown: { notice: Notice; click: () => void; press: (button: NoticeButton) => void }[] = []
     const raise = vi.fn()
-    testNotice({ notifier: { show: (notice, click) => shown.push({ notice, click }) }, raise })
-    expect(shown.map(({ notice }) => notice)).toEqual([{ kind: 'test', key: 'test', opens: null, title: 'Test notification', body: expect.any(String) }])
+    testNotice({ notifier: { show: (notice, { click, press }) => shown.push({ notice, click, press }) }, raise })
+    expect(shown.map(({ notice }) => notice)).toEqual([{ kind: 'test', key: 'test', opens: null, title: 'Test notification', body: expect.any(String), buttons: [] }])
     shown[0]!.click()
     expect(raise).toHaveBeenCalledOnce()
+  })
+})
+
+class FakeNotification extends EventEmitter {
+  static readonly made: FakeNotification[] = []
+  static isSupported = () => true
+  constructor(readonly options: Electron.NotificationConstructorOptions) {
+    super()
+    FakeNotification.made.push(this)
+  }
+  show() {}
+}
+
+describe('desktopNotifier', () => {
+  afterEach(() => void FakeNotification.made.splice(0))
+  const shownBy = (notice: Notice) => {
+    const pressed: (NoticeButton | null)[] = []
+    desktopNotifier(FakeNotification as unknown as typeof Electron.Notification, () => false).show(notice, { click: () => void pressed.push(null), press: button => void pressed.push(button) })
+    return { shown: FakeNotification.made.at(-1)!, pressed }
+  }
+
+  it("shows a notice's buttons as actions, in order", () => {
+    expect(shownBy(asksOf(asking)[0]!).shown.options.actions).toEqual([{ type: 'button', text: 'Approve once' }, { type: 'button', text: 'Deny' }])
+  })
+
+  it('reports the pressed button by its place, and a click on the body as null', () => {
+    const approval = asksOf(asking)[0]!
+    const { shown, pressed } = shownBy(approval)
+    shown.emit('action', { actionIndex: 1 }, 1)
+    shown.emit('click')
+    expect(pressed).toEqual([approval.buttons[1], null])
+  })
+
+  it('ignores an action the notice has no button for', () => {
+    const { shown, pressed } = shownBy(asksOf(asking)[0]!)
+    shown.emit('action', { actionIndex: 2 }, 2)
+    expect(pressed).toEqual([])
+  })
+
+  it('passes no actions for a notice with no buttons', () => {
+    expect(shownBy(jobNotices([job(null)], [job('2026-11-26T08:00:00')])[0]!).shown.options.actions).toEqual([])
+  })
+})
+
+describe('recordingNotifier', () => {
+  const recorder = () => {
+    const file = join(tempDir('highwing-notices-'), 'notices.jsonl')
+    const notifier = recordingNotifier(file)
+    const lines = () => readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line) as unknown)
+    return { notifier, press: notifier.press, lines }
+  }
+
+  it('records the labels, and presses the named button of the newest notice with that title', async () => {
+    const { notifier, press, lines } = recorder()
+    const approval = asksOf(asking)[0]!
+    const pressed: string[] = []
+    notifier.show(approval, { click: () => {}, press: button => void pressed.push(`older ${button.label}`) })
+    notifier.show({ ...approval, key: 'newer' }, { click: () => {}, press: button => void pressed.push(`newer ${button.label}`) })
+    press('Approval needed', 'Deny')
+    expect(pressed).toEqual(['newer Deny'])
+    await expect.poll(() => lines()).toHaveLength(2)
+    expect(lines()).toContainEqual({ kind: 'approval', key: approval.key, opens: STORY, title: 'Approval needed', body: approval.body, buttons: ['Approve once', 'Deny'] })
+  })
+
+  it('throws for a title or a label it never recorded', async () => {
+    const { notifier, press, lines } = recorder()
+    notifier.show(asksOf(asking)[0]!, { click: () => {}, press: () => {} })
+    expect(() => press('Input needed', 'Deny')).toThrow(/Input needed/)
+    expect(() => press('Approval needed', 'Always allow')).toThrow(/Always allow/)
+    await expect.poll(() => lines()).toHaveLength(1)
   })
 })
 
