@@ -146,7 +146,7 @@ const ENTRY_WORDS = { todo: 'to do', doing: 'in progress', done: 'done', cancell
 
 interface Branch { readonly entry: PlanEntryView; readonly children: Branch[] }
 
-function branches(entries: readonly PlanEntryView[]): Branch[] {
+export function branches(entries: readonly PlanEntryView[]): Branch[] {
   const top: Branch[] = []
   const path: Branch[] = []
   for (const entry of entries) {
@@ -158,7 +158,7 @@ function branches(entries: readonly PlanEntryView[]): Branch[] {
   return top
 }
 
-function Entries({ rows }: { readonly rows: readonly Branch[] }) {
+export function Entries({ rows }: { readonly rows: readonly Branch[] }) {
   return rows.map(({ entry, children }) => (
     <li key={entry.key} className={entry.state === 'todo' ? undefined : entry.state}>
       <span className="item">

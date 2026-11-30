@@ -1,15 +1,24 @@
-import type { BackgroundProcess, CommandOutcome, ControlAction, ProcessId, SessionControl } from '@highwing/hermes/domain'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { BackgroundProcess, CommandOutcome, ControlAction, ProcessId, SessionControl, SessionId } from '@highwing/hermes/domain'
+import type { PlanView } from '@highwing/thread'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ICON } from '../chrome/icons'
 import { CopyButton } from '../chat/Copy'
+import { branches, Entries } from '../chat/Helpers'
+import { cx } from '../chat/Step'
+import { doingNow, usePlanLine, type PlanSource } from './plan-line'
 import { countsDown, goalParts, heartbeatParts, lastLines, loopParts, pressesOf, processChip, processesParts, processesWords, ranWords, tookWords, VERDICT_WORDS, type Card, type Press, type ProcessChip } from './stack'
 
 interface StatusStackProps {
+  readonly chat: SessionId
+  /** The chat's newest plan. undefined while the thread is not read yet. */
+  readonly plan: PlanSource | null | undefined
   readonly processes: readonly BackgroundProcess[]
   readonly control: SessionControl | null
   readonly disabled: boolean
   readonly onKill: (processId: ProcessId) => Promise<CommandOutcome>
   readonly onControl: (action: ControlAction) => Promise<CommandOutcome<string | null>>
+  /** Where focus goes when the plan line it was on goes away. */
+  readonly returnFocus: () => void
 }
 
 type Row = Card | 'processes'
@@ -55,6 +64,40 @@ function Panel({ title, parts, open, onToggle, live = false, children }: PanelPr
   )
 }
 
+interface PlanRowProps {
+  readonly plan: PlanView
+  readonly open: boolean
+  readonly live: boolean
+  readonly onToggle: () => void
+  readonly onHide: () => void
+  readonly returnFocus: () => void
+}
+
+function PlanRow({ plan, open, live, onToggle, onHide, returnFocus }: PlanRowProps) {
+  const list = useId()
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = box.current
+    return () => {
+      if (element?.contains(document.activeElement) === true) returnFocus()
+    }
+  }, [returnFocus])
+  const doing = doingNow(plan)
+  return (
+    <div ref={box} className={cx('panel', 'plan-line', open && 'open', live && 'live')}>
+      <button type="button" className="head" aria-expanded={open} {...(open ? { 'aria-controls': list } : {})} onClick={onToggle}>
+        <span className="title">Plan</span>
+        <span className="plan-line-bar" aria-hidden="true"><span style={{ width: `${plan.total === 0 ? 100 : Math.round((100 * plan.done) / plan.total)}%` }} /></span>
+        <span className="count">{plan.done} of {plan.total}</span>
+        {doing !== null && <span className="plan-line-doing">{doing.text}</span>}
+        <span className="chev" aria-hidden="true" />
+      </button>
+      <button type="button" className="plan-line-hide" aria-label="Hide plan" onClick={onHide}>Hide</button>
+      {open && <ul className="items plan-line-items" id={list} aria-label="Plan entries"><Entries rows={branches(plan.entries)} /></ul>}
+    </div>
+  )
+}
+
 const GLYPH: Readonly<Record<ProcessChip['is'], ReactNode>> = {
   running: <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />,
   done: <path d="M20 6 9 17l-5-5" />,
@@ -64,7 +107,7 @@ const GLYPH: Readonly<Record<ProcessChip['is'], ReactNode>> = {
   ended: <path d="M5 12h14" />
 }
 
-export function StatusStack({ processes, control, disabled, onKill, onControl }: StatusStackProps) {
+export function StatusStack({ chat, plan, processes, control, disabled, onKill, onControl, returnFocus }: StatusStackProps) {
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set())
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState<{ readonly card: Card; readonly press: Press } | null>(null)
@@ -76,6 +119,9 @@ export function StatusStack({ processes, control, disabled, onKill, onControl }:
   const heartbeat = control?.heartbeat ?? null
   const now = useNow(loop !== null && countsDown(loop))
   const off = disabled || sending
+  const planLine = usePlanLine(chat, plan)
+  const { line } = planLine
+  const planShown = plan && line.is !== 'none' && line.is !== 'hidden' ? { plan: plan.plan, live: plan.running, open: line.open } : null
 
   const toggle = (row: Row) => setOpen(held => flip(held, row))
   const toggleWhole = (id: ProcessId) => setWhole(held => flip(held, id))
@@ -123,7 +169,7 @@ export function StatusStack({ processes, control, disabled, onKill, onControl }:
 
   return (
     <>
-      {(processes.length > 0 || goal !== null || loop !== null || heartbeat !== null) && (
+      {(processes.length > 0 || goal !== null || loop !== null || heartbeat !== null || planShown !== null) && (
         <section className="status-stack" aria-label="Working beside the chat">
           {processes.length > 0 && (
             <Panel
@@ -186,6 +232,7 @@ export function StatusStack({ processes, control, disabled, onKill, onControl }:
               {presses('heartbeat', heartbeat.status)}
             </Panel>
           )}
+          {planShown !== null && <PlanRow {...planShown} onToggle={planLine.toggle} onHide={planLine.hide} returnFocus={returnFocus} />}
         </section>
       )}
       <p className={said?.refused ? 'stack-said err' : 'stack-said'} role="status">{said?.words}</p>

@@ -11,6 +11,7 @@ import { editingOf, type EditTarget } from '../composer/edit'
 import { FolderChip } from '../composer/FolderChip'
 import { ModelPicker } from '../composer/ModelPicker'
 import { QueuedStrip, type QueueControls, type QueuedRow } from '../composer/QueuedStrip'
+import { newestPlan } from '../composer/plan-line'
 import { StatusStack } from '../composer/StatusStack'
 import { ComputerCard } from '../computer/Computer'
 import { ThinkingPill } from '../composer/ThinkingPill'
@@ -69,6 +70,7 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
   const showWork = useTopic('showWork') ?? 'all'
   const [tick, wake] = useReducer((count: number) => count + 1, 0)
   const view = useMemo(() => (session === undefined ? null : threadView(session, { now: Date.now(), timeZone: TIME_ZONE })), [session, tick])
+  const plan = useMemo(() => newestPlan(view), [view])
   const closed = useClosedSides(id)
   const { cards, rows } = useMemo(() => sortSides(readOnly ? [] : session?.sides ?? [], closed), [readOnly, session?.sides, closed])
   const drawn = useTail(view, relays, rows)
@@ -440,8 +442,9 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
           stack={id !== null && session !== undefined && (
             <>
               <StatusStack
-                key={`stack-${id}`} processes={session.processes ?? NO_PROCESSES} control={session.control} disabled={!live}
+                key={`stack-${id}`} chat={id} plan={plan} processes={session.processes ?? NO_PROCESSES} control={session.control} disabled={!live}
                 onKill={processId => run({ do: 'killProcess', sessionId: id, processId })} onControl={action => run({ do: 'control', sessionId: id, action })}
+                returnFocus={returnFocus}
               />
               <QueuedStrip rows={queued} queue={queue} />
             </>

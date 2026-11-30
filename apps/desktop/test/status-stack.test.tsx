@@ -1,4 +1,4 @@
-import type { BackgroundProcess, Goal, Heartbeat, Loop, ProcessId } from '@highwing/hermes/domain'
+import type { BackgroundProcess, Goal, Heartbeat, Loop, ProcessId, SessionId } from '@highwing/hermes/domain'
 import { loadFixture, playToEnd } from '@highwing/hermes/testing'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -19,7 +19,10 @@ const HEARTBEAT: Heartbeat = { prompt: 'Any news?', status: 'active', everyS: 18
 const NOW = 1_800_000_000_000
 
 const draw = (more: Partial<Parameters<typeof StatusStack>[0]>) => renderToStaticMarkup((
-  <StatusStack processes={[]} control={null} disabled={false} onKill={() => new Promise(() => {})} onControl={() => new Promise(() => {})} {...more} />
+  <StatusStack
+    chat={'s-stack' as SessionId} plan={null} processes={[]} control={null} disabled={false}
+    onKill={() => new Promise(() => {})} onControl={() => new Promise(() => {})} returnFocus={() => {}} {...more}
+  />
 ))
 
 describe('the status stack', () => {
