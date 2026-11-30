@@ -377,6 +377,15 @@ button.file-open:hover { color: var(--signal); text-decoration: underline; text-
 .link-menu { position: absolute; z-index: 1; top: calc(100% + 2px); left: 0; display: flex; flex-direction: column; min-width: 150px; padding: 3px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--sheet); box-shadow: var(--shadow-2); font: 400 var(--text-sm)/1.5 var(--sans); white-space: nowrap; }
 .link-menu button { padding: 5px 10px; border: 0; border-radius: var(--radius-xs); background: none; text-align: left; }
 .link-menu button:hover { background: var(--signal-soft); }
+.link-card { position: fixed; top: 0; left: 0; z-index: 6; display: grid; gap: 3px; box-sizing: border-box; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 8px 11px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--sheet); box-shadow: var(--shadow-2); color: var(--ink); font: 400 var(--text-sm)/1.45 var(--sans); }
+.link-card-title, .link-card-url { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.link-card-title { font-weight: 500; }
+.link-card-url { color: var(--graphite); }
+.link-card-site { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--graphite); font-size: var(--text-xs); }
+.link-card-site > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-card-site img { flex: none; width: 14px; height: 14px; object-fit: contain; }
+.link-card-host { flex: none; max-width: 60%; }
+.link-card-host::before { content: "·"; margin-right: 6px; }
 /* A picture draws at most the thread's width. Its slot holds a 16:9 block until the bytes arrive. */
 .pic, .pic-slot { display: block; width: fit-content; max-width: 100%; }
 .pic { padding: 0; border: 0; border-radius: var(--radius-sm); background: none; line-height: 0; cursor: zoom-in; }
@@ -1794,7 +1803,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
   .preview-rows { border-top: 1px solid CanvasText; }
   .computer-control, .computer-card button { border: 1px solid CanvasText; }
   .computer-live[data-live="live"][data-control="you"] { background: Highlight; }
-  .link-menu { border: 1px solid CanvasText; }
+  .link-menu, .link-card { border: 1px solid CanvasText; }
 }
 .shortcut-sheet { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--rule); border-radius: var(--radius-md); background: var(--sheet); color: var(--ink); font: var(--text-md)/1.45 var(--sans); }
 .shortcut-sheet::backdrop { background: var(--scrim); }

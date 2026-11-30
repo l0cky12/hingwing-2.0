@@ -15,6 +15,7 @@ export interface Size { readonly width: number; readonly height: number }
 export type Anchor =
   | { readonly at: 'point'; readonly x: number; readonly y: number }
   | { readonly at: 'under'; readonly right: number; readonly top: number; readonly bottom: number }
+  | { readonly at: 'line'; readonly left: number; readonly top: number; readonly bottom: number }
 
 export const GAP = 2
 export const EDGE = 8
@@ -30,7 +31,7 @@ const fits = (start: number, length: number, room: number) => start + length <= 
 export function placeMenu(anchor: Anchor, menu: Size, window: Size): { readonly left: number; readonly top: number } {
   const [left, top] = anchor.at === 'point'
     ? [fits(anchor.x, menu.width, window.width) ? anchor.x : anchor.x - menu.width, fits(anchor.y, menu.height, window.height) ? anchor.y : anchor.y - menu.height]
-    : [anchor.right - menu.width, fits(anchor.bottom + GAP, menu.height, window.height) ? anchor.bottom + GAP : anchor.top - GAP - menu.height]
+    : [anchor.at === 'line' ? anchor.left : anchor.right - menu.width, fits(anchor.bottom + GAP, menu.height, window.height) ? anchor.bottom + GAP : anchor.top - GAP - menu.height]
   return {
     left: clamp(left, EDGE, window.width - menu.width - EDGE),
     top: clamp(top, EDGE, window.height - menu.height - EDGE)

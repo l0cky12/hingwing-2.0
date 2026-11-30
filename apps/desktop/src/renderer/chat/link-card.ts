@@ -1,0 +1,55 @@
+import type { CommandOutcome } from '@highwing/hermes/domain'
+import type { LinkPreview } from '../../ipc-contract'
+
+export const SHOW_AFTER_MS = 350
+export const HIDE_AFTER_MS = 150
+
+export type Drawn = Exclude<LinkPreview, { s: 'off' }>
+
+export type CardIntent =
+  | { readonly phase: 'rest' | 'waiting' | 'asking' | 'dismissed'; readonly over: boolean; readonly focused: boolean }
+  | { readonly phase: 'shown'; readonly over: boolean; readonly focused: boolean; readonly drawn: Drawn }
+  | { readonly phase: 'leaving'; readonly over: false; readonly focused: false; readonly drawn: Drawn }
+
+export type CardPhase = CardIntent['phase']
+export type CardEvent = 'enter' | 'leave' | 'focus' | 'blur' | 'elapsed' | 'dismiss' | { readonly answer: LinkPreview }
+
+export const AT_REST: CardIntent = { phase: 'rest', over: false, focused: false }
+
+export function cardStep(held: CardIntent, event: CardEvent): CardIntent {
+  if (typeof event === 'object') {
+    if (held.phase !== 'asking') return held
+    const { over, focused } = held
+    return event.answer.s === 'off' ? { phase: 'dismissed', over, focused } : { phase: 'shown', over, focused, drawn: event.answer }
+  }
+  if (event === 'elapsed') {
+    if (held.phase === 'waiting') return { ...held, phase: 'asking' }
+    return held.phase === 'leaving' ? AT_REST : held
+  }
+  if (event === 'dismiss') return held.over || held.focused ? { phase: 'dismissed', over: held.over, focused: held.focused } : AT_REST
+  const over = event === 'enter' || (event !== 'leave' && held.over)
+  const focused = event === 'focus' || (event !== 'blur' && held.focused)
+  if (over === held.over && focused === held.focused) return held
+  const on = over || focused
+  switch (held.phase) {
+    case 'rest': return { phase: 'waiting', over, focused }
+    case 'waiting':
+    case 'asking':
+    case 'dismissed': return on ? { phase: held.phase, over, focused } : AT_REST
+    case 'shown':
+    case 'leaving': return on ? { phase: 'shown', over, focused, drawn: held.drawn } : { phase: 'leaving', over: false, focused: false, drawn: held.drawn }
+  }
+}
+
+export const waitOf = (phase: CardPhase): number | null => (phase === 'waiting' ? SHOW_AFTER_MS : phase === 'leaving' ? HIDE_AFTER_MS : null)
+
+export const drawnOf = (intent: CardIntent): Drawn | null => ('drawn' in intent ? intent.drawn : null)
+
+export async function askPreview(href: string, ask: (url: string) => Promise<CommandOutcome<LinkPreview>>): Promise<LinkPreview> {
+  try {
+    const outcome = await ask(href)
+    return outcome.ok ? outcome.value : { s: 'failed' }
+  } catch {
+    return { s: 'failed' }
+  }
+}

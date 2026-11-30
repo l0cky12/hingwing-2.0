@@ -558,6 +558,13 @@ describe('validators', () => {
     ['a show-work pick that names no level', { do: 'setShowWork' }],
     ['a spell-check pick that is no boolean', { do: 'setSpellCheck', spellCheck: 'false' }],
     ['a spell-check pick that names no choice', { do: 'setSpellCheck' }],
+    ['a link-previews pick that is no boolean', { do: 'setLinkPreviews', linkPreviews: 'false' }],
+    ['a link-previews pick that names no choice', { do: 'setLinkPreviews' }],
+    ['a link preview of no link', { do: 'linkPreview' }],
+    ['a link preview of a link that is no text', { do: 'linkPreview', url: 7 }],
+    ['a link preview of a mail link', { do: 'linkPreview', url: 'mailto:someone@example.com' }],
+    ['a link preview of a file', { do: 'linkPreview', url: 'file:///etc/hostname' }],
+    ['a link preview of a link longer than any reply holds', { do: 'linkPreview', url: `https://example.com/${'a'.repeat(2048)}` }],
     ['an appearance pick that names no appearance', { do: 'setAppearance' }],
     ['an appearance with a font size out of range', { do: 'setAppearance', appearance: { ...DEFAULT_APPEARANCE, fonts: { ...DEFAULT_APPEARANCE.fonts, code: { family: null, size: 400 } } } }],
     ['a rename with AI of no chat', { do: 'retitle' }],
@@ -675,6 +682,14 @@ describe('validators', () => {
     expect(parseCommand({ do: 'setSpellCheck', spellCheck, extra: 1 })).toEqual({ do: 'setSpellCheck', spellCheck })
   })
 
+  it.each([true, false])('keep link previews set to %s', linkPreviews => {
+    expect(parseCommand({ do: 'setLinkPreviews', linkPreviews, extra: 1 })).toEqual({ do: 'setLinkPreviews', linkPreviews })
+  })
+
+  it('keep the link a preview is asked for', () => {
+    expect(parseCommand({ do: 'linkPreview', url: 'https://example.com/a#b', extra: 1 })).toEqual({ do: 'linkPreview', url: 'https://example.com/a#b' })
+  })
+
   it('keep a snooze and a wake', () => {
     expect(parseCommand({ do: 'snooze', sessionId: 's1', until: 1_800_000_000_000, extra: 1 })).toEqual({ do: 'snooze', sessionId: 's1', until: 1_800_000_000_000 })
     expect(parseCommand({ do: 'snooze', sessionId: 's1', until: null })).toEqual({ do: 'snooze', sessionId: 's1', until: null })
@@ -700,10 +715,10 @@ describe('validators', () => {
     expect(Object.keys(validators).sort()).toEqual([
       'accountUsage', 'addToolServer', 'answer', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkTarget', 'checkpointDiff',
       'checkpoints', 'closePreview', 'completePath', 'compress', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
-      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
+      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setKeyBindings', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
       'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
@@ -855,6 +870,8 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const sendKey = feed<SendKey>('enter')
   const showWork = feed<ShowWork>('all')
   const spellCheck = feed(true)
+  const linkPreviews = feed(true)
+  const linksAsked: string[] = []
   const snoozes = feed<Snoozes>({})
   const notices = feed<Notices>({ enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true })
   const sounds = feed<Sounds>({ muted: false, cue: 'chime' })
@@ -875,12 +892,13 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     (ownerOf ?? (held => pinnedConnection(held, call, HEARD, NO_FILES)))(hermes), ipc, url => url.startsWith('app://'), opener, { load: async (request, context) => (loaded.push({ request, context }), { ok: false }) },
     { keep: draft => void kept.push(draft), load: async () => stored }, pane,
     { pick: async (bot, live) => (picked.push(bot), lives.push(live), { ok: true, value: 'cancelled' }), choose: async () => (picked.push('chosen'), { ok: true, value: PICTURE }) },
-    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, keyBindings, onClose, appearance },
+    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, snoozes, notices, sounds, keyBindings, onClose, appearance },
     { intro, apply: async (event: IntroEvent) => intro.set(nextIntro(intro.get(), event)) },
     { read: async () => ({ ok: true, value: CATALOG }) },
     { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
     { toasts: { ...toasts, dismiss: id => void dismissed.push(id) }, cue, chatCovered: covered, test: () => void tests++ },
-    { open: chat => void popped.push(chat) }
+    { open: chat => void popped.push(chat) },
+    { read: async url => (linksAsked.push(url), { s: 'failed' }) }
   )
   const setCatalog = (next: SlashCatalog) => {
     catalog = next
@@ -900,7 +918,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
   }
 }
 
@@ -944,7 +962,7 @@ describe('serveWindows', () => {
 
   it('serves every app topic a full value from its own feed, and nothing for a name that is no topic', () => {
     const { listeners, pushes, event } = harness()
-    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
+    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
     const watch = listeners.get(CHANNEL.watch)!
     Object.keys(served).forEach((name, id) => watch(event(), id, name))
     expect(pushes).toEqual(Object.entries(served).map(([name, full]) => ({ topic: name, rev: 1, full })))
@@ -1057,6 +1075,7 @@ describe('serveWindows', () => {
     { topic: 'showWork', verb: 'setShowWork', key: 'showWork', was: 'all', picked: 'replies', unknown: 'nothing' },
     { topic: 'spellCheck', verb: 'setSpellCheck', key: 'spellCheck', was: true, picked: false, unknown: 'no' },
     { topic: 'keyBindings', verb: 'setKeyBindings', key: 'keyBindings', was: NO_BINDINGS, picked: PALETTE_ON_L, unknown: { palette: { mod: 'super', shift: false, key: 'l' } } },
+    { topic: 'linkPreviews', verb: 'setLinkPreviews', key: 'linkPreviews', was: true, picked: false, unknown: 'no' },
     { topic: 'appearance', verb: 'setAppearance', key: 'appearance', was: DEFAULT_APPEARANCE, picked: { ...DEFAULT_APPEARANCE, chatWidth: 'wide' }, unknown: { ...DEFAULT_APPEARANCE, chatWidth: 'vast' } }
   ] as const)('sets the $topic a trusted window picks and pushes it, and never passes it to Hermes', async ({ topic, verb, key, was, picked, unknown }) => {
     vi.useFakeTimers()
@@ -1070,6 +1089,19 @@ describe('serveWindows', () => {
     await expect(run(event(), { do: verb, [key]: picked })).resolves.toEqual({ ok: true, value: undefined })
     expect(shown[topic].get()).toBe(picked)
     expect(pushes).toEqual([{ topic, rev: 1, full: was }, { topic, rev: 2, full: picked }])
+    expect(commands).toEqual([])
+  })
+
+  it('asks for the preview of a web link a trusted window names, and of nothing else', async () => {
+    const { handlers, event, commands, linksAsked } = harness()
+    const run = handlers.get(CHANNEL.run)!
+    await expect(run(event('https://example.com/'), { do: 'linkPreview', url: 'https://example.com/a' })).resolves.toMatchObject({ ok: false, refusal: { kind: 'rejected' } })
+    for (const url of ['file:///etc/hostname', 'highwing-inline://page/x', 'mailto:a@b.c', `https://example.com/${'a'.repeat(2048)}`]) {
+      await expect(run(event(), { do: 'linkPreview', url })).resolves.toMatchObject({ ok: false, refusal: { kind: 'rejected' } })
+    }
+    expect(linksAsked).toEqual([])
+    await expect(run(event(), { do: 'linkPreview', url: 'https://example.com/a' })).resolves.toEqual({ ok: true, value: { s: 'failed' } })
+    expect(linksAsked).toEqual(['https://example.com/a'])
     expect(commands).toEqual([])
   })
 
@@ -1150,6 +1182,7 @@ describe('serveWindows', () => {
 
     await expect(run(event(), { do: 'closePreview' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'pluginCatalog' }, 1), 'the catalog comes from the web, whichever Hermes is live').resolves.toEqual({ ok: true, value: CATALOG })
+    await expect(run(event(), { do: 'linkPreview', url: 'https://example.com/' }, 1), 'a link preview comes from the web, whichever Hermes is live').resolves.toEqual({ ok: true, value: { s: 'failed' } })
     await expect(run(event(), { do: 'setMode', mode: 'bots' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setTheme', theme: 'light' }, 1)).resolves.toEqual({ ok: true, value: undefined })
     await expect(run(event(), { do: 'setNotice', kind: 'reply', on: false }, 1)).resolves.toEqual({ ok: true, value: undefined })

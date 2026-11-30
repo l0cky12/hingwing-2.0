@@ -1,0 +1,250 @@
+import { isWebPage, type IconType, type LinkPreview } from '../ipc-contract'
+import { sniff } from './images'
+import { readUpTo, webGet, type WebGet } from './web-get'
+
+export const HEAD_CAP = 256 * 1024
+export const ICON_CAP = 128 * 1024
+export const PAGES_KEPT = 200
+export const ICONS_KEPT = 100
+export const KEEP_MS = 30 * 60_000
+export const MISS_KEEP_MS = 60_000
+const PAGE_TIMEOUT_MS = 5_000
+const ICON_TIMEOUT_MS = 2_500
+const TITLE_MAX = 200
+const SITE_MAX = 80
+const ICONS_TRIED = 2
+
+export interface LinkCardDeps {
+  readonly get: WebGet
+  enabled(): boolean
+  now(): number
+  readonly pageTimeoutMs: number
+  readonly iconTimeoutMs: number
+}
+
+export interface LinkCards {
+  /** The preview of an http or https URL. Never rejects. With the setting off it answers `off` and makes no request. */
+  read(url: string): Promise<LinkPreview>
+}
+
+type Page = Extract<LinkPreview, { s: 'page' }>
+type Icon = NonNullable<Page['icon']>
+interface PageFacts { readonly title: string | null; readonly site: string | null; readonly host: string; readonly icons: readonly string[] }
+
+const OFF: LinkPreview = { s: 'off' }
+const FAILED: LinkPreview = { s: 'failed' }
+
+function kept<T>(cap: number, now: () => number, load: (key: string) => Promise<T | null>): (key: string) => Promise<T | null> {
+  // A Map iterates in insertion order, so deleting and setting again on each ask keeps the least recently asked first.
+  const held = new Map<string, { readonly at: number; readonly value: T | null }>()
+  const flying = new Map<string, Promise<T | null>>()
+  return key => {
+    const hit = held.get(key)
+    if (hit !== undefined && now() - hit.at < (hit.value === null ? MISS_KEEP_MS : KEEP_MS)) {
+      held.delete(key)
+      held.set(key, hit)
+      return Promise.resolve(hit.value)
+    }
+    const running = flying.get(key)
+    if (running !== undefined) return running
+    const loading = load(key).then(value => {
+      flying.delete(key)
+      held.delete(key)
+      held.set(key, { at: now(), value })
+      for (const oldest of held.keys()) {
+        if (held.size <= cap) break
+        held.delete(oldest)
+      }
+      return value
+    })
+    flying.set(key, loading)
+    return loading
+  }
+}
+
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T | null>): Promise<T | null> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ms)
+  try {
+    return await run(controller.signal)
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+    controller.abort()
+  }
+}
+
+const NAMED: Readonly<Record<string, string>> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', middot: '·', bull: '•',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', copy: '©', reg: '®', trade: '™'
+}
+
+function decodeEntities(raw: string): string {
+  return raw.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8}));/gi, (whole, decimal?: string, hex?: string, name?: string) => {
+    if (name !== undefined) return NAMED[name.toLowerCase()] ?? whole
+    const point = decimal !== undefined ? Number(decimal) : parseInt(hex!, 16)
+    return point > 0 && point <= 0x10ffff && (point < 0xd800 || point > 0xdfff) ? String.fromCodePoint(point) : '\uFFFD'
+  })
+}
+
+const SPOOFING_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+
+function clean(raw: string | undefined, max: number): string | null {
+  if (raw === undefined) return null
+  const flat = decodeEntities(raw).replace(SPOOFING_CHARACTERS, ' ').replace(/\s+/g, ' ').trim()
+  return flat === '' ? null : [...flat].slice(0, max).join('')
+}
+
+const SPACE = /\s/
+const NAME_END = /[\s"'<>/=]/
+const BARE_END = /[\s>]/
+
+/** Every scan here moves forward only, so a hostile head costs time linear in its length. The work is synchronous in main, where no timeout can stop it. */
+function attributesOf(tag: string): ReadonlyMap<string, string> {
+  const found = new Map<string, string>()
+  const end = tag.length
+  let at = tag.search(/[\s/>]/)
+  while (at >= 0 && at < end) {
+    while (at < end && (SPACE.test(tag[at]!) || tag[at] === '/')) at++
+    if (at >= end || tag[at] === '>') break
+    const nameAt = at
+    while (at < end && !NAME_END.test(tag[at]!)) at++
+    if (at === nameAt) {
+      at++
+      continue
+    }
+    const name = tag.slice(nameAt, at).toLowerCase()
+    while (at < end && SPACE.test(tag[at]!)) at++
+    let value = ''
+    if (tag[at] === '=') {
+      at++
+      while (at < end && SPACE.test(tag[at]!)) at++
+      const quote = tag[at]
+      if (quote === '"' || quote === "'") {
+        const close = tag.indexOf(quote, at + 1)
+        const stop = close < 0 ? end : close
+        value = tag.slice(at + 1, stop)
+        at = stop + 1
+      } else {
+        const valueAt = at
+        while (at < end && !BARE_END.test(tag[at]!)) at++
+        value = tag.slice(valueAt, at)
+      }
+    }
+    if (!found.has(name)) found.set(name, value)
+  }
+  return found
+}
+
+function tagsOf(head: string, name: string): ReadonlyMap<string, string>[] {
+  const found: ReadonlyMap<string, string>[] = []
+  const opener = new RegExp(`<${name}[\\s/>]`, 'gi')
+  for (let open = opener.exec(head); open !== null; open = opener.exec(head)) {
+    const close = head.indexOf('>', open.index + 1)
+    if (close < 0) break
+    found.push(attributesOf(head.slice(open.index, close + 1)))
+    opener.lastIndex = close + 1
+  }
+  return found
+}
+
+function titleOf(head: string): string | undefined {
+  const open = /<title[\s>]/i.exec(head)
+  const start = open === null ? -1 : head.indexOf('>', open.index + 1)
+  if (start < 0) return undefined
+  const closer = /<\/title[\s>]/gi
+  closer.lastIndex = start + 1
+  const close = closer.exec(head)
+  return close === null ? undefined : head.slice(start + 1, close.index)
+}
+
+const isSvg = (href: string, type: string | undefined) => type?.trim().toLowerCase() === 'image/svg+xml' || /\.svgz?$/i.test(URL.parse(href)?.pathname ?? '')
+
+function headOf(html: string, base: string): Omit<PageFacts, 'host'> {
+  const body = html.search(/<body[\s>]/i)
+  const head = html
+    .slice(0, body < 0 ? undefined : body)
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .replace(/<(script|style|noscript|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
+  const metas = tagsOf(head, 'meta')
+  const meta = (property: string) => metas.find(tag => (tag.get('property') ?? tag.get('name'))?.toLowerCase() === property)?.get('content')
+  const titled = titleOf(head)
+  const declared = tagsOf(head, 'link')
+    .filter(tag => (tag.get('rel') ?? '').toLowerCase().split(/\s+/).some(rel => rel === 'icon' || rel === 'apple-touch-icon'))
+    .map(tag => ({ href: URL.parse(decodeEntities(tag.get('href') ?? '').trim(), base)?.href, type: tag.get('type') }))
+    .filter((icon): icon is { href: string; type: string | undefined } => icon.href !== undefined && isWebPage(icon.href) && !isSvg(icon.href, icon.type))
+    .map(icon => icon.href)
+  const favicon = new URL('/favicon.ico', base).href
+  return {
+    title: clean(titled, TITLE_MAX) ?? clean(meta('og:title'), TITLE_MAX),
+    site: clean(meta('og:site_name'), SITE_MAX),
+    icons: [...new Set([...declared, favicon])].slice(0, ICONS_TRIED)
+  }
+}
+
+function decoderFor(label: string | undefined): TextDecoder {
+  try {
+    return new TextDecoder(label?.trim() || 'utf-8', { fatal: false })
+  } catch {
+    return new TextDecoder('utf-8', { fatal: false })
+  }
+}
+
+function textOf(bytes: Uint8Array, contentType: string | null): string {
+  const named = /;\s*charset\s*=\s*"?([\w.:-]+)/i.exec(contentType ?? '')?.[1]
+  const early = new TextDecoder('latin1').decode(bytes.subarray(0, 1024))
+  const meta = /<meta\b[^>]*?charset\s*=\s*["']?([\w.:-]+)/i.exec(early)?.[1]
+  return decoderFor(named ?? meta).decode(bytes)
+}
+
+function sniffIcon(bytes: Uint8Array): IconType | null {
+  if (bytes.length >= 6 && bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0 && (bytes[4]! | bytes[5]!) !== 0) return 'image/x-icon'
+  return sniff(bytes)
+}
+
+const HTML = /^\s*(?:text\/html|application\/xhtml\+xml)\s*(?:;|$)/i
+const ok = (status: number) => status >= 200 && status <= 299
+
+function withoutFragment(url: string): string {
+  const parsed = new URL(url)
+  parsed.hash = ''
+  return parsed.href
+}
+
+export function linkCards(deps: LinkCardDeps): LinkCards {
+  const gatedGet: WebGet = (url, signal) => (deps.enabled() ? deps.get(url, signal) : Promise.reject(new Error('Link previews are off')))
+
+  const pages = kept<PageFacts>(PAGES_KEPT, deps.now, url => within(deps.pageTimeoutMs, async signal => {
+    const reply = await gatedGet(url, signal)
+    if (!ok(reply.status) || !HTML.test(reply.contentType ?? '')) return null
+    const { bytes } = await readUpTo(reply.body, HEAD_CAP)
+    return { ...headOf(textOf(bytes, reply.contentType), reply.url), host: new URL(reply.url).host.replace(/^www\./, '') }
+  }))
+
+  const icons = kept<Icon>(ICONS_KEPT, deps.now, url => within(deps.iconTimeoutMs, async signal => {
+    const reply = await gatedGet(url, signal)
+    if (!ok(reply.status)) return null
+    const { bytes, whole } = await readUpTo(reply.body, ICON_CAP)
+    const type = whole ? sniffIcon(bytes) : null
+    return type && { type, bytes }
+  }))
+
+  return {
+    async read(url) {
+      if (!deps.enabled()) return OFF
+      const facts = await pages(withoutFragment(url))
+      if (facts === null) return deps.enabled() ? FAILED : OFF
+      let icon: Icon | null = null
+      for (const candidate of facts.icons) {
+        icon = await icons(candidate)
+        if (icon !== null) break
+      }
+      return deps.enabled() ? { s: 'page', title: facts.title, site: facts.site, host: facts.host, icon } : OFF
+    }
+  }
+}
+
+export function desktopLinkCardDeps(net: Pick<Electron.Net, 'request'>, allowed: (url: string) => boolean, enabled: () => boolean): LinkCardDeps {
+  return { get: webGet(net, allowed), enabled, now: Date.now, pageTimeoutMs: PAGE_TIMEOUT_MS, iconTimeoutMs: ICON_TIMEOUT_MS }
+}

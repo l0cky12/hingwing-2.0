@@ -13,6 +13,7 @@ import type { ChatWindows } from './chat-windows'
 import type { ConnectionOwner } from './connection'
 import type { IntroOwner } from './intro'
 import type { LibraryOwner } from './library'
+import type { LinkCards } from './link-cards'
 import type { PluginCatalog } from './plugin-catalog'
 import type { DraftStore } from './drafts'
 import { openablePath, type Opener } from './files'
@@ -60,7 +61,7 @@ const NEVER: Source = () => () => {}
 /** The pane's side of a window: its topic, its commands, and the files a window previews. */
 export type PreviewOwner = Pick<PreviewPane, 'preview' | 'show' | 'run'>
 type Shown<T> = Pick<PreferenceStore<T>, 'get' | 'subscribe' | 'set'>
-export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
+export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly linkPreviews: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
 /** What main shows of its notices inside the window, and the test alert Settings sends. */
 export interface Alerts {
   readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss'>
@@ -85,6 +86,7 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   sendKey: ({ preferences }) => current(preferences.sendKey),
   showWork: ({ preferences }) => current(preferences.showWork),
   spellCheck: ({ preferences }) => current(preferences.spellCheck),
+  linkPreviews: ({ preferences }) => current(preferences.linkPreviews),
   snoozes: ({ preferences }) => current(preferences.snoozes),
   notices: ({ preferences }) => current(preferences.notices),
   sounds: ({ preferences }) => current(preferences.sounds),
@@ -201,7 +203,8 @@ export function serveWindows(
   owner: ConnectionOwner, ipc: IpcMainLike, isAppUrl: (url: string) => boolean, opener: Opener, images: ImageLoader, drafts: Pick<DraftStore, 'keep' | 'load'>,
   pane: PreviewOwner, pictures: Pictures, attaching: Attaching,
   saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts,
-  chats: Pick<ChatWindows, 'open'>
+  chats: Pick<ChatWindows, 'open'>,
+  previews: LinkCards
 ): { dispose(): void } {
   const windows = new Map<number, Map<number, Served>>()
   const owners: Owners = { owner, pane, preferences, intro, alerts }
@@ -274,6 +277,10 @@ export function serveWindows(
       preferences.spellCheck.set(command.spellCheck)
       return DONE
     }
+    if (command.do === 'setLinkPreviews') {
+      preferences.linkPreviews.set(command.linkPreviews)
+      return DONE
+    }
     if (command.do === 'setAppearance') {
       preferences.appearance.set(command.appearance)
       return DONE
@@ -319,6 +326,7 @@ export function serveWindows(
       return DONE
     }
     if (command.do === 'pluginCatalog') return catalog.read()
+    if (command.do === 'linkPreview') return { ok: true, value: await previews.read(command.url) }
     if (!isSetupCommand(command) && epoch !== epochOf(owner.setup.get())) return OTHER_CONNECTION
     if (isLibraryCommand(command)) return library.run(command, () => epoch === epochOf(owner.setup.get()))
     if (command.do === 'popOut') {
