@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { BotId, SessionId } from '@highwing/hermes/domain'
-import { ACCENT, LAST_BOTS, MODE, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import { ACCENT, KEY_BINDINGS, LAST_BOTS, MODE, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 
 const text = (value: unknown) => JSON.stringify(value)
@@ -216,6 +216,30 @@ describe('the sounds.json preference', () => {
     for (const sounds of [{ muted: 'yes', cue: 'bell' }, { muted: true, cue: 'gong' }, { muted: true }, { muted: true, cue: 'bell', volume: 3 }, null]) {
       expect(readPreference(SOUNDS, text({ version: 1, sounds })), JSON.stringify(sounds)).toEqual({ muted: false, cue: 'chime' })
     }
+  })
+})
+
+describe('the key-bindings.json preference', () => {
+  const PALETTE_ON_L = { palette: { mod: 'command', shift: false, key: 'l' }, addSelection: null } as const
+
+  it('reads the bindings this build wrote, and none from a file holding one it cannot read', () => {
+    expect(readPreference(KEY_BINDINGS, text({ version: 1, keyBindings: PALETTE_ON_L }))).toEqual(PALETTE_ON_L)
+    for (const keyBindings of [
+      { launch: { mod: 'command', shift: false, key: 'l' } }, { palette: { mod: 'super', shift: false, key: 'l' } }, { palette: { mod: 'command', shift: 'yes', key: 'l' } },
+      { palette: { mod: 'command', shift: false, key: '' } }, { palette: { mod: 'command', shift: false, key: 'x'.repeat(33) } }, { palette: { mod: 'command', shift: false } },
+      { palette: { mod: 'command', shift: false, key: 'l', extra: 1 } }, { palette: 'ctrl+l' }, ['palette'], null
+    ]) {
+      expect(readPreference(KEY_BINDINGS, text({ version: 1, keyBindings })), JSON.stringify(keyBindings)).toEqual({})
+    }
+  })
+
+  it('starts with none, and the next launch starts with the bindings kept', async () => {
+    const dir = emptyDir()
+    const store = await preferenceStore(dir, KEY_BINDINGS)
+    expect(store.get()).toEqual({})
+    store.set(PALETTE_ON_L)
+    await store.settled()
+    expect((await preferenceStore(dir, KEY_BINDINGS)).get()).toEqual(PALETTE_ON_L)
   })
 })
 

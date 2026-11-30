@@ -226,7 +226,7 @@ export type LibraryCommand =
 const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibrary: true, previewLibraryItem: true, saveLibraryItem: true }
 export const isLibraryCommand = (command: AppCommand): command is LibraryCommand => Object.hasOwn(LIBRARY_VERBS, command.do)
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -235,7 +235,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -275,13 +275,14 @@ export interface AppTopics {
   readonly toasts: readonly Toast[]
   /** Goes up each time a turn finishes with sounds on. A window plays the completion cue when it rises. */
   readonly cue: number
+  readonly keyBindings: KeyBindings
   readonly onClose: OnClose
   readonly appearance: Appearance
   readonly intro: Intro
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -1013,6 +1014,7 @@ export const validators: Validators = {
   dismissToast: raw => (Number.isSafeInteger(raw.id) ? { do: 'dismissToast', id: raw.id as number } : null),
   coverChat: raw => (typeof raw.covered === 'boolean' ? { do: 'coverChat', covered: raw.covered } : null),
   setSounds: raw => (isSoundsChange(raw.sounds) ? { do: 'setSounds', sounds: { ...(raw.sounds.muted === undefined ? {} : { muted: raw.sounds.muted }), ...(raw.sounds.cue === undefined ? {} : { cue: raw.sounds.cue }) } } : null),
+  setKeyBindings: raw => (isKeyBindings(raw.keyBindings) ? { do: 'setKeyBindings', keyBindings: raw.keyBindings } : null),
   setAppearance: raw => (isAppearance(raw.appearance) ? { do: 'setAppearance', appearance: raw.appearance } : null)
 }
 

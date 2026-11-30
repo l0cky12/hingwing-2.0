@@ -3,7 +3,7 @@ import type { BotId } from '@highwing/hermes/domain'
 import { open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE, isAppearance, type Appearance } from '../appearance'
-import { isAccent, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
+import { isAccent, isKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
 import { feed } from './connection'
 
 export interface Preference<T, Missing = T> {
@@ -43,6 +43,7 @@ export const LAST_BOTS: Preference<LastBots> = {
   fallback: {}
 }
 export const SOUNDS: Preference<Sounds> = { file: 'sounds.json', key: 'sounds', is: isSounds, fallback: { muted: false, cue: 'chime' } }
+export const KEY_BINDINGS: Preference<KeyBindings> = { file: 'key-bindings.json', key: 'keyBindings', is: isKeyBindings, fallback: {} }
 
 /** The snoozes after one snooze or wake. A snooze whose time has passed is dropped, so the file never grows with chats long awake. */
 export function snoozed(held: Snoozes, { sessionId, until }: Omit<SnoozeCommand, 'do'>, now: number): Snoozes {
