@@ -98,6 +98,19 @@ describe('linkCards, the previews main reads for links', () => {
     expect(gets).toEqual([A])
   })
 
+  it('does not keep as a miss an icon it did not ask for because previews were off', async () => {
+    let land!: (answer: Answer) => void
+    const { cards, gets, turn } = rig({ [A]: () => new Promise(resolve => (land = resolve)), 'https://docs.example.com/icon.png': image(PNG) })
+    const reading = cards.read(A)
+    await Promise.resolve()
+    turn(false)
+    land(html(PAGE_A))
+    expect(await reading).toEqual({ s: 'off' })
+    turn(true)
+    expect(await cards.read(A)).toMatchObject({ s: 'page', icon: { type: 'image/png' } })
+    expect(gets).toEqual([A, 'https://docs.example.com/icon.png'])
+  })
+
   it('keeps a preview and asks the site once', async () => {
     const { cards, gets } = rig({ [A]: html(PAGE_A), 'https://docs.example.com/icon.png': image(PNG) })
     const first = await cards.read(A)

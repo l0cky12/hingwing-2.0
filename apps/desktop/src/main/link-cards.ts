@@ -34,7 +34,8 @@ interface PageFacts { readonly title: string | null; readonly site: string | nul
 const OFF: LinkPreview = { s: 'off' }
 const FAILED: LinkPreview = { s: 'failed' }
 
-function kept<T>(cap: number, now: () => number, load: (key: string) => Promise<T | null>): (key: string) => Promise<T | null> {
+/** `refusals` counts the reads the setting turned away. A load that saw one finishes as null for that reason alone, so it is answered and not kept. */
+function kept<T>(cap: number, now: () => number, refusals: () => number, load: (key: string) => Promise<T | null>): (key: string) => Promise<T | null> {
   // A Map iterates in insertion order, so deleting and setting again on each ask keeps the least recently asked first.
   const held = new Map<string, { readonly at: number; readonly value: T | null }>()
   const flying = new Map<string, Promise<T | null>>()
@@ -47,8 +48,10 @@ function kept<T>(cap: number, now: () => number, load: (key: string) => Promise<
     }
     const running = flying.get(key)
     if (running !== undefined) return running
+    const refusedBefore = refusals()
     const loading = load(key).then(value => {
       flying.delete(key)
+      if (refusals() !== refusedBefore) return value
       held.delete(key)
       held.set(key, { at: now(), value })
       for (const oldest of held.keys()) {
@@ -218,16 +221,21 @@ function withoutFragment(url: string): string {
 }
 
 export function linkCards(deps: LinkCardDeps): LinkCards {
-  const gatedGet: WebGet = (url, signal) => (deps.enabled() ? deps.get(url, signal) : Promise.reject(new Error('Link previews are off')))
+  let refusals = 0
+  const gatedGet: WebGet = (url, signal) => {
+    if (deps.enabled()) return deps.get(url, signal)
+    refusals++
+    return Promise.reject(new Error('Link previews are off'))
+  }
 
-  const pages = kept<PageFacts>(PAGES_KEPT, deps.now, url => within(deps.pageTimeoutMs, async signal => {
+  const pages = kept<PageFacts>(PAGES_KEPT, deps.now, () => refusals, url => within(deps.pageTimeoutMs, async signal => {
     const reply = await gatedGet(url, signal)
     if (!ok(reply.status) || !HTML.test(reply.contentType ?? '')) return null
     const { bytes } = await readUpTo(reply.body, HEAD_CAP)
     return { ...headOf(textOf(bytes, reply.contentType), reply.url), host: new URL(reply.url).host.replace(/^www\./, '') }
   }))
 
-  const icons = kept<Icon>(ICONS_KEPT, deps.now, url => within(deps.iconTimeoutMs, async signal => {
+  const icons = kept<Icon>(ICONS_KEPT, deps.now, () => refusals, url => within(deps.iconTimeoutMs, async signal => {
     const reply = await gatedGet(url, signal)
     if (!ok(reply.status)) return null
     const { bytes, whole } = await readUpTo(reply.body, ICON_CAP)
