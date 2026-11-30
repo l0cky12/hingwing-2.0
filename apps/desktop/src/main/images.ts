@@ -129,6 +129,54 @@ export async function readLocalFile(path: string, cap: number): Promise<Uint8Arr
 /** `net.fetch` goes through Chromium's network stack, so it honours the system proxy and certificate store as the user's browser does. The global fetch does neither. */
 export const webFetch = (net: Pick<Electron.Net, 'fetch'>) => (url: string, signal: AbortSignal) => net.fetch(url, { signal, credentials: 'omit', redirect: 'follow' })
 
+const EXTENSION: { readonly [T in ImageType]: string } = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif' }
+
+export const CLIPBOARD_CAP = 64 * 1024 * 1024
+const NAME_MAX = 80
+
+export interface KeptImage { readonly type: ImageType; readonly bytes: Uint8Array; readonly filename: string }
+
+/** The last part of a path, without the characters Windows, macOS or Linux refuse in a name, the dots and spaces Windows drops, or an extension. */
+function baseOf(name: string): string {
+  const part = name.split(/[\\/]/).at(-1)!.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '').replace(/^[.\s]+|[.\s]+$/g, '')
+  return part.replace(/\.(png|jpe?g|gif|webp|avif)$/i, '').trim().slice(0, NAME_MAX).trim() || 'image'
+}
+
+export function keptImage(raw: unknown, cap: number): KeptImage | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const { name, bytes } = raw as Record<string, unknown>
+  if (typeof name !== 'string' || !(bytes instanceof Uint8Array) || bytes.byteLength > cap) return null
+  const type = sniff(bytes)
+  return type === null ? null : { type, bytes, filename: `${baseOf(name)}.${EXTENSION[type]}` }
+}
+
+export interface ImageClipboard { write(image: KeptImage): Promise<boolean> }
+
+interface ClipboardElectron {
+  readonly clipboard: Pick<Electron.Clipboard, 'write'>
+  readonly nativeImage: Pick<typeof Electron.nativeImage, 'createFromBuffer'>
+  readonly ClipboardItem: typeof Electron.ClipboardItem
+}
+
+/**
+ * Electron decodes the bytes and puts them on the clipboard as PNG, the one image type every app reads from it. false when
+ * it decodes them to an empty image, as it does for bytes it can't read.
+ */
+export function desktopImageClipboard(electron: ClipboardElectron): ImageClipboard {
+  return {
+    async write({ bytes }) {
+      const image = electron.nativeImage.createFromBuffer(Buffer.from(bytes))
+      if (image.isEmpty()) return false
+      try {
+        await electron.clipboard.write([new electron.ClipboardItem({ 'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }) })])
+        return true
+      } catch {
+        return false
+      }
+    }
+  }
+}
+
 export function desktopImageDeps(net: Pick<Electron.Net, 'fetch'>): ImageDeps {
   return {
     fetchWeb: webFetch(net),

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parseImageRequest } from '../src/ipc-contract'
-import { fixtureImageDeps, imageLoader, readLocalFile, type ImageContext, type ImageDeps } from '../src/main/images'
+import { fixtureImageDeps, imageLoader, keptImage, readLocalFile, type ImageContext, type ImageDeps } from '../src/main/images'
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])
@@ -222,5 +222,45 @@ describe('the fixture loader', () => {
 
   it('has no media without a header field', async () => {
     await expect(imageLoader(fixtureImageDeps(undefined)).load(WEB, LOCAL)).resolves.toEqual({ ok: false })
+  })
+})
+
+describe('a picture the window asks main to keep', () => {
+  it('takes its extension from its bytes, so JPEG bytes named photo.png save as photo.jpg', () => {
+    expect(keptImage({ name: 'photo.png', bytes: JPEG }, CAP)).toEqual({ type: 'image/jpeg', bytes: JPEG, filename: 'photo.jpg' })
+    expect(keptImage({ name: 'clip', bytes: GIF }, CAP)?.filename).toBe('clip.gif')
+  })
+
+  it('keeps a dot that is not an image extension, as alt text has', () => {
+    expect(keptImage({ name: 'Sales vs. forecast', bytes: PNG }, CAP)?.filename).toBe('Sales vs. forecast.png')
+    expect(keptImage({ name: 'v1.2 chart', bytes: PNG }, CAP)?.filename).toBe('v1.2 chart.png')
+  })
+
+  it('loses folders, so ../../x.png saves as x.png', () => {
+    expect(keptImage({ name: '../../x.png', bytes: PNG }, CAP)?.filename).toBe('x.png')
+    expect(keptImage({ name: 'C:\\Users\\me\\x.png', bytes: PNG }, CAP)?.filename).toBe('x.png')
+  })
+
+  it('drops characters a file name cannot hold, and keeps a long name to 80 characters', () => {
+    expect(keptImage({ name: 'q3: "sales" <final>?.png', bytes: PNG }, CAP)?.filename).toBe('q3 sales final.png')
+    expect(keptImage({ name: `${'a'.repeat(200)}.png`, bytes: PNG }, CAP)?.filename).toBe(`${'a'.repeat(80)}.png`)
+  })
+
+  it.each(['', '   ', '\u0001\u0002', '..', '/'])('saves an empty or unprintable name %j as image.png', name => {
+    expect(keptImage({ name, bytes: PNG }, CAP)?.filename).toBe('image.png')
+  })
+
+  it.each([
+    ['bytes that are not an image', { name: 'v.svg', bytes: SVG }],
+    ['bytes over the cap', { name: 'big.png', bytes: OVER_CAP(PNG) }],
+    ['bytes that are not a Uint8Array', { name: 'x.png', bytes: [...PNG] }],
+    ['a name that is not a string', { name: 7, bytes: PNG }],
+    ['no object at all', null]
+  ])('refuses %s', (_, raw) => {
+    expect(keptImage(raw, CAP)).toBeNull()
+  })
+
+  it('takes bytes right at the cap', () => {
+    expect(keptImage({ name: 'x', bytes: UNDER_CAP(PNG) }, CAP)?.filename).toBe('x.png')
   })
 })

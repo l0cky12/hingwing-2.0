@@ -2,13 +2,13 @@ import type { CallHermes, Feed, Hermes } from '@highwing/hermes'
 import { isTaskId, type BotId, type CommandOutcome, type Session, type SessionId } from '@highwing/hermes/domain'
 import {
   CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, PAGE_REFUSED, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseInlinePageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
-  type Accent, type AppTopic, type KeyBindings, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
+  CLIPBOARD_TYPE, type Accent, type AppTopic, type KeyBindings, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
   type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
 import { writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type { Appearance } from '../appearance'
-import type { AttachmentStore, AttachSources, StageSource } from './attachments'
+import { HERMES_LIMITS, type AttachmentStore, type AttachSources, type StageSource } from './attachments'
 import type { ChatWindows } from './chat-windows'
 import type { ConnectionOwner } from './connection'
 import type { IntroOwner } from './intro'
@@ -19,7 +19,7 @@ import type { DraftStore } from './drafts'
 import { openablePath, type Opener } from './files'
 import type { ToastShelf } from './notify'
 import { stepsOf } from './preview-page'
-import type { ImageLoader } from './images'
+import { CLIPBOARD_CAP, keptImage, type ImageClipboard, type ImageLoader } from './images'
 import type { InlinePages } from './inline-page'
 import { snoozed, type PreferenceStore } from './preferences'
 import type { PreviewPane } from './preview'
@@ -171,6 +171,8 @@ const REFUSED: CommandOutcome<never> = { ok: false, refusal: { kind: 'rejected',
 const FILE_REFUSED: FileOutcome = { ok: false, reason: 'refused' }
 const FILE_DONE: FileOutcome = { ok: true }
 const IMAGE_REFUSED: ImageOutcome = { ok: false }
+const IMAGE_NOT_SAVED: CommandOutcome<never> = { ok: false, refusal: { kind: 'rejected', message: "Highwing couldn't save this image." } }
+const IMAGE_NOT_COPIED: CommandOutcome<never> = { ok: false, refusal: { kind: 'rejected', message: "Highwing couldn't copy this image." } }
 
 /** Whether the action reaches a file on the machine Hermes runs on, wherever that is. The pane reads a page there itself. */
 const FAR_ACTIONS: { readonly [A in FileAction]: boolean } = { open: false, show: false, preview: false, page: true }
@@ -204,7 +206,8 @@ export function serveWindows(
   pane: PreviewOwner, pictures: Pictures, attaching: Attaching,
   saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts,
   chats: Pick<ChatWindows, 'open'>,
-  previews: LinkCards
+  previews: LinkCards,
+  clipboard: ImageClipboard
 ): { dispose(): void } {
   const windows = new Map<number, Map<number, Served>>()
   const owners: Owners = { owner, pane, preferences, intro, alerts }
@@ -370,6 +373,15 @@ export function serveWindows(
     return images.load(request, { session: watched?.current() as Session | undefined, local: servedHere(watched) })
   })
 
+  ipc.handle(CHANNEL.saveImage, async (event, raw) => {
+    const kept = trusted(event) ? keptImage(raw, HERMES_LIMITS.image) : null
+    return kept === null ? IMAGE_NOT_SAVED : savedAs(saver.save(kept.filename, to => writeFile(to, kept.bytes)))
+  })
+  ipc.handle(CHANNEL.copyImage, async (event, raw) => {
+    const kept = trusted(event) ? keptImage(raw, CLIPBOARD_CAP) : null
+    return kept !== null && kept.type === CLIPBOARD_TYPE && (await clipboard.write(kept)) ? DONE : IMAGE_NOT_COPIED
+  })
+
   ipc.handle(CHANNEL.taskBoard, async event => (trusted(event) ? readTaskBoard(owner.call) : REFUSED))
   ipc.handle(CHANNEL.taskChat, async (event, id) => (trusted(event) && isTaskId(id) ? readTaskChat(owner.call, id) : REFUSED))
 
@@ -464,6 +476,8 @@ export function serveWindows(
       ipc.removeHandler(CHANNEL.file)
       ipc.removeHandler(CHANNEL.inlinePage)
       ipc.removeHandler(CHANNEL.image)
+      ipc.removeHandler(CHANNEL.saveImage)
+      ipc.removeHandler(CHANNEL.copyImage)
       ipc.removeHandler(CHANNEL.taskBoard)
       ipc.removeHandler(CHANNEL.taskChat)
       ipc.removeHandler(CHANNEL.commandRules)

@@ -2,6 +2,8 @@ import type { SessionId } from '@highwing/hermes/domain'
 import type { StepView } from '@highwing/thread'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { ViewerBody, type ViewerHandlers } from '../src/renderer/chat/Gallery'
+import { FIT, type Picture, type PictureId } from '../src/renderer/chat/gallery-model'
 import { ImageSessionContext, ImageView, settle } from '../src/renderer/chat/Image'
 import { Step } from '../src/renderer/chat/Step'
 import { Markdown } from '../src/renderer/chat/text'
@@ -24,6 +26,14 @@ describe('settling an image request', () => {
       expect(new Uint8Array(await blob.arrayBuffer())).toEqual(PNG)
       URL.revokeObjectURL(state.url)
     }
+  })
+
+  it('keeps the bytes main sent, typed as main sniffed them, after the url is revoked', async () => {
+    const state = await settle(WEB, answering({ ok: true, type: 'image/webp', bytes: PNG }))
+    if (state.s !== 'ready') throw new Error('the image did not settle')
+    URL.revokeObjectURL(state.url)
+    expect(state.blob.type).toBe('image/webp')
+    expect(new Uint8Array(await state.blob.arrayBuffer())).toEqual(PNG)
   })
 
   it.each([
@@ -63,7 +73,7 @@ describe('an image in a reply', () => {
 
 describe('the image view', () => {
   it('is a button that opens a dialog and holds the picture under its alt text, with no label of its own', () => {
-    const markup = renderToStaticMarkup(<ImageView state={{ s: 'ready', url: 'blob:app://x/1' }} alt="a chart" />)
+    const markup = renderToStaticMarkup(<ImageView state={{ s: 'ready', url: 'blob:app://x/1', blob: new Blob([PNG]) }} alt="a chart" name="c.png" />)
     const button = /<button[^>]*>/.exec(markup)![0]
     expect(button).toContain('aria-haspopup="dialog"')
     expect(button).toContain('type="button"')
@@ -72,8 +82,66 @@ describe('the image view', () => {
   })
 
   it('says it could not load, under the alt text when there is one', () => {
-    expect(renderToStaticMarkup(<ImageView state={{ s: 'failed' }} alt="a chart" />)).toMatch(/a chart.*Couldn&#x27;t load this image\./)
-    expect(renderToStaticMarkup(<ImageView state={{ s: 'failed' }} alt="" />)).not.toContain('pic-alt')
+    expect(renderToStaticMarkup(<ImageView state={{ s: 'failed' }} alt="a chart" name="c.png" />)).toMatch(/a chart.*Couldn&#x27;t load this image\./)
+    expect(renderToStaticMarkup(<ImageView state={{ s: 'failed' }} alt="" name="image" />)).not.toContain('pic-alt')
+  })
+})
+
+describe('the viewer', () => {
+  const picture = (n: number): Picture => ({ id: `p${n}` as PictureId, url: `blob:app://x/${n}`, blob: new Blob([PNG], { type: 'image/png' }), alt: `chart ${n}`, name: `chart-${n}.png` })
+  const THREE = [picture(1), picture(2), picture(3)]
+  const on: ViewerHandlers = { dispatch: () => {}, save: () => {}, copy: () => {}, close: () => {}, natural: () => {}, box: () => {} }
+  const draw = (pictures: readonly Picture[], index: number, said: Parameters<typeof ViewerBody>[0]['said'] = { s: 'idle' }) =>
+    renderToStaticMarkup(<ViewerBody pictures={pictures} index={index} view={FIT} frame={null} said={said} on={on} />)
+  const button = (markup: string, name: string) => new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`).exec(markup)?.[0] ?? null
+
+  it('says "2 of 3" and shows the picture under its alt text', () => {
+    const markup = draw(THREE, 1)
+    expect(markup).toContain('2 of 3')
+    expect(markup).toMatch(/class="pic-stage"[^>]*><img alt="chart 2" src="blob:app:\/\/x\/2"/)
+  })
+
+  it('turns Previous off on the first picture and Next off on the last', () => {
+    expect(button(draw(THREE, 0), 'Previous image')).toContain('aria-disabled="true"')
+    expect(button(draw(THREE, 0), 'Next image')).not.toContain('aria-disabled="true"')
+    expect(button(draw(THREE, 2), 'Previous image')).not.toContain('aria-disabled="true"')
+    expect(button(draw(THREE, 2), 'Next image')).toContain('aria-disabled="true"')
+  })
+
+  it('marks the shown picture in the strip with aria-current, and names each by its alt text', () => {
+    const strip = /<ol class="pic-strip"[^]*<\/ol>/.exec(draw(THREE, 1))![0]
+    const current = [...strip.matchAll(/<button[^>]*>/g)].map(([tag]) => [/aria-label="([^"]*)"/.exec(tag)![1], tag.includes('aria-current="true"')])
+    expect(current).toEqual([['chart 1', false], ['chart 2', true], ['chart 3', false]])
+  })
+
+  it('opens a single picture, as one outside a chat, with no count, strip, Previous or Next', () => {
+    const markup = draw([picture(1)], 0)
+    expect(markup).not.toContain('pic-strip')
+    expect(markup).not.toContain('1 of 1')
+    expect(button(markup, 'Previous image')).toBeNull()
+    expect(button(markup, 'Next image')).toBeNull()
+    for (const name of ['Save image', 'Copy image']) expect(button(markup, name)).not.toBeNull()
+    expect(markup).toMatch(/<button[^>]*class="pic-close"[^>]*>.*Close<\/span><\/button>/)
+  })
+
+  it('says Fit on the zoom button until the picture is zoomed', () => {
+    expect(draw(THREE, 0)).toMatch(/class="pic-zoom"[^>]*>Fit<\/button>/)
+    expect(renderToStaticMarkup(<ViewerBody pictures={THREE} index={0} view={{ k: 'zoomed', scale: 1, pan: { x: 0, y: 0 } }} frame={null} said={{ s: 'idle' }} on={on} />)).toMatch(/class="pic-zoom"[^>]*>100%<\/button>/)
+  })
+
+  it.each([
+    [{ s: 'saved', name: 'chart-2.png' }, 'Saved chart-2.png'],
+    [{ s: 'copied' }, 'Copied'],
+    [{ s: 'failed', message: "Highwing couldn't copy this image." }, 'Highwing couldn&#x27;t copy this image.'],
+    [{ s: 'idle' }, '']
+  ] as const)('says what Save or Copy said in a status line: %j', (said, words) => {
+    expect(draw(THREE, 1, said)).toContain(`<p class="pic-said" role="status">${words}</p>`)
+  })
+
+  it('turns Save and Copy off while one of them works', () => {
+    const markup = draw(THREE, 1, { s: 'busy' })
+    expect(button(markup, 'Save image')).toContain('aria-disabled="true"')
+    expect(button(markup, 'Copy image')).toContain('aria-disabled="true"')
   })
 })
 

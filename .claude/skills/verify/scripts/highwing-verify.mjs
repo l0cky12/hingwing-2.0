@@ -140,15 +140,28 @@ const STEPS = {
   wait: { arity: 1, run: async (ctx, state) => waitFor(ctx, state) },
   see: { arity: 1, run: async (ctx, text) => ctx.page.getByText(text, { exact: false }).first().waitFor({ state: 'visible', timeout: ctx.timeout }) },
   said: { arity: 1, run: async (ctx, text) => ctx.page.locator('#scroll').getByText(text, { exact: false }).first().waitFor({ state: 'visible', timeout: ctx.timeout }) },
-  click: { arity: 2, run: async (ctx, role, name) => byRole(ctx.page, role, name).click({ timeout: ctx.timeout }) },
+  click: { arity: 2, run: async (ctx, role, name) => (await actable(ctx.page, role, name)).click({ timeout: ctx.timeout }) },
+  dblclick: { arity: 2, run: async (ctx, role, name) => (await actable(ctx.page, role, name)).dblclick({ timeout: ctx.timeout }) },
   'click-at': { arity: 3, run: async (ctx, role, name, n) => nth(ctx, role, name, n).click({ timeout: ctx.timeout }) },
   'right-click': { arity: 2, run: async (ctx, role, name) => byRole(ctx.page, role, name).click({ button: 'right', timeout: ctx.timeout }) },
   'select-words': { arity: 1, run: async (ctx, text) => ctx.page.locator('#scroll').getByText(text, { exact: false }).first().click({ clickCount: 3, timeout: ctx.timeout }) },
   wheel: {
     arity: 3,
     run: async (ctx, role, name, dy) => {
-      await byRole(ctx.page, role, name).hover({ timeout: ctx.timeout })
+      await (await actable(ctx.page, role, name)).hover({ timeout: ctx.timeout })
       await ctx.page.mouse.wheel(0, Number(dy))
+    }
+  },
+  drag: {
+    arity: 4,
+    run: async (ctx, role, name, dx, dy) => {
+      const box = await (await actable(ctx.page, role, name)).boundingBox({ timeout: ctx.timeout })
+      if (box === null) throw new Error(`${role} "${name}" has no box to drag`)
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+      await ctx.page.mouse.move(x, y)
+      await ctx.page.mouse.down()
+      await ctx.page.mouse.move(x + Number(dx), y + Number(dy), { steps: 8 })
+      await ctx.page.mouse.up()
     }
   },
   'hover-shot': {
@@ -304,6 +317,16 @@ const STEPS = {
       const held = await poll(ctx, read, content => content?.includes(text) === true)
       if (held?.includes(text) !== true) throw new Error(`saves/${name} ${held === null ? 'was never written' : `does not hold ${JSON.stringify(text)}: ${JSON.stringify(held.slice(0, 200))}`}`)
       log(ctx, `  saves/${name} holds ${JSON.stringify(held.slice(0, 200))}`)
+    }
+  },
+  'saved-image': {
+    arity: 2,
+    run: async (ctx, name, size) => {
+      const path = join(ctx.evidence, 'saves', name)
+      const read = () => ctx.app.evaluate(({ nativeImage }, at) => { const { width, height } = nativeImage.createFromPath(at).getSize(); return `${width}x${height}` }, path)
+      const held = await poll(ctx, read, found => found === size)
+      if (held !== size) throw new Error(`saves/${name} ${existsSync(path) ? `decodes as ${held}, not ${size}` : 'was never written'}`)
+      log(ctx, `  saves/${name} is a ${held} image of ${statSync(path).size} bytes`)
     }
   },
   'nothing-saved': {
@@ -507,6 +530,24 @@ const STEPS = {
     run: async (ctx, text) => {
       const held = await pollUntil(ctx, () => ctx.app.evaluate(({ clipboard }) => clipboard.readText()), value => value === text).catch(() => null)
       if (held !== text) throw new Error(`clipboard holds ${JSON.stringify(held ?? 'something else')}, not ${JSON.stringify(text)}`)
+    }
+  },
+  'copied-image': {
+    arity: 1,
+    run: async (ctx, size) => {
+      const read = () => ctx.app.evaluate(async ({ clipboard, nativeImage }) => {
+        for (const item of await clipboard.read()) {
+          const type = item.types.find(held => held.startsWith('image/'))
+          if (type === undefined) continue
+          const blob = await item.getType(type)
+          const { width, height } = nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())).getSize()
+          return `${width}x${height}`
+        }
+        return null
+      })
+      const held = await pollUntil(ctx, read, found => found === size).catch(() => null)
+      if (held !== size) throw new Error(`the clipboard holds ${held === null ? 'no image of that size' : `an image of ${held}`}, not one of ${size}`)
+      log(ctx, `  the clipboard holds a ${held} image`)
     }
   },
   value: {
@@ -1040,6 +1081,11 @@ const isPattern = name => /^\/.+\/$/.test(name)
 const nameMatcher = name => (isPattern(name) ? new RegExp(name.slice(1, -1)) : name)
 const matching = (page, role, name) => page.getByRole(role, { name: nameMatcher(name), exact: true })
 const byRole = (page, role, name) => (isPattern(name) ? matching(page, role, name).first() : matching(page, role, name))
+/** With a modal dialog open nothing behind it takes input, so a step that acts on a control looks only inside the dialog. */
+async function actable(page, role, name) {
+  const modal = page.locator('dialog:modal')
+  return (await modal.count()) > 0 ? byRole(modal.last(), role, name) : byRole(page, role, name)
+}
 
 const fail = message => {
   console.error(`highwing-verify: ${message}`)

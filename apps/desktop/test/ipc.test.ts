@@ -12,7 +12,7 @@ import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseComman
 import { feed, ownConnection, pinnedConnection, type ConnectionOwner } from '../src/main/connection'
 import { live as liveAt, savedAt } from './support/live'
 import type { Opener } from '../src/main/files'
-import type { ImageContext } from '../src/main/images'
+import { desktopImageClipboard, type ImageContext } from '../src/main/images'
 import type { AttachSources, StageSource } from '../src/main/attachments'
 import { COALESCE_MS, serveWindows, sessionPatch, type Attaching, type IpcEvent, type IpcMainLike, type PreviewOwner } from '../src/main/ipc'
 import type { LibraryOwner } from '../src/main/library'
@@ -838,11 +838,13 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     browse: async () => { throw new Error('a window never browses through the opener') }
   }
   const saves: Exported[] = []
+  const written: { filename: string; bytes: Uint8Array }[] = []
   const saver: Saver = {
     save: async (filename, write) => {
       const at = join(tempDir('highwing-ipc-saves-'), filename)
       await write(at)
       saves.push({ filename, content: readFileSync(at, 'utf8') })
+      written.push({ filename, bytes: new Uint8Array(readFileSync(at)) })
       if (savedTo instanceof Error) throw savedTo
       return savedTo
     }
@@ -893,6 +895,15 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const library: LibraryOwner = { run: async (command, live) => (toLibrary.push({ command, live }), { ok: true, value: null } as never) }
   const popped: PoppedChat[] = []
   const sources: AttachSources = { pick: async () => ['/home/me/error.png', '/home/me/big.zip'], pasted: async () => ({ name: 'Pasted image 1.png', bytes: PNG }) }
+  const clipped: Blob[] = []
+  // Electron answers an empty image for bytes it can't decode. A bare PNG signature has nothing to decode.
+  const decoded = (buffer: Buffer) => ({ isEmpty: () => buffer.byteLength <= PNG.byteLength, toPNG: () => buffer }) as unknown as Electron.NativeImage
+  class Item { constructor(readonly items: Record<string, Blob>) {} }
+  const clipboard = desktopImageClipboard({
+    clipboard: { write: async items => void clipped.push(...items.map(item => (item as unknown as Item).items['image/png']!)) },
+    nativeImage: { createFromBuffer: decoded },
+    ClipboardItem: Item as unknown as typeof Electron.ClipboardItem
+  })
   const served = serveWindows(
     (ownerOf ?? (held => pinnedConnection(held, call, HEARD, NO_FILES)))(hermes), ipc, url => url.startsWith('app://'), opener, { load: async (request, context) => (loaded.push({ request, context }), { ok: false }) },
     { keep: draft => void kept.push(draft), load: async () => stored }, pane,
@@ -903,7 +914,8 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
     { toasts: { ...toasts, dismiss: id => void dismissed.push(id) }, cue, chatCovered: covered, test: () => void tests++ },
     { open: chat => void popped.push(chat) },
-    { read: async url => (linksAsked.push(url), { s: 'failed' }) }
+    { read: async url => (linksAsked.push(url), { s: 'failed' }) },
+    clipboard
   )
   const setCatalog = (next: SlashCatalog) => {
     catalog = next
@@ -923,7 +935,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
   }
 }
 
@@ -1446,6 +1458,61 @@ describe('the inline page call', () => {
     await expect(inline(asked(NOTES, 'someone-else'))).resolves.toEqual(REFUSED)
     await expect(inline(asked(NOTES), event(undefined, 2))).resolves.toEqual(REFUSED)
     expect(inlined).toEqual([])
+  })
+})
+
+describe('saving and copying a picture the window holds', () => {
+  const PICTURE_BYTES = Uint8Array.from([...PNG, 0, 0, 0, 13])
+  const GIF = new TextEncoder().encode('GIF89a......')
+  const image = (bytes: Uint8Array = PICTURE_BYTES, name = 'chart.webp') => ({ name, bytes })
+
+  it('refuses Save from a window not of the app, and writes nothing', async () => {
+    const { handlers, event, written } = harness()
+    await expect(handlers.get(CHANNEL.saveImage)!(event('https://example.com/'), image())).resolves.toEqual({ ok: false, refusal: { kind: 'rejected', message: "Highwing couldn't save this image." } })
+    expect(written).toEqual([])
+  })
+
+  it('writes the exact bytes through the saver under the checked name, and answers the path', async () => {
+    const { handlers, event, written, exportsAs } = harness()
+    exportsAs({ ok: true, value: { filename: '', content: '' } }, '/home/u/Downloads/chart.png')
+    await expect(handlers.get(CHANNEL.saveImage)!(event(), image(PICTURE_BYTES, '../../chart.webp'))).resolves.toEqual({ ok: true, value: '/home/u/Downloads/chart.png' })
+    expect(written).toEqual([{ filename: 'chart.png', bytes: PICTURE_BYTES }])
+  })
+
+  it('answers Save with null when the user cancels', async () => {
+    const { handlers, event, exportsAs } = harness()
+    exportsAs({ ok: true, value: { filename: '', content: '' } }, null)
+    await expect(handlers.get(CHANNEL.saveImage)!(event(), image())).resolves.toEqual({ ok: true, value: null })
+  })
+
+  it('refuses Save of bytes that are not an image', async () => {
+    const { handlers, event, written } = harness()
+    await expect(handlers.get(CHANNEL.saveImage)!(event(), image(new TextEncoder().encode('<svg/>')))).resolves.toMatchObject({ ok: false })
+    expect(written).toEqual([])
+  })
+
+  it('puts PNG bytes on the clipboard', async () => {
+    const { handlers, event, clipped } = harness()
+    await expect(handlers.get(CHANNEL.copyImage)!(event(), image())).resolves.toEqual({ ok: true, value: undefined })
+    expect(clipped).toHaveLength(1)
+    expect(clipped[0]!.type).toBe('image/png')
+    expect(new Uint8Array(await clipped[0]!.arrayBuffer())).toEqual(PICTURE_BYTES)
+  })
+
+  it.each([
+    ['GIF bytes', GIF],
+    ['JPEG bytes', Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])],
+    ['bytes Electron cannot decode', PNG]
+  ])('refuses Copy of %s', async (_, bytes) => {
+    const { handlers, event, clipped } = harness()
+    await expect(handlers.get(CHANNEL.copyImage)!(event(), image(bytes))).resolves.toEqual({ ok: false, refusal: { kind: 'rejected', message: "Highwing couldn't copy this image." } })
+    expect(clipped).toEqual([])
+  })
+
+  it('refuses Copy from a window not of the app', async () => {
+    const { handlers, event, clipped } = harness()
+    await expect(handlers.get(CHANNEL.copyImage)!(event('https://example.com/'), image())).resolves.toMatchObject({ ok: false })
+    expect(clipped).toEqual([])
   })
 })
 

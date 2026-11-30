@@ -1,14 +1,15 @@
 import type { SessionId } from '@highwing/hermes/domain'
-import { createContext, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { parseImageRequest, type Bridge, type ImageRequest } from '../../ipc-contract'
+import { Gallery, ShelfContext, type Shelf } from './Gallery'
+import { nameOf, type PictureId } from './gallery-model'
 
 /** The session whose steps the thread shows, which a tool image or a page drawn in the thread is asked for by. null where no session is watched. */
 export const ImageSessionContext = createContext<SessionId | null>(null)
 
 export type ImageState =
   | { readonly s: 'loading' }
-  | { readonly s: 'ready'; readonly url: string }
+  | { readonly s: 'ready'; readonly url: string; readonly blob: Blob }
   | { readonly s: 'failed' }
 
 const LOADING: ImageState = { s: 'loading' }
@@ -29,7 +30,9 @@ export async function settle(request: ImageRequest | null, bridge: Pick<Bridge, 
   if (request === null || parseImageRequest(request) === null) return FAILED
   try {
     const outcome = await bridge.image(request)
-    return outcome.ok ? { s: 'ready', url: URL.createObjectURL(new Blob([outcome.bytes as Uint8Array<ArrayBuffer>], { type: outcome.type })) } : FAILED
+    if (!outcome.ok) return FAILED
+    const blob = new Blob([outcome.bytes as Uint8Array<ArrayBuffer>], { type: outcome.type })
+    return { s: 'ready', url: URL.createObjectURL(blob), blob }
   } catch {
     return FAILED
   }
@@ -57,39 +60,25 @@ export function useImage(request: ImageRequest | null): ImageState {
 
 const MISSED = "Couldn't load this image."
 
-function Viewer({ url, alt, onClose }: { readonly url: string; readonly alt: string; readonly onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
-  return createPortal(
-    <dialog
-      ref={dialog}
-      className="pic-viewer"
-      aria-label={alt === '' ? 'Image' : alt}
-      onClose={onClose}
-      onKeyDown={event => {
-        // The thread's find bar closes on an Escape nobody claimed. This one closes the viewer only.
-        if (event.key === 'Escape') event.stopPropagation()
-      }}
-      onClick={event => {
-        if (event.target === event.currentTarget) dialog.current?.close()
-      }}
-    >
-      <img alt={alt} src={url} />
-      <button type="button" onClick={() => dialog.current?.close()}>Close</button>
-    </dialog>,
-    document.body
-  )
+export function ImageView(props: { readonly state: ImageState; readonly alt: string; readonly name: string }) {
+  const shelf = useContext(ShelfContext)
+  return shelf === null ? <Gallery><ImageView {...props} /></Gallery> : <Drawn {...props} shelf={shelf} />
 }
 
-export function ImageView({ state, alt }: { readonly state: ImageState; readonly alt: string }) {
-  const [viewing, setViewing] = useState(false)
+function Drawn({ state, alt, name, shelf }: { readonly state: ImageState; readonly alt: string; readonly name: string; readonly shelf: Shelf }) {
+  const id = useId() as PictureId
   const [broken, setBroken] = useState<string | null>(null)
   const opener = useRef<HTMLButtonElement>(null)
-  if (state.s === 'loading') return <span className="pic-slot" aria-busy="true" />
   // Bytes that pass the sniff can still fail to decode, as a truncated PNG does.
-  if (state.s === 'failed' || broken === state.url) {
+  const drawn = state.s === 'ready' && broken !== state.url ? state : null
+  const url = drawn?.url
+  const blob = drawn?.blob
+  useLayoutEffect(() => {
+    if (url === undefined || blob === undefined || opener.current === null) return
+    return shelf.show({ id, url, blob, alt, name }, opener.current)
+  }, [shelf, id, url, blob, alt, name])
+  if (state.s === 'loading') return <span className="pic-slot" aria-busy="true" />
+  if (drawn === null) {
     return (
       <span className="pic-failed" data-no-find="">
         {alt !== '' && <span className="pic-alt">{alt}</span>}
@@ -98,34 +87,22 @@ export function ImageView({ state, alt }: { readonly state: ImageState; readonly
     )
   }
   return (
-    <>
-      <button
-        type="button"
-        className="pic"
-        aria-haspopup="dialog"
-        ref={opener}
-        onClick={event => {
-          // An image inside a link would otherwise also send the link to the browser.
-          event.preventDefault()
-          setViewing(true)
-        }}
-      >
-        <img alt={alt} src={state.url} onError={() => setBroken(state.url)} />
-      </button>
-      {viewing && (
-        <Viewer
-          url={state.url}
-          alt={alt}
-          onClose={() => {
-            setViewing(false)
-            opener.current?.focus()
-          }}
-        />
-      )}
-    </>
+    <button
+      type="button"
+      className="pic"
+      aria-haspopup="dialog"
+      ref={opener}
+      onClick={event => {
+        // An image inside a link would otherwise also send the link to the browser.
+        event.preventDefault()
+        shelf.open(id)
+      }}
+    >
+      <img alt={alt} src={drawn.url} onError={() => setBroken(drawn.url)} />
+    </button>
   )
 }
 
 export function ThreadImage({ request, alt }: { readonly request: ImageRequest | null; readonly alt: string }) {
-  return <ImageView state={useImage(request)} alt={alt} />
+  return <ImageView state={useImage(request)} alt={alt} name={nameOf(request, alt)} />
 }
