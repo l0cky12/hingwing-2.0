@@ -1003,7 +1003,8 @@ function cutBefore(state: Tracked, rowId: number): Tracked {
   const at = state.content.history.findIndex(turn => turn.request?.rowId === rowId)
   if (at >= 0) return cutFrom(state, at)
   // Hermes takes back every row from the cut on (persistence/sqlite/conversation/_store/mutation_transcript.py:29-32).
-  const rows = state.content.history.flatMap(turn => turn.rows)
+  const { unfinished } = state.fence
+  const rows = state.content.history.flatMap(turn => (turn.id === unfinished?.id ? unfinished.rows : turn.rows))
   const cutsEveryHeldRow = rows.length > 0 && rowId <= Math.min(...rows)
   return cutsEveryHeldRow ? gap(cutFrom(state, 0)) : state
 }
