@@ -35,6 +35,7 @@ export interface ChatDesk {
   /**
    * A click. Looks a bot's chat up when Highwing does not know it, once however often it is asked
    * for. A new chat, a chat picked from the list, or a group chat is shown at once and asks Hermes nothing.
+   * A new chat whose first message, sent from another window, already made its session shows that session.
    */
   ask(ref: ChatRef): Promise<Outcome<SessionId | null>>
   askUpFront(ref: { readonly kind: 'new'; readonly bot: BotId; readonly draftId: string }): Promise<Outcome<null>>
@@ -257,7 +258,12 @@ export function chatDesk(deps: DeskDeps): ChatDesk {
     ask: async ref => {
       if (ref.kind === 'new') {
         take({ on: 'asked', ref })
-        return { ok: true, value: null }
+        const made = draftSessions.get(ref.draftId)
+        if (made === undefined) return { ok: true, value: null }
+        const outcome = await made
+        if (!outcome.ok) return { ok: true, value: null }
+        take({ on: 'made', bot: ref.bot, draftId: ref.draftId, sessionId: outcome.value })
+        return { ok: true, value: outcome.value }
       }
       if (ref.kind === 'chat') {
         take({ on: 'asked', ref })

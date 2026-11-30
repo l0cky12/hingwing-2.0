@@ -706,6 +706,18 @@ describe('the open chat', () => {
       expect(saidIn(opened, 'chat-research-1' as SessionId)).toEqual([['one', 'research: one'], ['two', 'research: two']])
     })
 
+    it('started from another window, opens on the session its first message made, and leaves the shown chat alone until asked', async () => {
+      const opened = await launched(WITH_BOTS)
+      await opened.clock.advance(0)
+      const shown = opened.hermes.open.get()
+      expect(await opened.hermes.run({ do: 'start', chat: fresh(EMU, 'quick-1'), text: 'hello' })).toEqual({ ok: true, value: null })
+      expect(opened.hermes.open.get(), 'a start for a draft nobody shows moves nothing').toEqual(shown)
+
+      expect(await opened.hermes.run({ do: 'open', ref: { kind: 'new', bot: EMU, draftId: 'quick-1' } })).toEqual({ ok: true, value: MADE })
+      expect(opened.hermes.open.get()).toEqual({ shown: { ...fresh(EMU, 'quick-1'), sessionId: MADE }, opening: null, missing: null })
+      expect(calls(opened, 'session.create'), 'opening it makes no second session').toHaveLength(1)
+    })
+
     it("makes it in the socket's own profile on a Hermes that lists no bots", async () => {
       const opened = await launched(ERRAND)
       expect(await opened.hermes.run({ do: 'start', chat: fresh(null, 'draft-1'), text: 'hello' })).toEqual({ ok: true, value: null })
