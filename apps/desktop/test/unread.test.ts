@@ -1,9 +1,10 @@
 import type { BotId, SessionId, Unread, UnreadChat } from '@highwing/hermes/domain'
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { readUnread, unreadStore } from '../src/main/unread'
 import { tempDir } from '../../../scripts/temp-dir'
+import { expectMode } from './support/mode'
 
 const unread = (chat: string, bot: string): UnreadChat => ({ chat: chat as SessionId, bot: bot as BotId })
 const EGGBOT = unread('local-0000', 'dr-eggbot')
@@ -55,7 +56,7 @@ describe('unreadStore', () => {
     expect(unreadStore(dir).load(LOCAL)).toEqual({ chats: [EGGBOT, RESEARCH], marked: ['timothy'] })
     const [name] = readdirSync(dir)
     expect(readdirSync(dir)).toHaveLength(1)
-    expect(statSync(join(dir, name!)).mode & 0o777).toBe(0o600)
+    expectMode(join(dir, name!), 0o600)
     expect(JSON.parse(readFileSync(join(dir, name!), 'utf8'))).toEqual({ version: 1, chats: [EGGBOT, RESEARCH], marked: ['timothy'] })
   })
 

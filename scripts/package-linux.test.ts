@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -53,7 +53,7 @@ describe('package-linux', { timeout: 30_000 }, () => {
     const { app, stage } = builtApp({ [file]: source })
     const result = run(app, stage)
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain(file)
+    expect(result.stderr).toContain(normalize(file))
     expect(result.stderr).toContain(specifier)
     expect(existsSync(stage)).toBe(false)
   })

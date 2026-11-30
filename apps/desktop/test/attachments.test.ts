@@ -1,10 +1,11 @@
 import type { AttachmentId } from '@highwing/hermes/domain'
-import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { StageResult } from '../src/ipc-contract'
 import { attachmentStore, desktopSources, HERMES_LIMITS, sizeWords } from '../src/main/attachments'
 import { tempDir } from '../../../scripts/temp-dir'
+import { expectMode } from './support/mode'
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
 const PDF = new TextEncoder().encode('%PDF-1.7\nfake\n')
@@ -48,8 +49,8 @@ describe('the attachment store', () => {
   it('keeps every file readable only by the user, in a folder only the user can open', async () => {
     const { dir, file } = scratch()
     await attachmentStore(dir, HERMES_LIMITS).stage(file('error.png', PNG))
-    expect(statSync(dir).mode & 0o777).toBe(0o700)
-    for (const name of readdirSync(dir)) expect(statSync(join(dir, name)).mode & 0o777).toBe(0o600)
+    expectMode(dir, 0o700)
+    for (const name of readdirSync(dir)) expectMode(join(dir, name), 0o600)
     expect(readdirSync(dir).map(name => name.slice(name.indexOf('.'))).sort()).toEqual(['.bin', '.json'])
   })
 

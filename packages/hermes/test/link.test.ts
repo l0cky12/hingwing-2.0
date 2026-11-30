@@ -298,6 +298,6 @@ describe('time', () => {
     const readers = readdirSync(src, { recursive: true, encoding: 'utf8' })
       .filter(file => file.endsWith('.ts') && !file.endsWith('contract.generated.ts'))
       .filter(file => /\bDate\b|\bperformance\b|(?<![.\w])(setTimeout|setInterval)\(/.test(readFileSync(join(src, file), 'utf8')))
-    expect(readers).toEqual(['wire/link.ts'])
+    expect(readers).toEqual([join('wire', 'link.ts')])
   })
 })

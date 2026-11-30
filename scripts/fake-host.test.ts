@@ -22,7 +22,8 @@ async function started() {
 }
 
 /** Each test starts the script in a new node, which a busy machine is slow to start. */
-describe('fake-host', { timeout: 30_000 }, () => {
+// Windows ends a process without telling it, so the script has no signal to clean up after there.
+describe.skipIf(process.platform === 'win32')('fake-host', { timeout: 30_000 }, () => {
   it.each(['SIGTERM', 'SIGINT'] as const)('removes its bin folder and exits 0 on %s', async signal => {
     const { child, tmp, bin } = await started()
     expect(bin.startsWith(`${tmp}/`) && existsSync(bin)).toBe(true)

@@ -44,7 +44,8 @@ describe('dbusSend', () => {
     return { PATH: dir, calls: () => (existsSync(join(dir, 'dbus-send.calls')) ? readFileSync(join(dir, 'dbus-send.calls'), 'utf8') : '') }
   }
 
-  it('asks the driver of the session bus, and gives back what dbus-send printed', () => {
+  // The stand-in for dbus-send is an sh script, and only Linux has a session bus to ask.
+  it.skipIf(process.platform === 'win32')('asks the driver of the session bus, and gives back what dbus-send printed', () => {
     const { PATH, calls } = binWith('echo "   boolean true"')
     expect(dbusSend({ PATH, DBUS_SESSION_BUS_ADDRESS: ADDRESS })('NameHasOwner', 'string:org.freedesktop.secrets')).toBe('   boolean true\n')
     expect(calls()).toBe('--session --dest=org.freedesktop.DBus --type=method_call --print-reply --reply-timeout=500 /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.secrets\n')
