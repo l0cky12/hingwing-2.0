@@ -1,4 +1,4 @@
-import { mentionedBots, quoteOf, shownChat, slashLineOf, withQuote, type Attachment, type AttachmentId, type BusyMode, type CommandOutcome, type PathMatch, type SessionId, type SlashCatalog } from '@highwing/hermes/domain'
+import { mentionedBots, quoteOf, slashLineOf, withQuote, type Attachment, type AttachmentId, type BotId, type BusyMode, type CommandOutcome, type PathMatch, type SessionId, type SlashCatalog } from '@highwing/hermes/domain'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { MAX_ATTACHMENTS, type StageResult } from '../../ipc-contract'
 import { Avatar } from '../bots/Avatar'
@@ -25,6 +25,10 @@ export interface ComposerGroup {
 
 interface ComposerProps {
   readonly slot: DraftSlot
+  /** The chat's own bot, which `@` leaves out and the placeholder names. */
+  readonly bot?: BotId | null
+  /** A link named a chat this Hermes does not have. */
+  readonly missing?: boolean
   readonly group?: ComposerGroup
   readonly inputRef?: RefObject<HTMLTextAreaElement | null>
   readonly autoFocus?: boolean
@@ -142,7 +146,7 @@ const RELEASES: ReadonlySet<string> = new Set(['Control', 'Meta', 'Alt', 'Shift'
 
 const draggingFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true
 
-export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionId = null, cwd = null, canSend, canAttach, hermes = null, showStop, onSend, onStop, onInput, planFor = IDLE_ALWAYS, busy = 'queue', editing = null, onCancelEdit, above, onEscape, stack, start, end, children }: ComposerProps) {
+export function Composer({ slot, bot: own = null, missing = false, group, inputRef, autoFocus, seed = '', sessionId = null, cwd = null, canSend, canAttach, hermes = null, showStop, onSend, onStop, onInput, planFor = IDLE_ALWAYS, busy = 'queue', editing = null, onCancelEdit, above, onEscape, stack, start, end, children }: ComposerProps) {
   const catalog = useTopic('slash') ?? NO_CATALOG
   const roster = useTopic('bots')
   const sendKey = useTopic('sendKey') ?? 'enter'
@@ -150,8 +154,6 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
   const opposite = useOppositeChord(sendKey)
   const dictateKeys = useChord('dictate')
   const relay = useTopic('relay')
-  const open = useTopic('open')
-  const own = shownChat(open)?.bot ?? null
   const ownBot = own === null ? null : botIn(roster, own)
   const draft = useDraft(slot)
   const [caret, setCaret] = useState(0)
@@ -521,7 +523,7 @@ export function Composer({ slot, group, inputRef, autoFocus, seed = '', sessionI
       )}
       {children}
       {refusal !== null && <p className="err refusal">{refusal}</p>}
-      {open?.missing != null && <p className="err refusal">That chat isn't on this Hermes.</p>}
+      {missing && <p className="err refusal">That chat isn't on this Hermes.</p>}
       {confirming && editing?.kind === 'sent' && (
         <RemoveDialog
           title={removalWords(editing.later)} detail="Hermes can’t bring them back." confirm="Remove and send"

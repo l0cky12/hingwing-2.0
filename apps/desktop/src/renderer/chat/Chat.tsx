@@ -50,8 +50,8 @@ function RunNote() {
   return <p className="run-note" role="note">This is a routine's past run. Highwing shows it to read, and it takes no messages.</p>
 }
 
-/** `chat.sessionId` null: the chat is not started. The thread is empty, and the first message makes the session. */
-export function Chat({ chat }: { readonly chat: Shown }) {
+/** `chat.sessionId` null: the chat is not started. The thread is empty, and the first message makes the session. `missing`: as the composer takes it. */
+export function Chat({ chat, missing = false }: { readonly chat: Shown; readonly missing?: boolean }) {
   const id = chat.sessionId
   const readOnly = chat.kind === 'run'
   const session = useTopic(id === null ? null : `session:${id}`)
@@ -403,6 +403,8 @@ export function Chat({ chat }: { readonly chat: Shown }) {
       {readOnly ? <RunNote /> : (
         <Composer
           slot={slotOf(chat)}
+          bot={chat.bot}
+          missing={missing}
           sessionId={id}
           cwd={session?.cwd ?? null}
           hermes={hermes}
