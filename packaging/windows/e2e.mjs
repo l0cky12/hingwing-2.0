@@ -1,5 +1,5 @@
-// Builds two Windows installers, installs the older one, and proves the install, the highwing:// link,
-// the self-update to the newer one and the uninstall on this machine. Run from a Windows runner:
+// Builds two Windows installers, installs the older one, and proves the install, the highwing:// link, the connections
+// of connect.mjs, the self-update to the newer one and the uninstall on this machine. Run from a Windows runner:
 //
 //   node packaging/windows/e2e.mjs
 import { strict as assert } from 'node:assert'
@@ -9,6 +9,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { proveConnections } from './connect.mjs'
 import { proved, provedEqual, until, within } from './proof.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -152,6 +153,14 @@ console.log('ok: the second Highwing process exited, so one instance still runs'
 const focused = await first.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(window => window.isFocused()))
 console.log(`info: a Highwing window ${focused ? 'has' : 'does not have'} focus after the link`)
 await quitByClosingWindow(first)
+
+await proveConnections({
+  launch: (logName, options) => launch(exe, logName, options),
+  quit: quitByClosingWindow,
+  openLink: link => ps(`Start-Process '${link}'`),
+  home: { dir: join(APPDATA, 'Highwing'), args: [] },
+  out: OUT
+})
 
 const requests = []
 const server = await serve(b.output, requests)
