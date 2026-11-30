@@ -52,7 +52,7 @@ function RunNote() {
 
 /**
  * What the main window keeps beside its chat: the computer of the bot it shows, the preview pane, and the drafts a new chat
- * opens with. A chat in its own window has none of them, so it draws no computer card, reloads no pane and starts no new chat.
+ * opens with. A chat in its own window has none of them, so it draws no computer card, reloads no pane, and starts no new chat or branch.
  */
 export interface MainPane { readonly screen: Screen | null }
 
@@ -390,7 +390,7 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
                     <Thread
                       view={drawn.view} relays={drawn.relays} sides={drawn.sides} onAnswer={onAnswer} onAskAgain={live && !readOnly ? onAskAgain : null} onAnswerRequest={onAnswerRequest} onLoadEarlier={onLoadEarlier} onFindClosed={onFindClosed} onFindScrolled={onScroll}
                       canEdit={canEdit} regenerateTurnKey={regenerateTurnKey} canRegenerate={canEdit && editing === null} onEdit={onEdit} onRegenerate={onRegenerate} onReply={onReply}
-                      canBranch={canBranch} onBranch={onBranch} onNewChat={main === null ? null : onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
+                      canBranch={main !== null && canBranch} onBranch={onBranch} onNewChat={main === null ? null : onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
                     />
                   </ReadOnlyContext>
                 </ChatBotContext>
