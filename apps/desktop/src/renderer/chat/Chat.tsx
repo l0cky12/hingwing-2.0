@@ -51,10 +51,13 @@ function RunNote() {
 }
 
 /**
- * `chat.sessionId` null: the chat is not started. The thread is empty, and the first message makes the session. `missing`: as the composer takes it.
- * `screen`: the computer of the bot the main window shows, which only that window can open. A chat in its own window has none.
+ * What the main window keeps beside its chat: the computer of the bot it shows, the preview pane, and the drafts a new chat
+ * opens with. A chat in its own window has none of them, so it draws no computer card, reloads no pane and starts no new chat.
  */
-export function Chat({ chat, missing = false, screen = null }: { readonly chat: Shown; readonly missing?: boolean; readonly screen?: Screen | null }) {
+export interface MainPane { readonly screen: Screen | null }
+
+/** `chat.sessionId` null: the chat is not started. The thread is empty, and the first message makes the session. `missing`: as the composer takes it. */
+export function Chat({ chat, missing = false, main }: { readonly chat: Shown; readonly missing?: boolean; readonly main: MainPane | null }) {
   const id = chat.sessionId
   const readOnly = chat.kind === 'run'
   const session = useTopic(id === null ? null : `session:${id}`)
@@ -80,7 +83,7 @@ export function Chat({ chat, missing = false, screen = null }: { readonly chat: 
   following.current = place.kind === 'following'
 
   useWakeAt(view?.changesAt ?? null, tick, wake)
-  usePaneReload(id, view?.newestPages ?? null)
+  usePaneReload(id, main === null ? null : view?.newestPages ?? null)
 
   const [read, setRead] = useState<{ readonly id: SessionId; readonly versions: ChatVersions } | null>(null)
   useEffect(() => {
@@ -387,7 +390,7 @@ export function Chat({ chat, missing = false, screen = null }: { readonly chat: 
                     <Thread
                       view={drawn.view} relays={drawn.relays} sides={drawn.sides} onAnswer={onAnswer} onAskAgain={live && !readOnly ? onAskAgain : null} onAnswerRequest={onAnswerRequest} onLoadEarlier={onLoadEarlier} onFindClosed={onFindClosed} onFindScrolled={onScroll}
                       canEdit={canEdit} regenerateTurnKey={regenerateTurnKey} canRegenerate={canEdit && editing === null} onEdit={onEdit} onRegenerate={onRegenerate} onReply={onReply}
-                      canBranch={canBranch} onBranch={onBranch} onNewChat={onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
+                      canBranch={canBranch} onBranch={onBranch} onNewChat={main === null ? null : onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
                     />
                   </ReadOnlyContext>
                 </ChatBotContext>
@@ -423,7 +426,7 @@ export function Chat({ chat, missing = false, screen = null }: { readonly chat: 
           onCancelEdit={() => setEditing(null)}
           above={(
             <>
-              {screen?.state === 'on' && <ComputerCard control={screen.control} thumbnail={screen.thumbnail} />}
+              {main?.screen?.state === 'on' && <ComputerCard control={main.screen.control} thumbnail={main.screen.thumbnail} />}
               {id !== null && cards.length > 0 && <Sides cards={cards} onClose={onCloseSide} returnFocus={returnFocus} />}
               <ExampleRequests requests={requests} onSend={onExample} />
             </>

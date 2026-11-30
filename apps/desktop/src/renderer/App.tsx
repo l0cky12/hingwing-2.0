@@ -1,5 +1,5 @@
 import { shownChat, type AvatarTone, type Shown, type ShownGroup, type Target } from '@highwing/hermes/domain'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { appearanceStyle, type Appearance } from '../appearance'
 import { introInFront } from '../intro'
 import { isSettingsChord, isShortcut } from './keys'
@@ -51,9 +51,10 @@ function OpenPane() {
   const shown = open?.shown ?? null
   const missing = open?.missing != null
   const screen = useTopic('screen')?.screen ?? null
+  const main = useMemo(() => ({ screen }), [screen])
   if (shown === null) return <><main id="scroll" /><Composer slot={null} missing={missing} canSend={false} canAttach={false} showStop={false} onSend={NO_CHAT} onStop={() => {}} onInput={() => {}} /></>
   const key = samePaneOnFirstMessage(shown)
-  return shown.kind === 'group' ? <GroupPane key={key} shown={shown} missing={missing} /> : <Chat key={key} chat={shown} missing={missing} screen={screen} />
+  return shown.kind === 'group' ? <GroupPane key={key} shown={shown} missing={missing} /> : <Chat key={key} chat={shown} missing={missing} main={main} />
 }
 
 function ChatScreen({ target }: { readonly target: Target | null }) {

@@ -25,7 +25,7 @@ function PoppedScreen({ chat, accent, target }: { readonly chat: Shown; readonly
           <ChatBar bar={bar} shown={chat} group={null} target={target} />
           {link !== undefined && <Banner link={link} target={target} />}
         </div>
-        <Chat chat={chat} />
+        <Chat chat={chat} main={null} />
       </div>
     </div>
   )
