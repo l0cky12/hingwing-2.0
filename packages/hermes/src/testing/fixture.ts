@@ -522,6 +522,11 @@ export interface ChatSeed {
   readonly branched_from?: string
   /** How many of its newest rows a resume shows, as Hermes trims a long chat. `session.transcript` still pages every row. */
   readonly shown?: number
+  /**
+   * This many ms after the gateway first reads a `session.transcript` of one of the profile's chats, the bot replies in this chat
+   * once more, as a turn run elsewhere does, and the stored list moves the chat to the top.
+   */
+  readonly active_after_ms?: number
 }
 
 export type FixtureStep =
@@ -622,6 +627,7 @@ const isSeed = (value: unknown): value is ChatSeed =>
   && (value.asking === undefined || (isObject(value.asking) && typeof value.asking.command === 'string' && typeof value.asking.description === 'string'))
   && (value.branched_from === undefined || (typeof value.branched_from === 'string' && value.branched_from !== '' && value.branched_from !== value.id))
   && (value.shown === undefined || (Number.isInteger(value.shown) && (value.shown as number) > 0))
+  && delay(value.active_after_ms)
 
 const parentsListed = (seeds: readonly ChatSeed[]) => seeds.every(seed => seed.branched_from === undefined || seeds.some(other => other.id === seed.branched_from))
 

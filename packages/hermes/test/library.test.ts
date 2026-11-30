@@ -127,13 +127,13 @@ describe('readMade through the hub', () => {
     const hub = openHermes({ call: noCall, dial: script, clock, client: { name: 'highwing-test', version: '0.0.0' } })
     await clock.advance(0)
     const read = await hub.run({ do: 'readMade', bot: RAE, step: 0 })
-    expect(read.ok && read.value.chats.map(chat => [chat.sessionId, chat.rows.length]), "the failed write is left out, and Rae's Bot Chat is read too").toEqual([['local-0301', 3], ['local-0007', 1], ['local-0302', 2]])
+    expect(read.ok && read.value.chats.map(chat => [chat.sessionId, chat.rows.length]), "the failed write is left out, and Rae's Bot Chat is read too").toEqual([['local-0301', 3], ['local-0302', 2], ['local-0007', 1]])
     const asked = callsIn(script.received).filter(call => call.method === 'session.list' || call.method === 'session.transcript')
     expect(asked.filter(call => call.params?.profile === 'rae' && (call.method === 'session.transcript' || call.params.limit === 11))).toEqual([
       { method: 'session.list', params: { scope: 'stored', include_hidden: true, limit: 11, profile: 'rae' } },
       { method: 'session.transcript', params: { session_id: 'local-0301', order: 'latest', limit: 500, inline_images: false, profile: 'rae' } },
-      { method: 'session.transcript', params: { session_id: 'local-0007', order: 'latest', limit: 500, inline_images: false, profile: 'rae' } },
-      { method: 'session.transcript', params: { session_id: 'local-0302', order: 'latest', limit: 500, inline_images: false, profile: 'rae' } }
+      { method: 'session.transcript', params: { session_id: 'local-0302', order: 'latest', limit: 500, inline_images: false, profile: 'rae' } },
+      { method: 'session.transcript', params: { session_id: 'local-0007', order: 'latest', limit: 500, inline_images: false, profile: 'rae' } }
     ])
   })
 })

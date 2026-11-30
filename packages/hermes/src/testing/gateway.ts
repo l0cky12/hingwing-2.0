@@ -441,6 +441,8 @@ interface SeededApproval {
   readonly choices: readonly string[]
 }
 
+const stampOf = (row: Obj | undefined) => (typeof row?.timestamp === 'number' ? row.timestamp : null)
+
 class EchoChat implements Stream {
   readonly ring: Params[] = []
   readonly rows: Obj[] = []
@@ -457,6 +459,7 @@ class EchoChat implements Stream {
   startedAt = 0
   /** How many of the newest rows a resume shows. null: all of them. */
   shown: number | null = null
+  activeAfterMs: number | null = null
 
   /** `hidden`: out of `session.list` unless it asks for hidden chats, as a Bot Chat is (hermes-bots/canonical-chat.ts:319). */
   constructor(readonly id: string, readonly profile: string, public title: string, public hidden = false) {
@@ -484,13 +487,16 @@ class EchoChat implements Stream {
     }
   }
 
+  get activeAt(): number {
+    return stampOf(this.rows.at(-1)) ?? stampOf(this.rows[0]) ?? 0
+  }
+
   /** A row of `session.list` (gateway/session_listing.py:67-70). `picker` adds what a picker shows (gateway/session_picker_fields.py:24-43). */
   listRow(picker: boolean): Obj {
-    const said = (row: Obj | undefined) => (typeof row?.timestamp === 'number' ? row.timestamp : null)
     return {
-      session_id: this.id, id: this.id, resolved_id: this.id, title: this.title, source: 'gui', started_at: said(this.rows[0]),
+      session_id: this.id, id: this.id, resolved_id: this.id, title: this.title, source: 'gui', started_at: stampOf(this.rows[0]),
       message_count: this.rows.length, model: this.model.model, running: this.running,
-      ...(picker ? { preview: this.rows.at(-1)?.text ?? null, last_active_at: said(this.rows.at(-1)), pinned: this.pinned } : {})
+      ...(picker ? { preview: this.rows.at(-1)?.text ?? null, last_active_at: stampOf(this.rows.at(-1)), pinned: this.pinned } : {})
     }
   }
 
@@ -519,6 +525,7 @@ function seeded(profile: string, seed: ChatSeed): EchoChat {
     : { role: row.role, text: row.text, timestamp: 'timestamp' in row && row.timestamp !== undefined ? row.timestamp : seed.last_active, row_id: at + 1 }))
   chat.parent = seed.branched_from ?? null
   chat.shown = seed.shown ?? null
+  chat.activeAfterMs = seed.active_after_ms ?? null
   chat.startedAt = seed.last_active
   chat.pinned = seed.pinned === true
   if (seed.asking === undefined) return chat
@@ -1015,7 +1022,10 @@ const CHAT_HANDLERS: Readonly<Record<string, ChatHandler>> = {
     if (!isText(inputId) || !gateway.staged(params.attachments, routed)) throw new Refused('invalid_params')
     return gateway.echo(chat, inputId, String(params.text ?? ''), routed)
   },
-  'session.transcript': (_gateway, _socket, params, _routed, chat) => transcriptPage(chat.id, chat.rows, params),
+  'session.transcript': (gateway, _socket, params, _routed, chat) => {
+    gateway.startActivity(chat.profile)
+    return transcriptPage(chat.id, chat.rows, params)
+  },
   'model.options': (gateway, _socket, _params, _routed, chat) => gateway.modelMenu(chat.model),
   'complete.path': (gateway, _socket, params) => pathItems(gateway, params, () => {}),
   'config.get': (gateway, _socket, params, routed, chat) => {
@@ -1123,6 +1133,7 @@ export class ScriptedGateway {
   /** The scheduled jobs `cron.manage` lists, rewritten by each run. null: no `cron` in the header. */
   private readonly jobs: Obj[] | null
   private jobsListed = false
+  private readonly profilesTranscriptRead = new Set<string>()
   private jobsAdded = 0
   private readonly connectorCatalog: readonly { readonly slug: string; readonly name: string; readonly description: string; readonly category: string; readonly logo_url: string | null }[] | null
   private readonly connectorAccounts: HeldAccount[] | null
@@ -1514,12 +1525,13 @@ export class ScriptedGateway {
 
   /**
    * Live lists only running chats, where Hermes lists every open one (gateway/session_live_listing.py:77-100). An archived
-   * chat is only in a live list that asks for hidden chats, and never in a stored one.
+   * chat is only in a live list that asks for hidden chats, and never in a stored one. Newest activity first, picker or not
+   * (gateway/session_listing.py:125).
    */
   listed(routed: string, scope: 'live' | 'stored', hidden: boolean, picker: boolean): Obj {
     const chats = this.echoChats().filter(chat =>
       chat.profile === routed && (hidden || !chat.hidden) && (scope === 'stored' || chat.running) && (!chat.archived || (hidden && scope === 'live')))
-    const rows = chats.map(chat => chat.listRow(picker)).sort((a, b) => Number(b.last_active_at ?? b.started_at ?? 0) - Number(a.last_active_at ?? a.started_at ?? 0))
+    const rows = chats.toSorted((a, b) => b.activeAt - a.activeAt).map(chat => chat.listRow(picker))
     return scope === 'live' ? { sessions: rows, scope } : { sessions: rows.map(row => ({ ...row, running: false })), scope, next_cursor: null }
   }
 
@@ -2729,6 +2741,15 @@ export class ScriptedGateway {
     const { step } = this.drop
     this.drop = { at: 'spent' }
     this.publish(step)
+  }
+
+  startActivity(profile: string): void {
+    if (this.profilesTranscriptRead.has(profile)) return
+    this.profilesTranscriptRead.add(profile)
+    for (const chat of this.seeded) {
+      if (chat.profile !== profile || chat.activeAfterMs === null) continue
+      this.options.clock.setTimeout(() => chat.rows.push({ role: 'assistant', text: `${profile}: Done.`, timestamp: this.options.clock.now() / 1000, row_id: chat.nextRowId }), chat.activeAfterMs)
+    }
   }
 
   /** Each of the header's runs rewrites its home job `after_ms` after the first `cron.manage` list. */
