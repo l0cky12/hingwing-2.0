@@ -36,6 +36,7 @@ const USER_FILES = ['HIGHWING_VERIFY_USER_FILE', 'HIGHWING_VERIFY_PASSWORD_FILE'
 const MODE_FILE = 'mode.json'
 const MODES = ['bots', 'chats']
 const THEME_FILE = 'theme.json'
+const LINK_PREVIEWS_FILE = 'link-previews.json'
 const SNOOZES_FILE = 'snoozes.json'
 const THEMES = ['system', 'light', 'dark']
 /** What GNOME's portal backend reads for each desktop theme a run can set. */
@@ -157,6 +158,7 @@ const STEPS = {
       await shoot(ctx, name, { pointer: 'kept' })
     }
   },
+  hover: { arity: 2, run: async (ctx, role, name) => byRole(ctx.page, role, name).hover({ timeout: ctx.timeout }) },
   'point-above': {
     arity: 3,
     run: async (ctx, role, name, dy) => {
@@ -662,6 +664,15 @@ const STEPS = {
       const seen = await poll(ctx, async () => callsLike(ctx, check), held => held >= check.n)
       if (seen !== check.n) throw new Error(`the gateway saw ${seen} ${method} call(s) containing ${json}, not ${n}`)
       ctx.called.push(check)
+    }
+  },
+  served: {
+    arity: 'paths',
+    run: async (ctx, ...paths) => {
+      if (ctx.served === null) throw new Error('served needs --serve, whose folder it counts the requests of')
+      const seen = await poll(ctx, async () => [...ctx.served], held => samePaths(held, paths))
+      if (!samePaths(seen, paths)) throw new Error(`the served folder was asked for ${JSON.stringify(sortedPaths(seen))}, not ${JSON.stringify(sortedPaths(paths))}`)
+      ctx.servedLast = paths
     }
   },
   reached: {
@@ -1575,18 +1586,24 @@ async function drawPreview(ctx, path) {
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' }
 
-/** Serves `dir` on a port of the loopback for the run, as the fixture's dev server. Resolves with its origin. */
 function serve(dir) {
   const root = resolve(process.cwd(), dir)
   if (!existsSync(root) || !statSync(root).isDirectory()) fail(`--serve needs a folder, and ${root} is not one`)
+  const served = []
   const server = createServer((request, response) => {
-    const path = decodeURIComponent(new URL(request.url ?? '/', 'http://x').pathname)
+    const asked = new URL(request.url ?? '/', 'http://x').pathname
+    served.push(asked)
+    if (asked.startsWith('/to/')) return void response.writeHead(302, { location: decodeURIComponent(asked.slice('/to/'.length)) }).end()
+    const path = decodeURIComponent(asked)
     const file = join(root, path.endsWith('/') ? `${path}index.html` : path)
     if (!file.startsWith(`${root}${sep}`) || !existsSync(file) || !statSync(file).isFile()) return void response.writeHead(404).end()
     response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file))
   })
-  return new Promise(done => server.listen(0, '127.0.0.1', () => done({ server, origin: `http://127.0.0.1:${server.address().port}` })))
+  return new Promise(done => server.listen(0, '127.0.0.1', () => done({ server, served, origin: `http://127.0.0.1:${server.address().port}` })))
 }
+
+const sortedPaths = paths => [...paths].sort()
+const samePaths = (seen, expected) => JSON.stringify(sortedPaths(seen)) === JSON.stringify(sortedPaths(expected))
 
 function parseSteps(words) {
   const steps = []
@@ -1598,6 +1615,19 @@ function parseSteps(words) {
       if (name === undefined) fail('"shot --wait" needs a state and a file stem')
       steps.push({ verb, args: [name, state] })
       index += 4
+      continue
+    }
+    if (step.arity === 'paths') {
+      if (words[index + 1] === '-') {
+        steps.push({ verb, args: [] })
+        index += 2
+        continue
+      }
+      const paths = []
+      while (words[index + 1 + paths.length]?.startsWith('/')) paths.push(words[index + 1 + paths.length])
+      if (paths.length === 0) fail(`"${verb}" needs one or more paths that start with /, or - for none`)
+      steps.push({ verb, args: paths })
+      index += 1 + paths.length
       continue
     }
     const args = words.slice(index + 1, index + 1 + step.arity)
@@ -2033,7 +2063,7 @@ async function quitApp(ctx) {
 
 async function run(argv) {
   ownDisplay()
-  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
+  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'link-previews': 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
   const steps = parseSteps(rest)
   const scenario = options['fake-host']
   const webScenario = options['fake-webapp']
@@ -2083,6 +2113,7 @@ async function run(argv) {
   if (options.stretch !== undefined && !/^[1-9]\d*$/.test(options.stretch)) fail(`--stretch takes a whole number of times slower, such as 6, not "${options.stretch}"`)
   if (options['timed-shot'] !== undefined && !/^\d+(,\d+)*$/.test(options['timed-shot'])) fail(`--timed-shot takes ms after the click, such as 30 or 30,105, not "${options['timed-shot']}"`)
   if (options.theme && !THEMES.includes(options.theme)) fail(`unknown --theme "${options.theme}". Known: ${THEMES.join(', ')}`)
+  if (options['link-previews'] && options['link-previews'] !== 'on' && options['link-previews'] !== 'off') fail(`--link-previews takes on or off, not "${options['link-previews']}"`)
   if (options['system-theme'] && !(options['system-theme'] in COLOR_SCHEMES)) fail(`unknown --system-theme "${options['system-theme']}". Known: ${Object.keys(COLOR_SCHEMES).join(', ')}`)
   if (options['system-theme'] && options.keyring === 'system') fail('--system-theme gives the app a desktop bus of the run\'s own, which has no keyring. It does not go with --keyring system')
   if (options.size && !/^[1-9]\d*x[1-9]\d*$/.test(options.size)) fail(`--size takes <width>x<height>, not "${options.size}"`)
@@ -2098,7 +2129,7 @@ async function run(argv) {
   rmSync(calls, { force: true })
   rmSync(join(evidence, 'timings.jsonl'), { force: true })
   const userData = join(scratch, 'user-data')
-  const ctx = { app: null, page: null, evidence, fixture, calls, userData, called: [], answered: [], errors: [], timeout: Number(options.timeout ?? 15_000), opens: join(evidence, 'opens.jsonl'), notices: join(evidence, 'notices.jsonl'), tray: join(evidence, 'tray.jsonl'), menus: join(evidence, 'menus.jsonl'), notified: [], cued: [], holding: null, clipboard: null, size: SIZE, clip: null, origin: site?.origin ?? null, home: null, dialogs: [], secrets: new Set(), secretLabels: new Set(), exposed: [], latencyMs: Number(options.latency ?? 0), timedShots: options['timed-shot']?.split(',').map(Number) ?? [], cpuProfile: options['cpu-profile'] === true, web: null, realHost: realUrl ? new URL(realUrl).hostname : null, signInFailures: [], pid: null }
+  const ctx = { app: null, page: null, evidence, fixture, calls, userData, called: [], answered: [], errors: [], timeout: Number(options.timeout ?? 15_000), opens: join(evidence, 'opens.jsonl'), notices: join(evidence, 'notices.jsonl'), tray: join(evidence, 'tray.jsonl'), menus: join(evidence, 'menus.jsonl'), notified: [], cued: [], holding: null, clipboard: null, size: SIZE, clip: null, origin: site?.origin ?? null, served: site?.served ?? null, servedLast: null, home: null, dialogs: [], secrets: new Set(), secretLabels: new Set(), exposed: [], latencyMs: Number(options.latency ?? 0), timedShots: options['timed-shot']?.split(',').map(Number) ?? [], cpuProfile: options['cpu-profile'] === true, web: null, realHost: realUrl ? new URL(realUrl).hostname : null, signInFailures: [], pid: null }
   const media = { ...(options['forced-colors'] && { forcedColors: 'active' }), ...(options['more-contrast'] && { contrast: 'more' }), ...(options['reduced-motion'] && { reducedMotion: 'reduce' }) }
 
   const userFiles = options['login-form'] ? { usernameFile: process.env.HIGHWING_VERIFY_USER_FILE, passwordFile: process.env.HIGHWING_VERIFY_PASSWORD_FILE } : null
@@ -2120,6 +2151,10 @@ async function run(argv) {
   if (options.theme) {
     mkdirSync(userData, { recursive: true })
     writeFileSync(join(userData, THEME_FILE), JSON.stringify({ version: 1, theme: options.theme }))
+  }
+  if (options['link-previews']) {
+    mkdirSync(userData, { recursive: true })
+    writeFileSync(join(userData, LINK_PREVIEWS_FILE), JSON.stringify({ version: 1, linkPreviews: options['link-previews'] === 'on' }))
   }
   const host = scenario ? await startFakeHost(scenario, fixture, options['hold-at'], options['hermes-ms'], scratch, calls) : null
 
@@ -2206,6 +2241,7 @@ async function run(argv) {
       if (seen !== n) throw new Error(`by the end of the run main played the ${cue} cue ${seen} time(s), not ${n}`)
     }
     if (ctx.browsed !== undefined && signInPages(ctx).length !== ctx.browsed) throw new Error(`by the end of the run main had opened the gateway's sign-in page ${signInPages(ctx).length} time(s), not ${ctx.browsed}`)
+    if (ctx.servedLast !== null && !samePaths(ctx.served, ctx.servedLast)) throw new Error(`by the end of the run the served folder was asked for ${JSON.stringify(sortedPaths(ctx.served))}, not ${JSON.stringify(sortedPaths(ctx.servedLast))}`)
   } catch (error) {
     failed = error
     log(ctx, `FAILED: ${error.message.split('\n')[0]}`)
@@ -2249,6 +2285,7 @@ async function run(argv) {
       log(ctx, `FAILED: ${failed.message}`)
     }
   }
+  if (site) writeFileSync(join(evidence, 'served.log'), site.served.map(path => `${path}\n`).join(''))
   const tokens = ctx.web?.secrets ? await ctx.web.secrets() : []
   if (ctx.web?.child) {
     ctx.web.child.removeAllListeners('exit')
