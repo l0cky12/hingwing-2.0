@@ -12,7 +12,7 @@ const BY_KIND = [
 const SWITCH = { selector: "JSXAttribute[name.name='role'][value.value='switch']", message: 'Draw an on/off setting with <Switch> from renderer/chrome/Switch.tsx.' }
 
 export default tseslint.config(
-  { ignores: ['docs/**', '**/node_modules/**', 'apps/desktop/out/**', 'packages/hermes/src/wire/contract.generated.ts'] },
+  { ignores: ['docs/**', '**/node_modules/**', 'apps/desktop/out/**', 'packaging/windows/{app,dist,e2e}/**', 'packages/hermes/src/wire/contract.generated.ts'] },
   ...tseslint.configs.recommended,
   {
     files: ['apps/**', 'packages/**', 'scripts/**'],
