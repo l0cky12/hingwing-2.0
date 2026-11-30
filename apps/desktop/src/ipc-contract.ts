@@ -143,6 +143,9 @@ export const isShowWork = (raw: unknown): raw is ShowWork => raw === 'replies' |
 /** Whether Chromium checks spelling in every window. Owned by Electron main and kept on disk. */
 export type SpellCheckCommand = { readonly do: 'setSpellCheck'; readonly spellCheck: boolean }
 
+/** Whether resting on a reply's link asks its site for a preview. Owned by Electron main and kept on disk. Off: main fetches nothing for a link. */
+export type LinkPreviewsCommand = { readonly do: 'setLinkPreviews'; readonly linkPreviews: boolean }
+
 /** The chats the user snoozed, each to the time it comes back, in epoch ms. Owned by Electron main and kept on disk. */
 export type Snoozes = { readonly [id: SessionId]: number }
 /** `until` null wakes the chat. */
@@ -215,6 +218,29 @@ export type IntroCommand = { readonly do: 'examples' } | { readonly do: 'done' }
 /** Hermes's public plugin catalog, which main reads from the web and keeps for a while. It needs no connection to Hermes. */
 export type PluginCatalogCommand = { readonly do: 'pluginCatalog' }
 
+export type IconType = ImageType | 'image/x-icon'
+
+/**
+ * What a link's preview says. `off`: link previews are off, so main asked nothing and the window draws nothing. `failed`:
+ * the window draws the plain URL. `page`: `title` and `site` are the page's own words. `host` is where the link landed after
+ * its redirects, which the page does not choose, so the card always draws it beside whatever the page calls itself.
+ */
+export type LinkPreview =
+  | { readonly s: 'off' }
+  | { readonly s: 'failed' }
+  | {
+    readonly s: 'page'
+    readonly title: string | null
+    readonly site: string | null
+    readonly host: string
+    readonly icon: { readonly type: IconType; readonly bytes: Uint8Array } | null
+  }
+
+export const LINK_URL_MAX = 2048
+
+/** Asks main for the preview of a reply's link. Like `pluginCatalog`, it needs no connection to Hermes. */
+export type LinkPreviewCommand = { readonly do: 'linkPreview'; readonly url: string }
+
 /**
  * A bot's Library, which main reads and keeps. A window names an item only by the id main gave it, so main acts on no path
  * or address a window sent. `step`: how far back through the bot's chats, from 0.
@@ -233,16 +259,17 @@ export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId
 /** Opens the chat in its own window, or brings forward the window it already has. */
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
   C extends { do: 'export' | 'saveLibraryItem' } ? string | null
   : C extends PluginCatalogCommand ? readonly CatalogPlugin[]
+  : C extends LinkPreviewCommand ? LinkPreview
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -275,6 +302,7 @@ export interface AppTopics {
   readonly sendKey: SendKey
   readonly showWork: ShowWork
   readonly spellCheck: boolean
+  readonly linkPreviews: boolean
   readonly snoozes: Snoozes
   readonly notices: Notices
   readonly sounds: Sounds
@@ -289,7 +317,7 @@ export interface AppTopics {
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -1017,6 +1045,7 @@ export const validators: Validators = {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     return sessionId && (raw.bot === null || bot !== null) ? { do: 'popOut', sessionId, bot } : null
   },
+  linkPreview: raw => (webPage(raw.url) && raw.url.length <= LINK_URL_MAX ? { do: 'linkPreview', url: raw.url } : null),
   examples: () => ({ do: 'examples' }),
   done: () => ({ do: 'done' }),
   setMode: raw => (isMode(raw.mode) ? { do: 'setMode', mode: raw.mode } : null),
@@ -1027,6 +1056,7 @@ export const validators: Validators = {
   setSendKey: raw => (isSendKey(raw.sendKey) ? { do: 'setSendKey', sendKey: raw.sendKey } : null),
   setShowWork: raw => (isShowWork(raw.showWork) ? { do: 'setShowWork', showWork: raw.showWork } : null),
   setSpellCheck: raw => (typeof raw.spellCheck === 'boolean' ? { do: 'setSpellCheck', spellCheck: raw.spellCheck } : null),
+  setLinkPreviews: raw => (typeof raw.linkPreviews === 'boolean' ? { do: 'setLinkPreviews', linkPreviews: raw.linkPreviews } : null),
   snooze: raw => {
     const sessionId = sessionIdOf(raw)
     return sessionId && (raw.until === null || isTime(raw.until)) ? { do: 'snooze', sessionId, until: raw.until } : null

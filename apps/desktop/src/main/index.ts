@@ -17,12 +17,13 @@ import { desktopOpener, recordingOpener, type Opener } from './files'
 import { desktopImageDeps, fixtureImageDeps, imageLoader } from './images'
 import { draftStore, DRAFTS_DIR } from './drafts'
 import { serveWindows } from './ipc'
+import { desktopLinkCardDeps, linkCards } from './link-cards'
 import { ownLibrary } from './library'
 import { desktopCatalogDeps, fixtureCatalogDeps, pluginCatalog } from './plugin-catalog'
 import { serveScreen } from './screen'
 import { dbusSend, hasSecretService } from './keyring'
 import { chatLinks } from './links'
-import { ACCENT, APPEARANCE, KEY_BINDINGS, LAST_BOTS, MODE, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME } from './preferences'
+import { ACCENT, APPEARANCE, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME } from './preferences'
 import { desktopNotifier, NOTICE_PRESS, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
 import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
@@ -36,6 +37,8 @@ import { startupTiming, timeHermes } from './timing'
 import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
 import { grantsPermission, isAppUrl, openChatWindow, openWindow } from './windows'
+import { isLoopbackPage } from './web-get'
+import { isWebPage } from '../ipc-contract'
 import dictionary from '../../dictionaries/en-US-10-2.bdic?asset'
 
 const { HIGHWING_FIXTURE, HIGHWING_FIXTURE_CALLS, HIGHWING_FIXTURE_LATENCY_MS, HIGHWING_RECORD, HIGHWING_OPEN_LOG, HIGHWING_PICK_FILE, HIGHWING_PICK_FILES, HIGHWING_SAVE_DIR, HIGHWING_NOTIFY_LOG, HIGHWING_MENU_LOG, HIGHWING_MENU_PICK, HIGHWING_SIGN_IN_MS, HIGHWING_TEST_KEYRING, HIGHWING_TIMING, HIGHWING_TRAY_LOG } = process.env
@@ -144,6 +147,7 @@ app.whenReady().then(async () => {
   const sendKey = await preferenceStore(settingsDir, SEND_KEY)
   const showWork = await preferenceStore(settingsDir, SHOW_WORK)
   const spellCheck = await preferenceStore(settingsDir, SPELL_CHECK)
+  const linkPreviews = await preferenceStore(settingsDir, LINK_PREVIEWS)
   const snoozes = await preferenceStore(settingsDir, SNOOZES)
   const notices = await preferenceStore(settingsDir, NOTICES)
   const sounds = await preferenceStore(settingsDir, SOUNDS)
@@ -196,9 +200,10 @@ app.whenReady().then(async () => {
   const chats = chatWindows(chat => openChatWindow(opener, menus, chat))
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
-    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
+    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
     pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
-    { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }, chats
+    { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }, chats,
+    linkCards(desktopLinkCardDeps(net, fixture ? isLoopbackPage : isWebPage, linkPreviews.get))
   )
   const stopScreen = serveScreen(owner, ipcMain, isAppUrl)
   const stopNotices = notify(owner, intro.intro, {
@@ -224,7 +229,7 @@ app.whenReady().then(async () => {
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled()]).then(() => {})))
+  const close = () => (closed ??= (stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.

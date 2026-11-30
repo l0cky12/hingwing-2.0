@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { BotId, SessionId } from '@highwing/hermes/domain'
-import { ACCENT, KEY_BINDINGS, LAST_BOTS, MODE, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import { ACCENT, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 
 const text = (value: unknown) => JSON.stringify(value)
@@ -164,6 +164,24 @@ describe('the spell-check.json preference', () => {
     await store.settled()
     expect(JSON.parse(readFileSync(join(dir, 'spell-check.json'), 'utf8'))).toEqual({ version: 1, spellCheck: false })
     expect((await preferenceStore(dir, SPELL_CHECK)).get()).toBe(false)
+  })
+})
+
+describe('the link-previews.json preference', () => {
+  const dir = sharedTempDir('highwing-preference-')
+
+  it('reads a boolean as this build wrote it, and anything else as on', () => {
+    expect(readPreference(LINK_PREVIEWS, text({ version: 1, linkPreviews: false }))).toBe(false)
+    for (const linkPreviews of [true, 'false', 0, null]) expect(readPreference(LINK_PREVIEWS, text({ version: 1, linkPreviews })), String(linkPreviews)).toBe(true)
+  })
+
+  it('starts on, and the next launch starts off once it was turned off', async () => {
+    const store = await preferenceStore(dir, LINK_PREVIEWS)
+    expect(store.get()).toBe(true)
+    store.set(false)
+    await store.settled()
+    expect(JSON.parse(readFileSync(join(dir, 'link-previews.json'), 'utf8'))).toEqual({ version: 1, linkPreviews: false })
+    expect((await preferenceStore(dir, LINK_PREVIEWS)).get()).toBe(false)
   })
 })
 
