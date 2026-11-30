@@ -5,6 +5,7 @@ import { manualClock } from '../src/testing/clock'
 import { FAKE_HOST, FAKE_LAN_HOST, SCENARIOS, type FakeHost, type ScenarioName } from '../src/testing/fake-host'
 import { checkTarget, peerFailure, tailnetOf, tailscaleCandidates, type Peer } from '../src/wire/check'
 import type { Clock } from '../src/wire/link'
+import { hermesCandidates } from '../src/wire/ssh'
 import { host, until } from './support/host'
 import { isDeepStrictEqual } from 'node:util'
 import { gatewaysByUrl, memoryKeep, type Gateways } from '../src/hub'
@@ -69,6 +70,16 @@ describe('tailscaleCandidates', () => {
     ['macOS', 'darwin', { ProgramFiles: 'C:\\Program Files' }]
   ] as const)('tries only PATH on %s', (_what, platform, env) => {
     expect(tailscaleCandidates(platform, env)).toEqual(['tailscale'])
+  })
+})
+
+describe('hermesCandidates', () => {
+  it.each(['linux', 'darwin'] as const)('tries PATH on %s, then each place the installer puts hermes', platform => {
+    expect(hermesCandidates(platform, '/home/ada')).toEqual(['hermes', '/home/ada/.local/bin/hermes', '/usr/local/bin/hermes', '/home/ada/.hermes/hermes-agent/venv/bin/hermes'])
+  })
+
+  it('tries only PATH on Windows, whose installer puts its folder on the user PATH, not in a shell startup file', () => {
+    expect(hermesCandidates('win32', 'C:\\Users\\ada')).toEqual(['hermes'])
   })
 })
 

@@ -3,15 +3,15 @@
  * (website/docs/developer-guide/gateway-ssh-clients.md), for the Hermes on this computer and for
  * one on another machine.
  */
+import { homedir } from 'node:os'
 import { CHECK_FAILURES } from '../domain/reach'
 import { DialError, dialWith, EXIT_KINDS, GATEWAY_PROTOCOL, profiled, systemClock, TICKET_PREFIX, TicketRefused, type CallHermes, type Clock, type HermesAsk, type Mint } from './link'
 import { cantReach, DOWNLOAD_FIRST_BYTE_MS, downloadAsk, downloadedOf, unminted, WHOLE_DOWNLOAD_MS, type Download } from './download'
 import { askWithTicket, sendWithTicket } from './native-http'
 import type { Route } from './remote'
-import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, askProfileRegistry, ATTACH, attachContextOf, attachedOf, httpTicketOf, NOT_FOUND, originOf, PROBE, probeOf, runTool, SERVE, servedOf, type AttachContext, type Attached, type HermesArgs, type ProbeFailure, type Served, type SshRun } from './ssh'
+import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, askProfileRegistry, ATTACH, attachContextOf, attachedOf, hermesCandidates, httpTicketOf, NOT_FOUND, originOf, PROBE, probeOf, runFirst, SERVE, servedOf, type AttachContext, type Attached, type HermesArgs, type ProbeFailure, type Served, type SshRun } from './ssh'
 import { CANT_REACH, CANT_TRANSCRIBE, TRANSCRIBE_MS, TRANSCRIBE_PATH, transcribeBody, transcriptOf, type Transcribe } from './transcribe'
 
-/** How a hermes command runs on the gateway's machine: `runTool` here, `sshExec` on another. */
 export type RunHermes = (args: HermesArgs, options: { readonly deadlineMs: number; readonly input?: string }) => Promise<SshRun>
 
 const PROBE_KINDS: Readonly<Record<ProbeFailure, DialError['kind']>> = {
@@ -245,8 +245,9 @@ export function downloadWith(run: RunHermes, forward: Forward): Download {
 /** The gateway of the Hermes on this computer. */
 export function liveRoute(options: { readonly hermesBin?: string; readonly clock?: Clock; readonly probes?: ProbeKeep } = {}): Route {
   const { signal } = new AbortController()
+  const bins = options.hermesBin === undefined ? hermesCandidates(process.platform, homedir()) : [options.hermesBin]
   const run: RunHermes = async (args, asked) => {
-    const tool = await runTool(options.hermesBin ?? 'hermes', args, { ...asked, signal, ...(options.clock === undefined ? {} : { clock: options.clock }) })
+    const tool = await runFirst(bins, args, { ...asked, signal, ...(options.clock === undefined ? {} : { clock: options.clock }) })
     if (tool.end === 'exit') return { ok: true, code: tool.code, stdout: tool.stdout }
     return { ok: true, code: EXIT_AS_LOCATOR[tool.end], stdout: '' }
   }

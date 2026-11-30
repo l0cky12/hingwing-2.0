@@ -1,8 +1,9 @@
 import { byKind, CHECK_FAILURES, hostPart, type CheckStep, type SetupFailure, type SshHost, type Target } from '../domain/reach'
 import type { Gateways } from './gateways'
+import { homedir } from 'node:os'
 import { win32 } from 'node:path'
 import type { Clock } from './link'
-import { PROBE, probeHermes, probeOf, runTool, type Probe, type ToolOptions, type ToolRun } from './ssh'
+import { hermesCandidates, PROBE, probeHermes, probeOf, runFirst, type Probe, type ToolRun } from './ssh'
 
 export type CheckResult = { readonly ok: true } | { readonly ok: false; readonly failure: SetupFailure }
 
@@ -74,15 +75,6 @@ export function tailscaleCandidates(platform: NodeJS.Platform, env: NodeJS.Proce
   return programs ? ['tailscale', win32.join(programs, 'Tailscale', 'tailscale.exe')] : ['tailscale']
 }
 
-/** Runs the first of `bins` that this computer has. */
-async function runFirst(bins: readonly string[], args: readonly string[], options: ToolOptions): Promise<ToolRun> {
-  for (const bin of bins) {
-    const run = await runTool(bin, args, options)
-    if (run.end !== 'missing') return run
-  }
-  return { end: 'missing' }
-}
-
 const verdict = (probe: Probe): CheckResult => (probe.ok ? { ok: true } : { ok: false, failure: probe.failure })
 
 async function checkRemote(host: SshHost, options: CheckOptions): Promise<CheckResult> {
@@ -107,7 +99,8 @@ async function checkSsh(host: SshHost, options: CheckOptions): Promise<CheckResu
 
 async function checkLocal(options: CheckOptions): Promise<CheckResult> {
   options.onStep('hermes')
-  const run = await runTool(options.hermesBin ?? 'hermes', PROBE, { ...options, deadlineMs: PROBE_MS })
+  const bins = options.hermesBin === undefined ? hermesCandidates(process.platform, homedir()) : [options.hermesBin]
+  const run = await runFirst(bins, PROBE, { ...options, deadlineMs: PROBE_MS })
   if (run.end === 'missing') return { ok: false, failure: 'hermes-not-found' }
   return verdict(run.end === 'cut' ? { ok: false, failure: 'hermes-too-old' } : probeOf(run.code, run.stdout))
 }
