@@ -6,9 +6,10 @@ import { feed } from './connection'
 export interface Updater {
   autoDownload: boolean
   autoInstallOnAppQuit: boolean
+  allowPrerelease: boolean
   checkForUpdates(): Promise<{ readonly isUpdateAvailable: boolean; readonly updateInfo: { readonly version: string } } | null>
   downloadUpdate(): Promise<unknown>
-  quitAndInstall(isSilent: boolean, isForceRunAfter: boolean): void
+  install(isSilent: boolean, isForceRunAfter: boolean): boolean
 }
 
 /** The installer for the release the update check found: being fetched, failed, or on disk and installing when Highwing quits. */
@@ -33,23 +34,31 @@ export function joinUpdate(status: UpdateStatus, download: Download): UpdateStat
 }
 
 export interface Installer extends Feed<UpdateStatus> {
-  /** Quits now, installs the downloaded release and starts Highwing again. False unless the update is `ready`. */
+  /** Quits now, then installs the downloaded release and starts Highwing again. False unless the update is `ready`. */
   install(): boolean
+  /** Runs the installer of a `ready` release, once everything Highwing writes is on disk and it is about to exit. */
+  installOnQuit(): void
 }
 
 const fetching = (download: Download): string | null => (download.state === 'running' || download.state === 'done' ? download.release.version : null)
 
 /**
- * Downloads each release `checker` finds and installs it when Highwing quits. The checker alone decides when to look and
- * whether the switch is on, and nothing installs while it is off. `load` runs once, when the first release turns up.
+ * Downloads each release `checker` finds, one download at a time, and installs a release only while the update shows it
+ * `ready`: when Highwing quits, or at Restart to update. The checker alone decides when to look and whether the switch
+ * is on. `load` runs once, when the first release turns up. `quit` quits Highwing the way a user does.
  */
-export function installUpdates(load: () => Promise<Updater>, checker: Feed<UpdateStatus>, enabled: Pick<Feed<boolean>, 'get' | 'subscribe'>): Installer {
+export function installUpdates(load: () => Promise<Updater>, checker: Feed<UpdateStatus>, enabled: Pick<Feed<boolean>, 'get' | 'subscribe'>, quit: () => void): Installer {
   let download = NONE
   let loaded: Updater | null = null
   let loading: Promise<Updater> | null = null
+  let restart = false
+  // electron-updater hands a second download the first one's promise, so a newer release waits for the older to end.
+  let queue: Promise<unknown> = Promise.resolve()
+  // electron-updater's own install on quit would run an installer the update no longer shows as ready.
   const updater = () => (loading ??= load().then(found => {
     found.autoDownload = false
-    found.autoInstallOnAppQuit = enabled.get()
+    found.autoInstallOnAppQuit = false
+    found.allowPrerelease = false
     return (loaded = found)
   }))
   const status = feed(checker.get())
@@ -63,21 +72,20 @@ export function installUpdates(load: () => Promise<Updater>, checker: Feed<Updat
     const asked: Download = { state: 'running', release }
     settle(asked)
     const get = async () => {
+      if (download !== asked) return false
       const ready = await updater()
       const found = await ready.checkForUpdates()
-      if (found?.isUpdateAvailable !== true || found.updateInfo.version !== release.version) return false
+      if (download !== asked || found?.isUpdateAvailable !== true || found.updateInfo.version !== release.version) return false
       await ready.downloadUpdate()
       return true
     }
     const end = (ok: boolean) => {
       if (download === asked) settle({ state: ok ? 'done' : 'failed', release })
     }
-    get().then(end, () => end(false))
+    queue = queue.then(get).then(end, () => end(false))
   }
 
   enabled.subscribe(on => {
-    if (loaded !== null) loaded.autoInstallOnAppQuit = on
-    // electron-updater arms its quit handler only for a download that ends while installing on quit is on, so the next check fetches again.
     if (!on) settle(NONE)
   })
   checker.subscribe(({ check }) => {
@@ -89,9 +97,13 @@ export function installUpdates(load: () => Promise<Updater>, checker: Feed<Updat
     get: status.get,
     subscribe: status.subscribe,
     install: () => {
-      if (status.get().check.state !== 'ready' || loaded === null) return false
-      loaded.quitAndInstall(true, true)
+      if (status.get().check.state !== 'ready') return false
+      restart = true
+      quit()
       return true
+    },
+    installOnQuit: () => {
+      if (status.get().check.state === 'ready') loaded?.install(true, restart)
     }
   }
 }

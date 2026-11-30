@@ -212,6 +212,11 @@ describe('a file page', () => {
     expect(pathOfPageUrl(pageUrlOf('C:\\Users\\rae\\my site\\index.html'))).toBe('C:\\Users\\rae\\my site\\index.html')
   })
 
+  it('keeps the server of a path on a Windows share', () => {
+    expect(pageUrlOf('\\\\nas\\team\\my site\\index.html')).toBe('highwing-page://file//nas/team/my%20site/index.html')
+    expect(pathOfPageUrl(pageUrlOf('\\\\nas\\team\\my site\\index.html'))).toBe('\\\\nas\\team\\my site\\index.html')
+  })
+
   it.each(['/home/someone/work/site/index.html', '/home/someone/work/site/style.css', '/home/someone/work/site/img/logo.png'])('reaches %s', path => {
     expect(reachable(PAGE, path, HOME)).toBe(true)
   })

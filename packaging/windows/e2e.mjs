@@ -9,6 +9,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pkgverOf } from '../../scripts/version.mjs'
 import { proveConnections } from './connect.mjs'
 import { proved, provedEqual, until, within } from './proof.mjs'
 
@@ -61,7 +62,7 @@ function build(version, name) {
   mkdirSync(DIST, { recursive: true })
   writeFileSync(config, JSON.stringify({ extends: CONFIG, directories: { output }, publish: [{ provider: 'generic', url: FEED }] }))
   run('pnpm', ['--filter', '@highwing/desktop', 'build'])
-  run('node', ['scripts/package-linux.mjs', 'packaging/windows/app', '--version', version])
+  run('node', ['scripts/package-linux.mjs', 'packaging/windows/app', '--version', pkgverOf(version)])
   run('pnpm', ['exec', 'electron-builder', '--win', '--publish', 'never', '--config', config])
   const setup = join(output, `Highwing-Setup-${version}.exe`)
   proved(existsSync(setup), `built ${relative(ROOT, setup)}`)
@@ -111,11 +112,16 @@ async function quitByClosingWindow({ app, page, save }) {
   save()
 }
 
+/** The release after `version`'s numeric core, so `0.2.0-rc.1` is followed by `0.2.1`. */
 function nextPatch(version) {
-  const [major, minor, patch] = version.split('.').map(Number)
+  const [major, minor, patch] = version.split('-')[0].split('.').map(Number)
   return `${major}.${minor}.${patch + 1}`
 }
 
+assert.ok(
+  uninstallEntry() === null && !existsSync(join(APPDATA, 'Highwing')),
+  `Highwing or its data is already on this machine. The e2e installs over it and deletes ${join(APPDATA, 'Highwing')}, so run it on a disposable machine.`
+)
 rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 const manifestText = readFileSync(MANIFEST, 'utf8')
@@ -184,9 +190,15 @@ const keptAfterUpdate = version => {
   proved(existsSync(SHORTCUT), 'the update kept the Start menu shortcut')
 }
 const checkingFeed = { env: { ...process.env, HIGHWING_RELEASE_FEED: RELEASE_FEED } }
-const readyNotice = async ({ page }, version) => {
-  const notice = page.getByRole('status', { name: 'Update' })
-  await notice.getByText(`Highwing ${version} is ready.`).waitFor({ timeout: 180_000 })
+const readyNotice = async (launched, version) => {
+  const notice = launched.page.getByRole('status', { name: 'Update' })
+  try {
+    await notice.getByText(`Highwing ${version} is ready.`).waitFor({ timeout: 180_000 })
+  } catch (error) {
+    launched.save()
+    await launched.page.screenshot({ path: join(OUT, `windows-update-${version}-failed.png`) }).catch(() => {})
+    throw error
+  }
   return notice
 }
 

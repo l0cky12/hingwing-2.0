@@ -29,18 +29,31 @@ function harness({ on = true, found = '0.2.0' } = {}) {
   const checker = feed<UpdateStatus>(status(on ? { state: 'checking' } : { state: 'off' }))
   const downloads: { resolve(): void; reject(error: Error): void }[] = []
   const installs: [boolean, boolean][] = []
+  const feedNames = { version: found }
+  let quits = 0
   const updater: Updater = {
     autoDownload: true,
-    autoInstallOnAppQuit: false,
-    checkForUpdates: vi.fn(async () => ({ isUpdateAvailable: true, updateInfo: { version: found } })),
+    autoInstallOnAppQuit: true,
+    allowPrerelease: true,
+    checkForUpdates: vi.fn(async () => ({ isUpdateAvailable: true, updateInfo: { version: feedNames.version } })),
     downloadUpdate: vi.fn(() => new Promise<unknown>((resolve, reject) => downloads.push({ resolve: () => resolve([]), reject }))),
-    quitAndInstall: (isSilent, isForceRunAfter) => void installs.push([isSilent, isForceRunAfter])
+    install: (isSilent, isForceRunAfter) => {
+      installs.push([isSilent, isForceRunAfter])
+      return true
+    }
   }
   const load = vi.fn(async () => updater)
-  const installer = installUpdates(load, checker, enabled)
+  const installer = installUpdates(load, checker, enabled, () => void quits++)
   const shown = () => installer.get().check
   const settled = () => new Promise(resolve => setTimeout(resolve, 0))
-  return { enabled, checker, updater, load, installer, shown, downloads, installs, settled }
+  return { enabled, checker, updater, load, installer, shown, downloads, installs, feedNames, settled, quits: () => quits }
+}
+
+const readyWith = async (h: ReturnType<typeof harness>, release = V2) => {
+  h.checker.set(status(available(release)))
+  await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
+  h.downloads[0]!.resolve()
+  await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'ready', ...release }))
 }
 
 describe('installing updates on the installer way', () => {
@@ -52,15 +65,24 @@ describe('installing updates on the installer way', () => {
     expect(h.load).not.toHaveBeenCalled()
   })
 
-  it('downloads the release the check found, then shows it ready and installs it on quit', async () => {
+  it('downloads the release the check found, shows it ready and installs it when Highwing quits', async () => {
     const h = harness()
     h.checker.set(status(available(V2)))
     expect(h.shown()).toEqual(available(V2))
     await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
-    expect(h.updater.autoDownload).toBe(false)
-    expect(h.updater.autoInstallOnAppQuit).toBe(true)
+    h.installer.installOnQuit()
+    expect(h.installs, 'nothing installs while the download runs').toEqual([])
     h.downloads[0]!.resolve()
     await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'ready', ...V2 }))
+    h.installer.installOnQuit()
+    expect(h.installs, 'silently, without starting Highwing again').toEqual([[true, false]])
+  })
+
+  it("keeps electron-updater's own install on quit and prerelease choice off", async () => {
+    const h = harness()
+    h.checker.set(status(available(V2)))
+    await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
+    expect(h.updater).toMatchObject({ autoDownload: false, autoInstallOnAppQuit: false, allowPrerelease: false })
   })
 
   it('downloads a release once however often the check finds it again', async () => {
@@ -101,22 +123,24 @@ describe('installing updates on the installer way', () => {
     await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'failed', problem: 'download' }))
   })
 
-  it('installs nothing on quit while the switch is off, and fetches again once it is back on', async () => {
+  it('installs nothing once the switch goes off, and nothing after it is back on until a new download ends', async () => {
     const h = harness()
-    h.checker.set(status(available(V2)))
-    await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
-    h.downloads[0]!.resolve()
-    await vi.waitFor(() => expect(h.shown().state).toBe('ready'))
+    await readyWith(h)
     h.enabled.set(false)
     h.checker.set(status({ state: 'off' }))
-    expect(h.updater.autoInstallOnAppQuit).toBe(false)
     expect(h.shown()).toEqual({ state: 'off' })
     expect(h.installer.install(), 'Restart to update does nothing while the switch is off').toBe(false)
+    h.installer.installOnQuit()
+    expect(h.installs, 'quitting with the switch off installs nothing').toEqual([])
     h.enabled.set(true)
+    h.checker.set(status({ state: 'checking' }))
+    h.installer.installOnQuit()
+    expect(h.installs, 'quitting while the check runs again installs nothing').toEqual([])
     h.checker.set(status(available(V2)))
-    expect(h.updater.autoInstallOnAppQuit).toBe(true)
     expect(h.shown(), 'not ready until the updater has the download again').toEqual(available(V2))
     await vi.waitFor(() => expect(h.downloads).toHaveLength(2))
+    h.installer.installOnQuit()
+    expect(h.installs).toEqual([])
   })
 
   it('drops a download that ends after the switch went off', async () => {
@@ -130,6 +154,21 @@ describe('installing updates on the installer way', () => {
     h.enabled.set(true)
     h.checker.set(status({ state: 'checking' }))
     expect(h.shown()).toEqual({ state: 'checking' })
+    h.installer.installOnQuit()
+    expect(h.installs).toEqual([])
+  })
+
+  it('starts no download when the switch goes off while its check runs', async () => {
+    const h = harness()
+    let answer: (found: Awaited<ReturnType<Updater['checkForUpdates']>>) => void = () => {}
+    vi.mocked(h.updater.checkForUpdates).mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+    h.checker.set(status(available(V2)))
+    await vi.waitFor(() => expect(h.updater.checkForUpdates).toHaveBeenCalledTimes(1))
+    h.enabled.set(false)
+    h.checker.set(status({ state: 'off' }))
+    answer({ isUpdateAvailable: true, updateInfo: { version: V2.version } })
+    await h.settled()
+    expect(h.updater.downloadUpdate).not.toHaveBeenCalled()
   })
 
   it('downloads nothing while the switch is off', async () => {
@@ -139,16 +178,24 @@ describe('installing updates on the installer way', () => {
     expect(h.load).not.toHaveBeenCalled()
   })
 
-  it('moves to a newer release the check finds while an older one downloads', async () => {
-    const h = harness({ found: '0.3.0' })
+  it('downloads a newer release the check finds while an older one downloads only after the older one ends', async () => {
+    const h = harness()
     h.checker.set(status(available(V2)))
-    h.checker.set(status(available(V3)))
     await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
+    h.feedNames.version = V3.version
+    h.checker.set(status(available(V3)))
+    await h.settled()
+    expect(h.downloads, 'the newer download waits for the older one').toHaveLength(1)
     h.downloads[0]!.resolve()
+    await vi.waitFor(() => expect(h.downloads).toHaveLength(2))
+    expect(h.shown(), 'the older download is not shown as the newer release').toEqual(available(V3))
+    h.installer.installOnQuit()
+    expect(h.installs).toEqual([])
+    h.downloads[1]!.resolve()
     await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'ready', ...V3 }))
   })
 
-  it('restarts into the update only when it is ready, silently and starting Highwing again', async () => {
+  it('restarts into the update only when it is ready, after Highwing quits, and starts it again', async () => {
     const h = harness()
     expect(h.installer.install()).toBe(false)
     h.checker.set(status(available(V2)))
@@ -157,6 +204,9 @@ describe('installing updates on the installer way', () => {
     h.downloads[0]!.resolve()
     await vi.waitFor(() => expect(h.shown().state).toBe('ready'))
     expect(h.installer.install()).toBe(true)
+    expect(h.quits(), 'Restart to update quits the way a user does').toBe(1)
+    expect(h.installs, 'the installer waits until everything is written and Highwing exits').toEqual([])
+    h.installer.installOnQuit()
     expect(h.installs).toEqual([[true, true]])
   })
 })

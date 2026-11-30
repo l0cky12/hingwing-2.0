@@ -208,9 +208,8 @@ app.whenReady().then(async () => {
     clock: { after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer) } }
   })
   // Loaded only when a release turns up, so no other build parses the updater or lets it patch fs.
-  const updates: Updates = way === 'installer'
-    ? { ...installUpdates(() => import('electron-updater').then(({ autoUpdater }) => autoUpdater), checker, updateCheck), check: checker.check }
-    : { ...checker, install: () => false }
+  const installer = way === 'installer' ? installUpdates(() => import('electron-updater').then(({ NsisUpdater }) => new NsisUpdater()), checker, updateCheck, () => app.quit()) : null
+  const updates: Updates = installer === null ? { ...checker, install: () => false } : { ...installer, check: checker.check }
   const toasts = toastShelf()
   const cues = feed(0)
   const chatCovered = feed(false)
@@ -261,6 +260,7 @@ app.whenReady().then(async () => {
     event.preventDefault()
     void close().finally(() => {
       settled = true
+      installer?.installOnQuit()
       setImmediate(() => app.quit())
     })
   })

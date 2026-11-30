@@ -33,7 +33,14 @@ describe('openablePath', () => {
 
   it("reads a path by its machine's rules, which the working folder names, whatever this computer is", () => {
     expect(openablePath(edited('C:\\notes.md', '/work'), 'C:\\notes.md')).toBe('/work/C:\\notes.md')
-    expect(openablePath(edited('/srv/notes.md', 'C:\\work'), '/srv/notes.md')).toBe('\\srv\\notes.md')
+    expect(openablePath(edited('/srv/notes.md', 'C:\\work'), '/srv/notes.md')).toBe('C:\\srv\\notes.md')
+  })
+
+  it("puts a Windows path from a drive's root on the working folder's drive, not the one Highwing runs from", () => {
+    expect(openablePath(edited('\\reports\\index.html', 'D:\\work'), '\\reports\\index.html')).toBe('D:\\reports\\index.html')
+    expect(openablePath(edited('\\reports\\index.html', '\\\\nas\\team\\work'), '\\reports\\index.html')).toBe('\\\\nas\\team\\reports\\index.html')
+    expect(openablePath(edited('\\reports\\index.html', null), '\\reports\\index.html')).toBeNull()
+    expect(openablePath(edited('notes.md', '\\work'), 'notes.md'), 'a working folder with no drive names no folder').toBeNull()
   })
 
   it.each([['no working folder', null], ['a relative working folder', 'work']])('refuses a relative path with %s', (_, cwd) => {
