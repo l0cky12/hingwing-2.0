@@ -43,7 +43,7 @@ function run(command, args) {
 
 const ps = script => execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim()
 const psJson = script => {
-  const out = ps(`${script} | ConvertTo-Json -Compress`)
+  const out = ps(`& { ${script} } | ConvertTo-Json -Compress`)
   return out === '' ? null : JSON.parse(out)
 }
 
@@ -60,7 +60,7 @@ const shortcutTarget = () => ps(`(New-Object -ComObject WScript.Shell).CreateSho
 // Windows version resources have four parts, so 0.1.0 is stored as 0.1.0.0.
 const exeVersion = exe => ps(`(Get-Item '${exe}').VersionInfo.ProductVersion`).split('.').slice(0, 3).join('.')
 const mainProcesses = () => [psJson(
-  "Get-CimInstance Win32_Process -Filter \"Name = 'Highwing.exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' } | Select-Object ProcessId, CommandLine"
+  "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Highwing.exe' -and $_.CommandLine -notmatch '--type=' } | Select-Object ProcessId, CommandLine"
 ) ?? []].flat()
 
 const within = (promise, ms, message) =>
