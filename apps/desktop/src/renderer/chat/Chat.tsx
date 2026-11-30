@@ -339,6 +339,12 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
     setStopping(held => new Set([...held].filter(other => other !== helperId)))
     setRefused({ id, message: outcome.refusal.message })
   }, [id])
+  const onStop = useCallback(async () => {
+    if (id === null) return
+    setRefused(null)
+    const outcome = await run({ do: 'stop', sessionId: id })
+    if (!outcome.ok && outcome.refusal.kind !== 'stale') setRefused({ id, message: outcome.refusal.message })
+  }, [id])
   const helpers = useMemo((): HelperControls | null => (live && !readOnly ? { stopping, onStop: helperId => void onStopHelper(helperId) } : null), [live, readOnly, stopping, onStopHelper])
 
   const [menu, setMenu] = useState<{ readonly id: SessionId | null; readonly menu: ModelMenu | null }>({ id, menu: null })
@@ -435,7 +441,7 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
             </>
           )}
           onEscape={onEscape}
-          onStop={() => { if (id !== null) void run({ do: 'stop', sessionId: id }) }}
+          onStop={() => void onStop()}
           onInput={onInput}
           stack={id !== null && session !== undefined && (
             <>

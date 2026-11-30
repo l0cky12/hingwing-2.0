@@ -229,12 +229,16 @@ const sessionCommands: { readonly [K in SessionCommand['do']]: Row<Extract<Sessi
     return rendered.ok ? { ok: true, value: { filename: rendered.value.filename, content: rendered.value.content } } : rendered
   }),
 
-  stop: port => port.whenLive(async () => {
+  stop: port => port.whenLive(() => {
     const { run } = port.content
-    if (run.state !== 'running') return refused('stale', 'Nothing is running in this chat.')
-    port.act({ did: 'stop' })
-    const stopped = await port.call('session.interrupt', { session_id: port.id, execution_generation: run.generation })
-    return stopped.ok || stopped.refusal.kind === 'stale' ? DONE : stopped
+    if (run.state !== 'running') return Promise.resolve(refused('stale', 'Nothing is running in this chat.'))
+    const held = interrupting.get(port)
+    if (held?.generation === run.generation) return held.stopped
+    const stopped = interrupt(port, run.generation).finally(() => {
+      if (interrupting.get(port)?.stopped === stopped) interrupting.delete(port)
+    })
+    interrupting.set(port, { generation: run.generation, stopped })
+    return stopped
   }),
 
   answer: (port, command) => port.whenLive(() =>
@@ -485,6 +489,18 @@ const QUEUED: { readonly [A in Extract<SessionCommand, { do: 'queued' }>['action
 }
 
 /** Hands `text` to the turn of generation `during`. A turn that has ended took nothing, which reads as `unread`. */
+/** A second Stop of the same turn shares the first one's call, so one refusal cannot undo a Stop that went through. */
+const interrupting = new WeakMap<SessionPort, { readonly generation: Generation; readonly stopped: Promise<Outcome> }>()
+
+async function interrupt(port: SessionPort, generation: Generation): Promise<Outcome> {
+  port.act({ did: 'stop' })
+  const stopped = await port.call('session.interrupt', { session_id: port.id, execution_generation: generation })
+  if (stopped.ok || stopped.refusal.kind === 'stale') return DONE
+  port.act({ did: 'stop.failed', during: generation })
+  const lead = stopped.refusal.kind === 'offline' ? 'The Stop may not have reached Hermes.' : 'The turn was not stopped.'
+  return { ok: false, refusal: { ...stopped.refusal, message: `${lead} ${stopped.refusal.message}` } }
+}
+
 async function correct(port: SessionPort, by: 'steer' | 'redirect', text: string, during: Generation): Promise<Outcome<Correction>> {
   const reply = await port.call(by === 'steer' ? 'session.steer' : 'session.redirect', { session_id: port.id, text, execution_generation: during })
   if (!reply.ok) return reply.refusal.kind === 'stale' ? { ok: true, value: 'unread' } : reply
