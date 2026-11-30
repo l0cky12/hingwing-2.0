@@ -46,6 +46,8 @@ export function KeysPage({ ids, Heading, off }: KeysPageProps) {
     if (listening !== null) document.querySelector<HTMLButtonElement>(`button.rebind[data-shortcut="${listening}"]`)?.focus()
   }, [listening])
 
+  // The row whose keys just recorded a chord that may still be held down, until its keys come up.
+  const held = useRef<ShortcutId | null>(null)
   const keep = (id: ShortcutId, next: Binding | 'default', replacing: readonly ShortcutId[]) => {
     setRecording(IDLE)
     void run({ do: 'setKeyBindings', keyBindings: rebound(bindings, id, next, replacing, MAC) })
@@ -60,12 +62,13 @@ export function KeysPage({ ids, Heading, off }: KeysPageProps) {
   }
   // Every key goes to the recording, so no window shortcut fires and Escape leaves Settings open. Tab still moves on, which cancels.
   const listen = (id: ShortcutId) => (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (swallowRepeat(event)) return
+    if (held.current === id && swallowRepeat(event)) return
     if (recording.at !== 'listening' || recording.id !== id || (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey)) return
     event.preventDefault()
     event.stopPropagation()
     if (event.nativeEvent.isComposing) return
     const pressed = recordPress(id, event.nativeEvent, table, MAC)
+    if (pressed.kind === 'conflict' || pressed.kind === 'bind') held.current = id
     switch (pressed.kind) {
       case 'wait': return
       case 'cancel': return setRecording(IDLE)
@@ -85,8 +88,8 @@ export function KeysPage({ ids, Heading, off }: KeysPageProps) {
           type="button" className="rebind" data-shortcut={id} data-listening={listening || undefined}
           aria-label={listening ? `${label}. Press the new shortcut, or Escape to cancel.` : `${label}, ${chord?.shown ?? 'not set'}. Change`}
           onClick={() => { if (!listening) setRecording({ at: 'listening', id, problem: null }) }}
-          onKeyDown={listen(id)} onKeyUp={event => { if (listening) event.preventDefault() }}
-          onBlur={() => { if (listening) setRecording(IDLE) }}
+          onKeyDown={listen(id)} onKeyUp={event => { held.current = null; if (listening) event.preventDefault() }}
+          onBlur={() => { held.current = null; if (listening) setRecording(IDLE) }}
         >
           {listening ? <>Press the new shortcut…<span className="hint">Esc to cancel</span></> : <KeyCaps row={shortcut} />}
         </button>

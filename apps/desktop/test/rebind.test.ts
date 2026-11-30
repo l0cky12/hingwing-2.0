@@ -88,6 +88,13 @@ describe('recording a key press', () => {
     expect(record('palette', press('-', { ctrlKey: true }, 'Digit6'))).toEqual({ kind: 'conflict', binding: ctrl('-'), others: ['zoomOut'] })
   })
 
+  it('names the shortcut the press sets off by its key’s place, as Ctrl+& does Open bot 1 on AZERTY', () => {
+    expect(record('palette', press('&', { ctrlKey: true }, 'Digit1'))).toEqual({ kind: 'conflict', binding: ctrl('&'), others: ['bot'] })
+    expect(record('palette', press(';', { ctrlKey: true }, 'Comma'))).toEqual({ kind: 'conflict', binding: ctrl(';'), others: ['settings'] })
+    const bang = shortcutsFor({ palette: { mod: 'command', shift: true, key: '!' } }, false)
+    expect(recordPress('bot', press('!', { ctrlKey: true, shiftKey: true }, 'Digit1'), bang, false)).toEqual({ kind: 'conflict', binding: { mod: 'command', shift: true, key: '1' }, others: ['palette'] })
+  })
+
   it('refuses a reset whose default keys the send keys’ Shift twin took since', () => {
     const table = shortcutsFor({ newGroup: { mod: 'command', shift: false, key: 'g' }, send: ctrl('n'), newChat: null }, false)
     expect(refusal('newGroup', withBinding('newGroup', 'default', false), table, false)).toBe('Ctrl+Shift+N sends one message the other way while a bot works. Try another.')

@@ -1,5 +1,5 @@
 import type { Binding, KeyBindings, Mod, ShortcutId } from '../ipc-contract'
-import { bound, chordOf, matches, onPlatform, rowOf, SHORTCUTS, type Press, type Shortcut } from './shortcuts'
+import { bound, chordOf, matches, onPlatform, rowOf, shortcutOf, SHORTCUTS, type Press, type Shortcut } from './shortcuts'
 
 /** What one key press does while Settings records a shortcut. */
 export type Recorded =
@@ -110,7 +110,10 @@ export function recordPress(id: ShortcutId, press: Press, table: readonly Shortc
   const candidate = withBinding(id, binding, mac)
   const refused = refusal(id, candidate, table, mac)
   if (refused !== undefined) return reject(refused)
-  const others = clashes(id, candidate, table, mac)
+  // And the row the press itself sets off today: by the key's place, as Ctrl+& does Open bot 1 on AZERTY, which no typed key shows.
+  const fired = shortcutOf(press, table.filter(row => row.id !== id), mac)?.id
+  const hit = new Set([...clashes(id, candidate, table, mac), ...(fired === undefined ? [] : [fired])])
+  const others = table.map(row => row.id).filter(other => hit.has(other))
   return others.length === 0 ? { kind: 'bind', binding } : { kind: 'conflict', binding, others }
 }
 
