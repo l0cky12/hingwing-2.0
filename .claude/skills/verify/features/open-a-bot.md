@@ -1,6 +1,6 @@
 # Open a bot
 
-Clicking a bot in the sidebar opens that bot's chat in the chat column. A message sent there runs as that bot, in its Hermes profile. Clicking another bot and coming back shows the same chat with everything said in it. A bot that has no chat yet opens an empty one, and its first message makes the chat. At launch the default bot's chat is open and Highwing creates nothing. On a Hermes too old to switch bots, a click changes nothing and one line under the list says why.
+Clicking a bot in the sidebar opens that bot's chat in the chat column. A message sent there runs as that bot, in its Hermes profile. Clicking another bot and coming back shows the same chat with everything said in it. A bot that has no chat yet opens an empty one, and its first message makes the chat. At a first launch the default bot's chat is open and Highwing creates nothing. A later launch reopens the bot the connection showed last, while Hermes still lists it. On a Hermes too old to switch bots, a click changes nothing and one line under the list says why.
 
 ## Sub-features
 
@@ -10,6 +10,7 @@ Clicking a bot in the sidebar opens that bot's chat in the chat column. A messag
 - `open-unstarted` opens an empty chat for a bot that has none, and creates nothing on a click.
 - `open-first-message` makes the bot's chat with the first message, once, and keeps what is typed meanwhile.
 - `open-launch` opens the default bot's chat at launch and creates nothing.
+- `open-relaunch` reopens the bot the connection showed last when the app starts again.
 - `open-refused` keeps the open chat and says why on a Hermes that cannot switch bots.
 - `open-remote` switches bots on a Hermes on another machine.
 
@@ -32,6 +33,7 @@ Preconditions:
 - **Launch creates nothing.** Run `$H run --fixture fixtures/errand.jsonl --profiles fixtures/profiles/roster.json --no-bot-chat --run open-launch wait bots wait live current button "Emu, default bot" shot launch called session.create '{}' 0 called session.resume '{}' 0 quiet`. Then run `$H run --fixture fixtures/errand.jsonl --profiles fixtures/profiles/roster.json --no-bot-chat --run open-launch-message wait bots wait live type "Message Hermes" hello click button Send said "default: hello" shot started called session.create '{"profile":"default","title":"Bot Chat"}' 1 quiet`.
 - **A Hermes that cannot switch bots.** Run `$H run --fixture fixtures/errand.jsonl --profiles fixtures/profiles/roster.json --bound --run open-refused wait live wait bots type "Message Hermes" @request click button Send wait approval click button Research see "This Hermes can't switch bots from Highwing yet." wait approval said "In /tmp/hermes-proto-work" shot refused called session.list '{"title":"Bot Chat"}' 0 called session.resume '{}' 1 quiet`. The approval card is still there after the click, and Hermes was asked nothing.
 - **On another machine.** Run the first recipe, then `$H run --fake-host ok --fixture /tmp/highwing-verify/open-bot/fixture-edited.jsonl --saved remote --run open-remote wait live wait bots click button Research current button Research type "Message Hermes" hello click button Send said "research: hello" shot remote quiet`. The app reaches the fake machine through its real ssh dial and the ticket `hermes gateway tickets --serve` mints. With `--fake-host ok-bound` and `--run open-remote-bound`, replace the steps after `wait bots` with `click button Research see "This Hermes can't switch bots from Highwing yet." wait live shot remote-bound quiet`.
+- **Reopen the last bot.** Run the first recipe, then `$H run --fake-host ok --fixture /tmp/highwing-verify/open-bot/fixture-edited.jsonl --saved remote --run open-relaunch wait live wait bots current button "Emu, default bot" click button Research current button Research relaunch wait live wait bots current button Research click button "Emu, default bot" relaunch wait live wait bots current button "Emu, default bot" quiet`. Main keeps the last bot of each connection in `last-bots.json` in the user-data directory. A run whose user-data directory has none opens the default bot.
 
 ## Gotchas
 
