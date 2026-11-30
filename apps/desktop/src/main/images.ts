@@ -3,16 +3,18 @@ import type { BotId, Session, SessionId } from '@highwing/hermes/domain'
 import { parseMarkdown } from '@highwing/thread'
 import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, win32 } from 'node:path'
-import type { ImageOutcome, ImageRequest, ImageType } from '../ipc-contract'
+import { Readable } from 'node:stream'
+import { isWebPage, type ImageOutcome, type ImageRequest, type ImageType } from '../ipc-contract'
 import { itemsOf } from './files'
 import { perKey } from './inline-page'
+import { webGet, type WebGet } from './web-get'
 
 export const IMAGE_CAP = 10 * 1024 * 1024
 const WEB_TIMEOUT_MS = 15_000
 export const FAR_READS_AT_ONCE = 4
 
 export interface ImageDeps {
-  fetchWeb(url: string, signal: AbortSignal): Promise<Response>
+  readonly getWeb: WebGet
   readLocal(path: string, cap: number): Promise<Uint8Array | 'too-big' | 'missing'>
   readFar(call: CallHermes, file: FarImage, cap: number): Promise<FarBytes>
   savedShots(call: CallHermes, chat: StoredChat): Promise<ReadonlySet<string>>
@@ -69,16 +71,10 @@ const outcomeOf = (bytes: Uint8Array): ImageOutcome => {
   return type === null ? REFUSED : { ok: true, type, bytes }
 }
 
-function isTooBig(response: Response, cap: number): boolean {
-  const length = response.headers.get('content-length')
-  return length !== null && Number(length) > cap
-}
-
-async function readBody(response: Response, cap: number): Promise<Uint8Array | null> {
-  if (response.body === null) return null
+async function readBody(body: AsyncIterable<Uint8Array>, cap: number): Promise<Uint8Array | null> {
   const chunks: Uint8Array[] = []
   let size = 0
-  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+  for await (const chunk of body) {
     size += chunk.byteLength
     if (size > cap) return null
     chunks.push(chunk)
@@ -96,10 +92,9 @@ async function loadWeb(url: string, deps: ImageDeps): Promise<ImageOutcome> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs)
   try {
-    const response = await deps.fetchWeb(url, controller.signal)
-    const final = URL.parse(response.url || url)?.protocol
-    if (!response.ok || (final !== 'http:' && final !== 'https:') || isTooBig(response, deps.cap)) return REFUSED
-    const bytes = await readBody(response, deps.cap)
+    const reply = await deps.getWeb(url, controller.signal)
+    if (reply.status < 200 || reply.status > 299) return REFUSED
+    const bytes = await readBody(reply.body, deps.cap)
     return bytes === null ? REFUSED : outcomeOf(bytes)
   } catch {
     return REFUSED
@@ -194,9 +189,6 @@ export async function readLocalFile(path: string, cap: number): Promise<Uint8Arr
   }
 }
 
-/** `net.fetch` goes through Chromium's network stack, so it honours the system proxy and certificate store as the user's browser does. The global fetch does neither. */
-export const webFetch = (net: Pick<Electron.Net, 'fetch'>) => (url: string, signal: AbortSignal) => net.fetch(url, { signal, credentials: 'omit', redirect: 'follow' })
-
 const EXTENSION: { readonly [T in ImageType]: string } = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif' }
 
 export const CLIPBOARD_CAP = 64 * 1024 * 1024
@@ -245,10 +237,10 @@ export function desktopImageClipboard(electron: ClipboardElectron): ImageClipboa
   }
 }
 
-export function desktopImageDeps(net: Pick<Electron.Net, 'fetch'>): ImageDeps {
+export function desktopImageDeps(net: Pick<Electron.Net, 'request'>): ImageDeps {
   const inTurn = perKey<'far'>(FAR_READS_AT_ONCE)
   return {
-    fetchWeb: webFetch(net),
+    getWeb: webGet(net, isWebPage),
     readLocal: readLocalFile,
     readFar: (call, file, cap) => inTurn('far', () => readFarImage(call, file, cap)),
     savedShots: (call, chat) => inTurn('far', () => savedShots(call, chat)),
@@ -264,9 +256,9 @@ const NO_FAR_MACHINE: ImageDeps['readFar'] = async () => 'missing'
 export function fixtureImageDeps(media: Readonly<Record<string, string>> | undefined): ImageDeps {
   const held = (key: string) => (media !== undefined && Object.hasOwn(media, key) ? Buffer.from(media[key]!, 'base64') : null)
   return {
-    async fetchWeb(url) {
+    async getWeb(url) {
       const bytes = held(url)
-      return bytes === null ? new Response(null, { status: 404 }) : new Response(bytes, { headers: { 'content-length': String(bytes.byteLength) } })
+      return { url, status: bytes === null ? 404 : 200, contentType: null, body: Readable.from(bytes === null ? [] : [bytes]) }
     },
     async readLocal(path, cap) {
       const bytes = held(path)

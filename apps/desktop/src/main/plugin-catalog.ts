@@ -1,5 +1,4 @@
 import { parsePluginCatalog, type CatalogPlugin, type CommandOutcome } from '@highwing/hermes/domain'
-import { webFetch } from './images'
 
 /** The snapshot Hermes desktop browses (apps/desktop/src/app/capabilities/catalog/catalog-data.ts). The gateway has no call that lists the catalog. */
 export const CATALOG_URL = 'https://nousresearch.github.io/hermes-agent/docs/api/plugins.json'
@@ -46,6 +45,9 @@ export function pluginCatalog(deps: CatalogDeps): PluginCatalog {
     }
   }
 }
+
+/** `net.fetch` goes through Chromium's network stack, so it honours the system proxy and certificate store as the user's browser does. The global fetch does neither. */
+const webFetch = (net: Pick<Electron.Net, 'fetch'>) => (url: string, signal: AbortSignal) => net.fetch(url, { signal, credentials: 'omit', redirect: 'follow' })
 
 export function desktopCatalogDeps(net: Pick<Electron.Net, 'fetch'>): CatalogDeps {
   return { fetchWeb: webFetch(net), now: Date.now, timeoutMs: WEB_TIMEOUT_MS }
