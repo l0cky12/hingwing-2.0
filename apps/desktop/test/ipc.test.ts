@@ -8,7 +8,7 @@ import { fixtureCall, loadFixture, play, RuleBook } from '@highwing/hermes/testi
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APPEARANCE, type Appearance } from '../src/appearance'
 import { DUE, EXAMPLES, nextIntro, OFF, type Intro, type IntroEvent } from '../src/intro'
-import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type UpdateStatus, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type PaneLayout, type PoppedChat, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
+import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type UpdateStatus, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type PaneLayout, type PoppedChat, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type HiddenProjects, type Theme, type Topic } from '../src/ipc-contract'
 import { feed, ownConnection, pinnedConnection, type ConnectionOwner } from '../src/main/connection'
 import { live as liveAt, savedAt } from './support/live'
 import type { Opener } from '../src/main/files'
@@ -727,6 +727,21 @@ describe('validators', () => {
     expect(parseCommand({ do: 'snooze', sessionId: 's1', until: null })).toEqual({ do: 'snooze', sessionId: 's1', until: null })
   })
 
+  it('keep the project commands, a new chat in a project folder, and refuse one with no project', () => {
+    expect(parseCommand({ do: 'projects', bot: null })).toEqual({ do: 'projects', bot: null })
+    expect(parseCommand({ do: 'projectChats', bot: 'research', project: 'p1', extra: 1 })).toEqual({ do: 'projectChats', bot: 'research', project: 'p1' })
+    expect(parseCommand({ do: 'createProject', bot: null, name: 'Site', folder: '/srv/site' })).toEqual({ do: 'createProject', bot: null, name: 'Site', folder: '/srv/site' })
+    expect(parseCommand({ do: 'renameProject', bot: 'research', project: 'p1', name: 'Web' })).toEqual({ do: 'renameProject', bot: 'research', project: 'p1', name: 'Web' })
+    expect(parseCommand({ do: 'deleteProject', bot: 'research', project: 'p1' })).toEqual({ do: 'deleteProject', bot: 'research', project: 'p1' })
+    expect(parseCommand({ do: 'deleteProject', bot: 'research', project: '' })).toBeNull()
+    expect(parseCommand({ do: 'createProject', bot: null, name: 'Site', folder: ' ' })).toBeNull()
+    expect(parseCommand({ do: 'projects' })).toBeNull()
+    expect(parseCommand({ do: 'open', ref: { kind: 'new', bot: 'research', draftId: 'd1', folder: '/srv/site' } })).toEqual({ do: 'open', ref: { kind: 'new', bot: 'research', draftId: 'd1', folder: '/srv/site' } })
+    expect(parseCommand({ do: 'open', ref: { kind: 'new', bot: 'research', draftId: 'd1', folder: '' } })).toBeNull()
+    expect(parseCommand({ do: 'start', chat: { kind: 'new', bot: null, draftId: 'd1', folder: '/srv/site', sessionId: null }, text: 'hi' }))
+      .toEqual({ do: 'start', chat: { kind: 'new', bot: null, draftId: 'd1', folder: '/srv/site', sessionId: null }, text: 'hi', attachments: [] })
+  })
+
   it.each([
     'mailto:someone@example.com', 'file:///etc/passwd', 'javascript:alert(1)', '/tmp/site/index.html', 'highwing://chat', ''
   ])('refuse to preview or browse %s', url => {
@@ -746,10 +761,10 @@ describe('validators', () => {
   it('cover every command verb', () => {
     expect(Object.keys(validators).sort()).toEqual([
       'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkUpdate', 'checkpointDiff',
-      'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
-      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
-      'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
-      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
+      'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'createProject', 'deleteBot', 'deleteGroup', 'deleteProject', 'describeBot', 'discard',
+      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'hideProject', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
+      'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'projectChats', 'projects', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
+      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'renameProject', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
       'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
       'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'toolsetSetup', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
@@ -915,6 +930,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const update = feed<UpdateStatus>({ running: '0.1.0', way: 'installer', check: { state: 'off' } })
   const installs: string[] = []
   const snoozes = feed<Snoozes>({})
+  const hiddenProjects = feed<HiddenProjects>({})
   const notices = feed<Notices>({ enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true })
   const sounds = feed<Sounds>({ muted: false, cue: 'chime' })
   const keyBindings = feed<KeyBindings>(NO_BINDINGS)
@@ -943,7 +959,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     (ownerOf ?? (held => pinnedConnection(held, call, HEARD, NO_FILES)))(hermes), ipc, url => url.startsWith('app://'), opener, { load: async (request, context) => (loaded.push({ request, context }), { ok: false }) },
     { keep: draft => void kept.push(draft), load: async () => stored }, pane,
     { pick: async (bot, live) => (picked.push(bot), lives.push(live), { ok: true, value: 'cancelled' }), choose: async () => (picked.push('chosen'), { ok: true, value: PICTURE }) },
-    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance },
+    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, hiddenProjects, notices, sounds, keyBindings, onClose, appearance },
     { intro, apply: async (event: IntroEvent) => intro.set(nextIntro(intro.get(), event)) },
     { read: async () => ({ ok: true, value: CATALOG }) },
     { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
@@ -971,7 +987,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, followScreen, updateCheck, update, checkedNow, installs, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, followScreen, updateCheck, update, checkedNow, installs, snoozes, hiddenProjects, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
   }
 }
 
@@ -1054,7 +1070,7 @@ describe('serveWindows', () => {
 
   it('serves every app topic a full value from its own feed, and nothing for a name that is no topic', () => {
     const { listeners, pushes, event } = harness()
-    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, screenAsk: null, screenUse: NO_SCREEN_USE, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, followScreen: false, update: { running: '0.1.0', way: 'installer', check: { state: 'off' } }, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
+    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, screenAsk: null, screenUse: NO_SCREEN_USE, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, followScreen: false, update: { running: '0.1.0', way: 'installer', check: { state: 'off' } }, snoozes: {}, hiddenProjects: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
     const watch = listeners.get(CHANNEL.watch)!
     Object.keys(served).forEach((name, id) => watch(event(), id, name))
     expect(pushes).toEqual(Object.entries(served).map(([name, full]) => ({ topic: name, rev: 1, full })))
@@ -1213,6 +1229,20 @@ describe('serveWindows', () => {
     expect(snoozes.get()).toEqual({ s1: 4_000_000 })
     vi.advanceTimersByTime(COALESCE_MS)
     expect(pushes.map(push => 'full' in push && push.full)).toEqual([{ old: 999_999, s2: 5_000_000 }, { s2: 5_000_000, s1: 4_000_000 }, { s1: 4_000_000 }])
+    expect(commands).toEqual([])
+  })
+
+  it('hides and shows a project of a bot a trusted window names, keeps each bot apart, and never passes it to Hermes', async () => {
+    const { handlers, event, commands, hiddenProjects } = harness()
+    const run = handlers.get(CHANNEL.run)!
+    await expect(run(event('https://example.com/'), { do: 'hideProject', bot: 'research', project: 'p1', hidden: true })).resolves.toMatchObject({ ok: false, refusal: { kind: 'rejected' } })
+    await expect(run(event(), { do: 'hideProject', bot: 'research', project: 'p1', hidden: true })).resolves.toEqual({ ok: true, value: undefined })
+    await run(event(), { do: 'hideProject', bot: null, project: 'p1', hidden: true })
+    await run(event(), { do: 'hideProject', bot: 'research', project: 'p2', hidden: true })
+    expect(hiddenProjects.get()).toEqual({ research: ['p1', 'p2'], '': ['p1'] })
+    await run(event(), { do: 'hideProject', bot: null, project: 'p1', hidden: false })
+    expect(hiddenProjects.get()).toEqual({ research: ['p1', 'p2'] })
+    await expect(run(event(), { do: 'hideProject', bot: 'research', project: '', hidden: true })).resolves.toMatchObject({ ok: false })
     expect(commands).toEqual([])
   })
 

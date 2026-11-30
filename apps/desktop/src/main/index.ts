@@ -24,7 +24,7 @@ import { desktopCatalogDeps, fixtureCatalogDeps, pluginCatalog } from './plugin-
 import { serveScreen } from './screen'
 import { dbusSend, hasSecretService } from './keyring'
 import { chatLinks } from './links'
-import { ACCENT, APPEARANCE, FOLLOW_SCREEN, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME, UPDATE_CHECK } from './preferences'
+import { ACCENT, APPEARANCE, FOLLOW_SCREEN, HIDDEN_PROJECTS, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME, UPDATE_CHECK } from './preferences'
 import { desktopNotifier, NOTICE_PRESS, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
 import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
@@ -155,6 +155,7 @@ app.whenReady().then(async () => {
   const followScreen = await preferenceStore(settingsDir, FOLLOW_SCREEN)
   const updateCheck = await preferenceStore(settingsDir, UPDATE_CHECK)
   const snoozes = await preferenceStore(settingsDir, SNOOZES)
+  const hiddenProjects = await preferenceStore(settingsDir, HIDDEN_PROJECTS)
   const notices = await preferenceStore(settingsDir, NOTICES)
   const sounds = await preferenceStore(settingsDir, SOUNDS)
   const keyBindings = await preferenceStore(settingsDir, KEY_BINDINGS)
@@ -218,7 +219,7 @@ app.whenReady().then(async () => {
   const chats = chatWindows(chat => openChatWindow(opener, menus, chat))
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
-    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
+    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, hiddenProjects, notices, sounds, keyBindings, onClose, appearance }, intro,
     pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
     { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }, updates, chats,
     linkCards(desktopLinkCardDeps(net, fixture ? isLoopbackPage : isWebPage, linkPreviews.get)),
@@ -248,7 +249,7 @@ app.whenReady().then(async () => {
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (installer?.holdForQuit(), stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
+  const close = () => (closed ??= (installer?.holdForQuit(), stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), hiddenProjects.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.

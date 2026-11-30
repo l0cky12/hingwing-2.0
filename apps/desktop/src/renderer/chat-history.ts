@@ -20,7 +20,7 @@ export function visitOf(shown: Shown | ShownGroup | null): Visit | null {
     case 'group': return { kind: 'group', group: shown.group }
     case 'chat': case 'branch': return { kind: 'chat', sessionId: shown.sessionId }
     case 'run': return { kind: 'run', bot: shown.bot, sessionId: shown.sessionId }
-    case 'new': return shown.sessionId === null ? { kind: 'new', bot: shown.bot, draftId: shown.draftId } : { kind: 'chat', sessionId: shown.sessionId }
+    case 'new': return shown.sessionId === null ? { kind: 'new', bot: shown.bot, draftId: shown.draftId, ...(shown.folder === undefined ? {} : { folder: shown.folder }) } : { kind: 'chat', sessionId: shown.sessionId }
   }
 }
 

@@ -3,7 +3,7 @@ import {
   type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
   type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
   type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
-  type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenUse, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
+  type PickMode, type ProjectId, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenUse, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
 import { isAppearance, type Appearance } from './appearance'
 import type { Intro } from './intro'
@@ -177,6 +177,14 @@ export interface UpdateStatus { readonly running: string; readonly way: UpdateWa
 export type Snoozes = { readonly [id: SessionId]: number }
 /** `until` null wakes the chat. */
 export type SnoozeCommand = { readonly do: 'snooze'; readonly sessionId: SessionId; readonly until: number | null }
+/**
+ * The projects whose chats the chat list hides, by the bot they belong to (`''`: the profile the connection itself uses). Owned by
+ * Electron main and kept on disk.
+ */
+export type HiddenProjects = { readonly [bot: string]: readonly ProjectId[] }
+export type HideProjectCommand = { readonly do: 'hideProject'; readonly bot: BotId | null; readonly project: ProjectId; readonly hidden: boolean }
+export const isHiddenProjects = (raw: unknown): raw is HiddenProjects =>
+  isObject(raw) && Object.values(raw).every(projects => Array.isArray(projects) && projects.every(project => typeof project === 'string' && project !== ''))
 const isTime = (raw: unknown): raw is number => Number.isSafeInteger(raw) && (raw as number) > 0
 export const isSnoozes = (raw: unknown): raw is Snoozes => isObject(raw) && Object.entries(raw).every(([id, until]) => id.trim() !== '' && isTime(until))
 
@@ -286,7 +294,7 @@ export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId
 /** Opens the chat in its own window, or brings forward the window it already has. */
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | HideProjectCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -296,7 +304,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `hiddenProjects`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -337,6 +345,7 @@ export interface AppTopics {
   readonly followScreen: boolean
   readonly update: UpdateStatus
   readonly snoozes: Snoozes
+  readonly hiddenProjects: HiddenProjects
   readonly notices: Notices
   readonly sounds: Sounds
   /** The toasts on screen, oldest first. Main adds each and drops it after a few seconds. */
@@ -350,7 +359,7 @@ export interface AppTopics {
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, hiddenProjects: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -572,10 +581,11 @@ const REFS: { readonly [K in ChatRef['kind']]: (raw: Obj) => Extract<ChatRef, { 
     return bot && { kind: 'bot', bot }
   },
   new: raw => {
-    if (!filled(raw.draftId)) return null
-    if (raw.bot === null) return { kind: 'new', bot: null, draftId: raw.draftId }
+    if (!filled(raw.draftId) || !(raw.folder === undefined || filled(raw.folder))) return null
+    const folder = raw.folder === undefined ? {} : { folder: raw.folder }
+    if (raw.bot === null) return { kind: 'new', bot: null, draftId: raw.draftId, ...folder }
     const bot = botIdOf(raw.bot)
-    return bot && { kind: 'new', bot, draftId: raw.draftId }
+    return bot && { kind: 'new', bot, draftId: raw.draftId, ...folder }
   },
   chat: raw => {
     const sessionId = sessionIdOf(raw)
@@ -902,6 +912,26 @@ export const validators: Validators = {
     const bot = botIdOf(raw.bot)
     return bot && { do: 'describeBot', bot }
   },
+  projects: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return raw.bot !== null && bot === null ? null : { do: 'projects', bot }
+  },
+  projectChats: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return (raw.bot !== null && bot === null) || !filled(raw.project) ? null : { do: 'projectChats', bot, project: raw.project as ProjectId }
+  },
+  createProject: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return (raw.bot !== null && bot === null) || !filled(raw.name) || !filled(raw.folder) ? null : { do: 'createProject', bot, name: raw.name, folder: raw.folder }
+  },
+  renameProject: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return (raw.bot !== null && bot === null) || !filled(raw.project) || !filled(raw.name) ? null : { do: 'renameProject', bot, project: raw.project as ProjectId, name: raw.name }
+  },
+  deleteProject: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return (raw.bot !== null && bot === null) || !filled(raw.project) ? null : { do: 'deleteProject', bot, project: raw.project as ProjectId }
+  },
   listRoutines: raw => {
     const bot = botIdOf(raw.bot)
     return bot && { do: 'listRoutines', bot }
@@ -1146,6 +1176,10 @@ export const validators: Validators = {
   snooze: raw => {
     const sessionId = sessionIdOf(raw)
     return sessionId && (raw.until === null || isTime(raw.until)) ? { do: 'snooze', sessionId, until: raw.until } : null
+  },
+  hideProject: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return (raw.bot !== null && bot === null) || !filled(raw.project) || typeof raw.hidden !== 'boolean' ? null : { do: 'hideProject', bot, project: raw.project as ProjectId, hidden: raw.hidden }
   },
   setNotice: raw => (isNoticeSwitch(raw.kind) && typeof raw.on === 'boolean' ? { do: 'setNotice', kind: raw.kind, on: raw.on } : null),
   testNotice: () => ({ do: 'testNotice' }),

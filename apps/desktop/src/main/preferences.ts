@@ -3,7 +3,7 @@ import type { BotId } from '@highwing/hermes/domain'
 import { open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE, isAppearance, type Appearance } from '../appearance'
-import { isAccent, isKeyBindings, knownKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
+import { isAccent, isKeyBindings, knownKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isHiddenProjects, isTheme, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type HiddenProjects, type HideProjectCommand, type Sounds, type Theme } from '../ipc-contract'
 import { feed } from './connection'
 
 export interface Preference<T, Missing = T> {
@@ -27,6 +27,7 @@ export const LINK_PREVIEWS: Preference<boolean> = { file: 'link-previews.json', 
 export const FOLLOW_SCREEN: Preference<boolean> = { file: 'follow-screen.json', key: 'followScreen', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: false }
 export const UPDATE_CHECK: Preference<boolean> = { file: 'update-check.json', key: 'updateCheck', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: true }
 export const SNOOZES: Preference<Snoozes> = { file: 'snoozes.json', key: 'snoozes', is: isSnoozes, fallback: {} }
+export const HIDDEN_PROJECTS: Preference<HiddenProjects> = { file: 'hidden-projects.json', key: 'projects', is: isHiddenProjects, fallback: {} }
 export const APPEARANCE: Preference<Appearance> = { file: 'appearance.json', key: 'appearance', is: isAppearance, fallback: DEFAULT_APPEARANCE }
 const ALL_NOTICES: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
 
@@ -59,6 +60,15 @@ export const KEY_BINDINGS: Preference<KeyBindings> = { file: 'key-bindings.json'
 export function snoozed(held: Snoozes, { sessionId, until }: Omit<SnoozeCommand, 'do'>, now: number): Snoozes {
   const kept = Object.entries(held).filter(([id, at]) => id !== sessionId && at > now)
   return Object.fromEntries(until === null || until <= now ? kept : [...kept, [sessionId, until]])
+}
+
+/** The hidden projects after one hide or show. A bot left with none drops out, so the file holds only what is hidden. */
+export function projectsHidden(held: HiddenProjects, { bot, project, hidden }: Omit<HideProjectCommand, 'do'>): HiddenProjects {
+  const key = bot ?? ''
+  const kept = (Object.hasOwn(held, key) ? held[key]! : []).filter(id => id !== project)
+  const next = hidden ? [...kept, project] : kept
+  const rest = Object.fromEntries(Object.entries(held).filter(([place]) => place !== key))
+  return next.length === 0 ? rest : { ...rest, [key]: next }
 }
 
 const VERSION = 1
