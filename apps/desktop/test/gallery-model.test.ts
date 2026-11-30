@@ -3,15 +3,12 @@ import { FIT, MAX_SCALE, nameOf, opened, shownIndex, transformOf, viewerReducer,
 
 const [A, B, C, D] = ['a', 'b', 'c', 'd'] as [PictureId, PictureId, PictureId, PictureId]
 const ORDER = [A, B, C]
-/** A 2000 x 1000 picture in an 800 x 600 box: it fits at 40%. */
 const BIG: Frame = { natural: { w: 2000, h: 1000 }, box: { w: 800, h: 600 } }
-/** A 200 x 100 picture in the same box: it fits at 100%. */
 const SMALL: Frame = { natural: { w: 200, h: 100 }, box: { w: 800, h: 600 } }
 const CENTRE = { x: 0, y: 0 }
 
 const run = (state: ViewerState, ...actions: ViewerAction[]) => actions.reduce(viewerReducer, state)
 const zoomedIn = (state: ViewerState, frame = BIG) => viewerReducer(state, { do: 'toggle', at: CENTRE, frame })
-/** Where the picture point drawn at `at` sits, in picture pixels from its centre. */
 function pictureAt(state: ViewerState, frame: Frame, at: { x: number; y: number }) {
   const [, x, y, scale] = /translate\(-50%, -50%\) translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\) scale\(([\d.e-]+)\)/.exec(transformOf(state.view, frame))!.map(Number)
   return { x: (at.x - x!) / scale!, y: (at.y - y!) / scale! }
@@ -21,7 +18,7 @@ describe('stepping through the chat', () => {
   it('shows the next picture at fit, even when the last one was zoomed', () => {
     const zoomed = zoomedIn(opened(A, ORDER))
     expect(zoomed.view.k).toBe('zoomed')
-    expect(viewerReducer(zoomed, { do: 'step', by: 1, order: ORDER })).toEqual({ current: B, index: 1, view: FIT })
+    expect(viewerReducer(zoomed, { do: 'step', by: 1, order: ORDER })).toEqual({ current: B, lastIndex: 1, view: FIT })
   })
 
   it('stops at the first and the last picture and changes nothing', () => {
@@ -33,12 +30,12 @@ describe('stepping through the chat', () => {
 
   it('goes to the first and the last picture at fit on Home and End', () => {
     const zoomed = zoomedIn(opened(B, ORDER))
-    expect(viewerReducer(zoomed, { do: 'go', to: 'first', order: ORDER })).toEqual({ current: A, index: 0, view: FIT })
-    expect(viewerReducer(zoomed, { do: 'go', to: 'last', order: ORDER })).toEqual({ current: C, index: 2, view: FIT })
+    expect(viewerReducer(zoomed, { do: 'go', to: 'first', order: ORDER })).toEqual({ current: A, lastIndex: 0, view: FIT })
+    expect(viewerReducer(zoomed, { do: 'go', to: 'last', order: ORDER })).toEqual({ current: C, lastIndex: 2, view: FIT })
   })
 
   it('goes to a picture picked in the strip', () => {
-    expect(viewerReducer(opened(A, ORDER), { do: 'go', to: C, order: ORDER })).toEqual({ current: C, index: 2, view: FIT })
+    expect(viewerReducer(opened(A, ORDER), { do: 'go', to: C, order: ORDER })).toEqual({ current: C, lastIndex: 2, view: FIT })
   })
 
   it('leaves the same picture shown when a picture arrives before it', () => {
@@ -107,7 +104,6 @@ describe('panning', () => {
   })
 
   it('never pulls the picture edge inside the box', () => {
-    // At 100% the 2000 x 1000 picture overhangs the 800 x 600 box by 600 and 200 on each side.
     const dragged = run(zoomedIn(opened(A, ORDER)), { do: 'pan', by: { x: 5000, y: -5000 }, frame: BIG })
     expect(dragged.view).toMatchObject({ pan: { x: 600, y: -200 } })
     expect(run(dragged, { do: 'pan', by: { x: -100, y: 0 }, frame: BIG }).view).toMatchObject({ pan: { x: 500, y: -200 } })

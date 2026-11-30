@@ -22,6 +22,7 @@ import { run, useTopic } from '../store'
 import { ExampleRequests } from '../setup/Intro'
 import { FileCallContext, fileCallFor, FilesHereContext, NO_FILE_CALL } from './FilePath'
 import type { HelperControls } from './Helpers'
+import { Gallery } from './Gallery'
 import { ImageSessionContext } from './Image'
 import { shownBounds, useBelow } from './below'
 import { forget, landAt, landed, markLanded, onPress, pressFor, unmarkLanded } from './landing'
@@ -385,15 +386,17 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
           <FilesHereContext value={filesHere}>
             <FileCallContext value={fileCall}>
               <ImageSessionContext value={id}>
-                <ChatBotContext value={bot}>
-                  <ReadOnlyContext value={readOnly}>
-                    <Thread
-                      view={drawn.view} relays={drawn.relays} sides={drawn.sides} onAnswer={onAnswer} onAskAgain={live && !readOnly ? onAskAgain : null} onAnswerRequest={onAnswerRequest} onLoadEarlier={onLoadEarlier} onFindClosed={onFindClosed} onFindScrolled={onScroll}
-                      canEdit={canEdit} regenerateTurnKey={regenerateTurnKey} canRegenerate={canEdit && editing === null} onEdit={onEdit} onRegenerate={onRegenerate} onReply={onReply}
-                      canBranch={main !== null && canBranch} onBranch={onBranch} onNewChat={main === null ? null : onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
-                    />
-                  </ReadOnlyContext>
-                </ChatBotContext>
+                <Gallery scope={id}>
+                  <ChatBotContext value={bot}>
+                    <ReadOnlyContext value={readOnly}>
+                      <Thread
+                        view={drawn.view} relays={drawn.relays} sides={drawn.sides} onAnswer={onAnswer} onAskAgain={live && !readOnly ? onAskAgain : null} onAnswerRequest={onAnswerRequest} onLoadEarlier={onLoadEarlier} onFindClosed={onFindClosed} onFindScrolled={onScroll}
+                        canEdit={canEdit} regenerateTurnKey={regenerateTurnKey} canRegenerate={canEdit && editing === null} onEdit={onEdit} onRegenerate={onRegenerate} onReply={onReply}
+                        canBranch={main !== null && canBranch} onBranch={onBranch} onNewChat={main === null ? null : onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
+                      />
+                    </ReadOnlyContext>
+                  </ChatBotContext>
+                </Gallery>
               </ImageSessionContext>
             </FileCallContext>
           </FilesHereContext>
