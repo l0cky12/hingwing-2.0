@@ -1,7 +1,8 @@
 import { byKind, CHECK_FAILURES, hostPart, type CheckStep, type SetupFailure, type SshHost, type Target } from '../domain/reach'
 import type { Gateways } from './gateways'
+import { win32 } from 'node:path'
 import type { Clock } from './link'
-import { PROBE, probeHermes, probeOf, runTool, type Probe, type ToolRun } from './ssh'
+import { PROBE, probeHermes, probeOf, runTool, type Probe, type ToolOptions, type ToolRun } from './ssh'
 
 export type CheckResult = { readonly ok: true } | { readonly ok: false; readonly failure: SetupFailure }
 
@@ -11,7 +12,8 @@ export interface CheckOptions {
   /** Called as each step begins, in order. */
   readonly onStep: (step: CheckStep) => void
   readonly sshBin?: string
-  readonly tailscaleBin?: string
+  /** The Tailscale commands to try, in order. Absent: `tailscaleCandidates` for this computer. */
+  readonly tailscaleBins?: readonly string[]
   readonly hermesBin?: string
   readonly clock?: Clock
   readonly gateways?: Pick<Gateways, 'check'>
@@ -63,12 +65,31 @@ export function peerFailure(peers: readonly Peer[], name: string): 'host-not-fou
   return peer.online ? null : 'host-offline'
 }
 
+/**
+ * The Tailscale commands to try, in order: the one on PATH, then on Windows the one its installer puts under
+ * Program Files, whose folder a PATH older than the install does not hold.
+ */
+export function tailscaleCandidates(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): readonly string[] {
+  const programs = platform === 'win32' ? env.ProgramFiles : undefined
+  return programs ? ['tailscale', win32.join(programs, 'Tailscale', 'tailscale.exe')] : ['tailscale']
+}
+
+/** Runs the first of `bins` that this computer has. */
+async function runFirst(bins: readonly string[], args: readonly string[], options: ToolOptions): Promise<ToolRun> {
+  for (const bin of bins) {
+    const run = await runTool(bin, args, options)
+    if (run.end !== 'missing') return run
+  }
+  return { end: 'missing' }
+}
+
 const verdict = (probe: Probe): CheckResult => (probe.ok ? { ok: true } : { ok: false, failure: probe.failure })
 
 async function checkRemote(host: SshHost, options: CheckOptions): Promise<CheckResult> {
   const { onStep } = options
   onStep('tailscale')
-  const tailnet = tailnetOf(await runTool(options.tailscaleBin ?? 'tailscale', ['status', '--json'], { ...options, deadlineMs: TAILSCALE_MS }))
+  const bins = options.tailscaleBins ?? tailscaleCandidates(process.platform, process.env)
+  const tailnet = tailnetOf(await runFirst(bins, ['status', '--json'], { ...options, deadlineMs: TAILSCALE_MS }))
   if (typeof tailnet === 'string') return { ok: false, failure: tailnet }
   onStep('peer')
   const absent = peerFailure(tailnet, hostPart(host))
