@@ -138,13 +138,14 @@ function observe(hermes: Hermes, focused = false, notices: Notices = ON, at: Int
   const setup = changing<Setup>({ at: 'pinned' })
   const intro = changing(at)
   const ran: Command[] = []
+  let covered = false
   const owner = { setup, hermes: hermes as Hermes | null, run: (async (command: Command) => (ran.push(command), { ok: true, value: undefined })) as ConnectionOwner['run'] }
   const stop = notify(owner, intro, {
     notifier: { show: (notice, click) => shown.push({ notice, click }) },
     toasts: { add: toast => void toasts.push(toast), clear: () => void toasts.splice(0) },
-    focused: () => focused, raise, notices: () => notices, sounds: () => sounds, cue: cue => void cues.push(cue)
+    focused: () => focused, covered: () => covered, raise, notices: () => notices, sounds: () => sounds, cue: cue => void cues.push(cue)
   })
-  return { shown, toasts, cues, raise, stop, owner, setup, ran }
+  return { shown, toasts, cues, raise, stop, owner, setup, ran, cover: (next: boolean) => { covered = next } }
 }
 
 const titles = (shown: readonly { notice: Notice }[]) => shown.map(({ notice }) => notice.title)
@@ -210,6 +211,18 @@ describe('notify', () => {
     stub.publish(asking)
     stub.publish(ended)
     expect(toasts.map(toast => toast.title)).toEqual(['Approval needed', 'Hermes finished'])
+    expect(shown).toEqual([])
+  })
+
+  it('toasts the shown chat while a view the window draws covers it, and goes quiet once it is drawn again', () => {
+    const stub = stubHermes()
+    const { shown, toasts, cover } = observe(stub.hermes, true)
+    cover(true)
+    stub.publish(asking)
+    expect(toasts.map(toast => toast.title)).toEqual(['Approval needed'])
+    cover(false)
+    stub.publish(ended)
+    expect(toasts.map(toast => toast.title)).toEqual(['Approval needed'])
     expect(shown).toEqual([])
   })
 
