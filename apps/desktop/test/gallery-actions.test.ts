@@ -35,15 +35,15 @@ describe('Save', () => {
 })
 
 describe('Copy', () => {
-  it.each(['image/png', 'image/jpeg'])('sends %s bytes as they are', async type => {
+  it('sends PNG bytes as they are', async () => {
     const copyImage = answering<void>({ ok: true, value: undefined })
     const draw = drawing()
-    await expect(copyPicture(picture(type), { copyImage }, draw)).resolves.toEqual({ s: 'copied' })
+    await expect(copyPicture(picture('image/png'), { copyImage }, draw)).resolves.toEqual({ s: 'copied' })
     expect(copyImage).toHaveBeenCalledWith({ name: 'chart.png', bytes: BYTES })
     expect(draw).not.toHaveBeenCalled()
   })
 
-  it.each(['image/webp', 'image/gif', 'image/avif'])('draws %s to PNG first', async type => {
+  it.each(['image/jpeg', 'image/webp', 'image/gif', 'image/avif'])('draws %s to PNG first', async type => {
     const copyImage = answering<void>({ ok: true, value: undefined })
     await expect(copyPicture(picture(type), { copyImage }, drawing())).resolves.toEqual({ s: 'copied' })
     expect(copyImage).toHaveBeenCalledWith({ name: 'chart.png', bytes: DRAWN })

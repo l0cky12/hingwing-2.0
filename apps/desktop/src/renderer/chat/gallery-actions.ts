@@ -1,5 +1,5 @@
 import type { CommandOutcome } from '@highwing/hermes/domain'
-import { CLIPBOARD_TYPES, type Bridge, type ImageFile } from '../../ipc-contract'
+import { CLIPBOARD_TYPE, type Bridge, type ImageFile } from '../../ipc-contract'
 import type { Picture } from './gallery-model'
 
 export type Said = { readonly s: 'idle' } | { readonly s: 'busy' } | { readonly s: 'saved'; readonly name: string } | { readonly s: 'copied' } | { readonly s: 'failed'; readonly message: string }
@@ -20,15 +20,13 @@ async function asked<T>(call: () => Promise<CommandOutcome<T>>, failed: Said, sa
 }
 
 export async function savePicture(picture: Picture, bridge: Pick<Bridge, 'saveImage'>): Promise<Said> {
-  const file = await fileOf(picture.name, picture.blob)
-  return asked(() => bridge.saveImage(file), NOT_SAVED, path => (path === null ? IDLE : { s: 'saved', name: path.split(/[\\/]/).at(-1) ?? path }))
+  return asked(async () => bridge.saveImage(await fileOf(picture.name, picture.blob)), NOT_SAVED, path => (path === null ? IDLE : { s: 'saved', name: path.split(/[\\/]/).at(-1) ?? path }))
 }
 
 export async function copyPicture(picture: Picture, bridge: Pick<Bridge, 'copyImage'>, draw = drawnAsPng): Promise<Said> {
-  const blob = CLIPBOARD_TYPES.has(picture.blob.type) ? picture.blob : await draw(picture.blob).catch(() => null)
+  const blob = picture.blob.type === CLIPBOARD_TYPE ? picture.blob : await draw(picture.blob).catch(() => null)
   if (blob === null) return NOT_COPIED
-  const file = await fileOf(picture.name, blob)
-  return asked(() => bridge.copyImage(file), NOT_COPIED, () => ({ s: 'copied' }))
+  return asked(async () => bridge.copyImage(await fileOf(picture.name, blob)), NOT_COPIED, () => ({ s: 'copied' }))
 }
 
 /** An animated GIF gives its first frame. */

@@ -139,8 +139,7 @@ export interface KeptImage { readonly type: ImageType; readonly bytes: Uint8Arra
 /** The last part of a path, without the characters Windows, macOS or Linux refuse in a name, the dots and spaces Windows drops, or an extension. */
 function baseOf(name: string): string {
   const part = name.split(/[\\/]/).at(-1)!.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '').replace(/^[.\s]+|[.\s]+$/g, '')
-  const dot = part.lastIndexOf('.')
-  return (dot > 0 ? part.slice(0, dot) : part).trim().slice(0, NAME_MAX).trim() || 'image'
+  return part.replace(/\.(png|jpe?g|gif|webp|avif)$/i, '').trim().slice(0, NAME_MAX).trim() || 'image'
 }
 
 export function keptImage(raw: unknown, cap: number): KeptImage | null {

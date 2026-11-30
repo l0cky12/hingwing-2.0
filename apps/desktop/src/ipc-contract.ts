@@ -360,8 +360,8 @@ export type ImageType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' 
 export type ImageOutcome = { readonly ok: true; readonly type: ImageType; readonly bytes: Uint8Array } | { readonly ok: false }
 /** A picture the window asks main to keep. Main reads the type from `bytes` and makes `name` only a name. */
 export interface ImageFile { readonly name: string; readonly bytes: Uint8Array }
-/** Types Electron decodes on every platform, so main can put them on the clipboard. The window draws any other type to PNG first. */
-export const CLIPBOARD_TYPES: ReadonlySet<string> = new Set<ImageType>(['image/png', 'image/jpeg'])
+/** The one type main puts on the clipboard. The window draws every other type to PNG first, which also turns a JPEG the way its EXIF says, as the viewer shows it. */
+export const CLIPBOARD_TYPE: ImageType = 'image/png'
 
 /**
  * One place to type a message: a chat that has a session, a bot's unstarted chat, the one
@@ -393,7 +393,7 @@ export interface Bridge {
   image(request: ImageRequest): Promise<ImageOutcome>
   /** Asks where to save the picture, or takes a verify run's folder. Answers where it went, or null when the user cancelled. */
   saveImage(image: ImageFile): Promise<CommandOutcome<string | null>>
-  /** Puts the picture on the clipboard. PNG or JPEG only. */
+  /** Puts the picture on the clipboard. PNG only. */
   copyImage(image: ImageFile): Promise<CommandOutcome<void>>
   drafts(): Promise<readonly Draft[]>
   /** Keeps the draft on disk, or deletes it when it is empty. Applied in the order a window sends them. */

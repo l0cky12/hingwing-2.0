@@ -1501,6 +1501,7 @@ describe('saving and copying a picture the window holds', () => {
 
   it.each([
     ['GIF bytes', GIF],
+    ['JPEG bytes', Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])],
     ['bytes Electron cannot decode', PNG]
   ])('refuses Copy of %s', async (_, bytes) => {
     const { handlers, event, clipped } = harness()

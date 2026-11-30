@@ -2,7 +2,7 @@ import type { CallHermes, Feed, Hermes } from '@highwing/hermes'
 import { isTaskId, type BotId, type CommandOutcome, type Session, type SessionId } from '@highwing/hermes/domain'
 import {
   CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, PAGE_REFUSED, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseInlinePageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
-  CLIPBOARD_TYPES, type Accent, type AppTopic, type KeyBindings, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
+  CLIPBOARD_TYPE, type Accent, type AppTopic, type KeyBindings, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
   type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
 import { writeFile } from 'node:fs/promises'
@@ -379,7 +379,7 @@ export function serveWindows(
   })
   ipc.handle(CHANNEL.copyImage, async (event, raw) => {
     const kept = trusted(event) ? keptImage(raw, CLIPBOARD_CAP) : null
-    return kept !== null && CLIPBOARD_TYPES.has(kept.type) && (await clipboard.write(kept)) ? DONE : IMAGE_NOT_COPIED
+    return kept !== null && kept.type === CLIPBOARD_TYPE && (await clipboard.write(kept)) ? DONE : IMAGE_NOT_COPIED
   })
 
   ipc.handle(CHANNEL.taskBoard, async event => (trusted(event) ? readTaskBoard(owner.call) : REFUSED))

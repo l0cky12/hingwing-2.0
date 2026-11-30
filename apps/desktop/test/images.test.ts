@@ -231,6 +231,11 @@ describe('a picture the window asks main to keep', () => {
     expect(keptImage({ name: 'clip', bytes: GIF }, CAP)?.filename).toBe('clip.gif')
   })
 
+  it('keeps a dot that is not an image extension, as alt text has', () => {
+    expect(keptImage({ name: 'Sales vs. forecast', bytes: PNG }, CAP)?.filename).toBe('Sales vs. forecast.png')
+    expect(keptImage({ name: 'v1.2 chart', bytes: PNG }, CAP)?.filename).toBe('v1.2 chart.png')
+  })
+
   it('loses folders, so ../../x.png saves as x.png', () => {
     expect(keptImage({ name: '../../x.png', bytes: PNG }, CAP)?.filename).toBe('x.png')
     expect(keptImage({ name: 'C:\\Users\\me\\x.png', bytes: PNG }, CAP)?.filename).toBe('x.png')

@@ -190,7 +190,7 @@ export function ViewerBody({ pictures, index, view, frame, said, on }: {
           <button type="button" aria-label="Zoom out" title="Zoom out" {...off(frame === null || view.k === 'fit', () => act(actionOf({ do: 'zoom', factor: ZOOM_OUT }, order, frame)))}>
             <Icon name="zoomOut" />
           </button>
-          <button type="button" className="pic-zoom" title="Switch between fit and 100%" {...off(frame === null, () => act(frame && { do: 'toggle', at: CENTRE, frame }))}>
+          <button type="button" className="pic-zoom" title="Switch between fit and zoomed in" {...off(frame === null, () => act(frame && { do: 'toggle', at: CENTRE, frame }))}>
             {zoomLabel(view)}
           </button>
           <button type="button" aria-label="Zoom in" title="Zoom in" {...off(frame === null || (view.k === 'zoomed' && view.scale >= MAX_SCALE), () => act(actionOf({ do: 'zoom', factor: ZOOM_IN }, order, frame)))}>
@@ -302,7 +302,7 @@ function Strip({ pictures, index, onPick }: { readonly pictures: readonly Pictur
       {pictures.map((picture, at) => (
         <li key={picture.id}>
           <button type="button" aria-label={picture.alt || picture.name} title={picture.alt || picture.name} aria-current={at === index ? 'true' : undefined} onClick={() => onPick(picture.id)}>
-            <img alt="" src={picture.url} draggable={false} />
+            <img alt="" src={picture.url} draggable={false} decoding="async" />
           </button>
         </li>
       ))}
