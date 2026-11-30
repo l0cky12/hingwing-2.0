@@ -54,9 +54,7 @@ describe('version', { timeout: 30_000 }, () => {
   })
 
   it.runIf(vercmp('1', '1').status === 0)('orders a prerelease below its release and above the one before', () => {
-    const order = ['0.2.0', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.10', '0.3.0', '0.3.1'].map(pkgverOf)
-    for (const [older, newer] of order.slice(1).map((pkgver, i) => [order[i], pkgver])) {
-      expect(vercmp(newer, older).stdout.trim(), `${newer} > ${older}`).toBe('1')
-    }
+    const order: string[] = ['0.2.0', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.10', '0.3.0', '0.3.1'].map(pkgverOf)
+    expect([...order].reverse().sort((a, b) => Number(vercmp(a, b).stdout))).toEqual(order)
   })
 })
