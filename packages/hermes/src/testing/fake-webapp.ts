@@ -57,7 +57,7 @@ interface Scenario {
 
 const OK = { listener: 'http', status: 'webapp', user: 'signs-in', token: 'gives', upgrades: 'gateway', verdict: null } as const
 
-export const WEBAPP_SCENARIOS: Readonly<Record<UrlFailure | 'ok' | 'too-old' | 'ungated', Scenario>> = {
+export const WEBAPP_SCENARIOS: Readonly<Record<UrlFailure | 'ok' | 'too-old' | 'ungated' | 'upgrade-stalls', Scenario>> = {
   ok: OK,
   'too-old': { ...OK, status: 'old', verdict: 'hermes-too-old' },
   ungated: { ...OK, status: 'ungated', verdict: 'no-sign-in' },
@@ -70,7 +70,8 @@ export const WEBAPP_SCENARIOS: Readonly<Record<UrlFailure | 'ok' | 'too-old' | '
   'sign-in-timed-out': { ...OK, user: 'leaves-the-page-open', verdict: 'sign-in-timed-out' },
   'sign-in-refused': { ...OK, token: 'refuses', verdict: 'sign-in-refused' },
   'url-no-socket': { ...OK, upgrades: 'refused', verdict: 'url-no-socket' },
-  'url-legacy': { ...OK, upgrades: 'legacy', verdict: 'url-legacy' }
+  'url-legacy': { ...OK, upgrades: 'legacy', verdict: 'url-legacy' },
+  'upgrade-stalls': { ...OK, upgrades: 'stall-after-first' }
 }
 
 export type WebappScenarioName = keyof typeof WEBAPP_SCENARIOS
