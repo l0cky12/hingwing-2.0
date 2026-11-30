@@ -1,10 +1,11 @@
 import type { BotId } from '@highwing/hermes/domain'
 import { useEffect, useRef } from 'react'
 import { NO_VISITS, stepped, visited } from '../chat-history'
-import { MAC } from '../keys'
+import { liveShortcuts, MAC } from '../keys'
 import { listOf, selectedIn } from '../bots/roster-view'
 import { rowsIn, sidebarOf } from '../bots/sidebar-view'
-import { botBeside, inFront, modalOpen, shortcutOf, type ShortcutId } from '../shortcuts'
+import type { ShortcutId } from '../../ipc-contract'
+import { botBeside, inFront, modalOpen, shortcutOf } from '../shortcuts'
 import { run, useTopic } from '../store'
 
 // Their own components listen for these, because only they know when the press has a meaning.
@@ -59,7 +60,7 @@ export function Shortcuts({ onSheet, onTasks }: ShortcutsProps) {
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || modalOpen()) return
-      const hit = shortcutOf(event, MAC)
+      const hit = shortcutOf(event, liveShortcuts(), MAC)
       if (hit === null || HANDLED_ELSEWHERE.has(hit.id)) return
       event.preventDefault()
       switch (hit.id) {

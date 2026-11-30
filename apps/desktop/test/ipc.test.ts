@@ -8,7 +8,7 @@ import { fixtureCall, loadFixture, play, RuleBook } from '@highwing/hermes/testi
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APPEARANCE, type Appearance } from '../src/appearance'
 import { DUE, EXAMPLES, nextIntro, OFF, type Intro, type IntroEvent } from '../src/intro'
-import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type Mode, type Notices, type OnClose, type PaneLayout, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
+import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type PaneLayout, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
 import { feed, ownConnection, pinnedConnection, type ConnectionOwner } from '../src/main/connection'
 import { live as liveAt, savedAt } from './support/live'
 import type { Opener } from '../src/main/files'
@@ -18,6 +18,9 @@ import { COALESCE_MS, serveWindows, sessionPatch, type Attaching, type IpcEvent,
 import type { LibraryOwner } from '../src/main/library'
 import type { Saver } from '../src/main/saves'
 import { tempDir } from '../../../scripts/temp-dir'
+
+const NO_BINDINGS: KeyBindings = {}
+const PALETTE_ON_L: KeyBindings = { palette: { mod: 'command', shift: false, key: 'l' }, addSelection: null }
 
 const fixture = loadFixture('fixtures/errand.jsonl')
 const topic = `session:${fixture.header.sessionId}` as const
@@ -542,6 +545,12 @@ describe('validators', () => {
     ['a sidebar width pick that names no width', { do: 'setSidebarWidth' }],
     ['a send key Highwing does not have', { do: 'setSendKey', sendKey: 'altEnter' }],
     ['a send key pick that names no key', { do: 'setSendKey' }],
+    ['key bindings that name no bindings', { do: 'setKeyBindings' }],
+    ['a key binding of a shortcut Highwing does not have', { do: 'setKeyBindings', keyBindings: { launch: { mod: 'command', shift: false, key: 'l' } } }],
+    ['a key binding on a modifier Highwing does not have', { do: 'setKeyBindings', keyBindings: { palette: { mod: 'super', shift: false, key: 'l' } } }],
+    ['a key binding with no key', { do: 'setKeyBindings', keyBindings: { palette: { mod: 'command', shift: false, key: '' } } }],
+    ['a key binding with a key longer than any key name', { do: 'setKeyBindings', keyBindings: { palette: { mod: 'command', shift: false, key: 'x'.repeat(33) } } }],
+    ['a key binding with more than a chord', { do: 'setKeyBindings', keyBindings: { palette: { mod: 'command', shift: false, key: 'l', run: 'rm -rf /' } } }],
     ['a show-work pick Highwing does not have', { do: 'setShowWork', showWork: 'nothing' }],
     ['a show-work pick that names no level', { do: 'setShowWork' }],
     ['a spell-check pick that is no boolean', { do: 'setSpellCheck', spellCheck: 'false' }],
@@ -642,6 +651,10 @@ describe('validators', () => {
     expect(parseCommand({ do: 'setSidebarWidth', width, extra: 1 })).toEqual({ do: 'setSidebarWidth', width })
   })
 
+  it('keep key bindings, with a shortcut left with no keys', () => {
+    expect(parseCommand({ do: 'setKeyBindings', keyBindings: PALETTE_ON_L, extra: 1 })).toEqual({ do: 'setKeyBindings', keyBindings: PALETTE_ON_L })
+  })
+
   it.each(['enter', 'modEnter'] satisfies SendKey[])('keep a pick of the %s send key', sendKey => {
     expect(parseCommand({ do: 'setSendKey', sendKey, extra: 1 })).toEqual({ do: 'setSendKey', sendKey })
   })
@@ -682,7 +695,7 @@ describe('validators', () => {
       'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setKeyBindings', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
       'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
@@ -837,6 +850,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const snoozes = feed<Snoozes>({})
   const notices = feed<Notices>({ enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true })
   const sounds = feed<Sounds>({ muted: false, cue: 'chime' })
+  const keyBindings = feed<KeyBindings>(NO_BINDINGS)
   const toasts = feed<readonly Toast[]>([{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }])
   const dismissed: number[] = []
   const cue = feed(0)
@@ -852,7 +866,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     (ownerOf ?? (held => pinnedConnection(held, call, HEARD, NO_FILES)))(hermes), ipc, url => url.startsWith('app://'), opener, { load: async (request, context) => (loaded.push({ request, context }), { ok: false }) },
     { keep: draft => void kept.push(draft), load: async () => stored }, pane,
     { pick: async (bot, live) => (picked.push(bot), lives.push(live), { ok: true, value: 'cancelled' }), choose: async () => (picked.push('chosen'), { ok: true, value: PICTURE }) },
-    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, onClose, appearance },
+    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, keyBindings, onClose, appearance },
     { intro, apply: async (event: IntroEvent) => intro.set(nextIntro(intro.get(), event)) },
     { read: async () => ({ ok: true, value: CATALOG }) },
     { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
@@ -876,7 +890,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, onClose, appearance, intro, dismissed, covered, tests: () => tests
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
   }
 }
 
@@ -920,7 +934,7 @@ describe('serveWindows', () => {
 
   it('serves every app topic a full value from its own feed, and nothing for a name that is no topic', () => {
     const { listeners, pushes, event } = harness()
-    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
+    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
     const watch = listeners.get(CHANNEL.watch)!
     Object.keys(served).forEach((name, id) => watch(event(), id, name))
     expect(pushes).toEqual(Object.entries(served).map(([name, full]) => ({ topic: name, rev: 1, full })))
@@ -1032,6 +1046,7 @@ describe('serveWindows', () => {
     { topic: 'sendKey', verb: 'setSendKey', key: 'sendKey', was: 'enter', picked: 'modEnter', unknown: 'altEnter' },
     { topic: 'showWork', verb: 'setShowWork', key: 'showWork', was: 'all', picked: 'replies', unknown: 'nothing' },
     { topic: 'spellCheck', verb: 'setSpellCheck', key: 'spellCheck', was: true, picked: false, unknown: 'no' },
+    { topic: 'keyBindings', verb: 'setKeyBindings', key: 'keyBindings', was: NO_BINDINGS, picked: PALETTE_ON_L, unknown: { palette: { mod: 'super', shift: false, key: 'l' } } },
     { topic: 'appearance', verb: 'setAppearance', key: 'appearance', was: DEFAULT_APPEARANCE, picked: { ...DEFAULT_APPEARANCE, chatWidth: 'wide' }, unknown: { ...DEFAULT_APPEARANCE, chatWidth: 'vast' } }
   ] as const)('sets the $topic a trusted window picks and pushes it, and never passes it to Hermes', async ({ topic, verb, key, was, picked, unknown }) => {
     vi.useFakeTimers()

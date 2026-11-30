@@ -4,8 +4,8 @@ import type { WindowCommand } from '../../ipc-contract'
 import { Avatar } from '../bots/Avatar'
 import { agoOf } from '../chats/chat-list'
 import { landAt } from '../chat/landing'
-import { isShortcut } from '../keys'
-import { modalOpen } from '../shortcuts'
+import { isShortcut, MAC, useShortcuts } from '../keys'
+import { chordOf, modalOpen, rowOf, type Shortcut } from '../shortcuts'
 import { run, useTopic } from '../store'
 import { begin, NOT_SEARCHED, settle, type MessageSearch } from './messages'
 import { activeIn, comebackOf, paletteOf, step, termsOf, type PaletteItem, type PaletteView, type Row } from './palette-view'
@@ -16,10 +16,10 @@ const canHoldFocus = (element: Element | null): element is HTMLElement =>
 const FALLBACKS = ['.settings .change', '.settings-head > h1', '.composer textarea']
 const fallbackFocus = () => FALLBACKS.map(selector => document.querySelector(selector)).find(canHoldFocus) ?? null
 
-function detailOf(item: PaletteItem, now: number): string | null {
+function detailOf(item: PaletteItem, now: number, table: readonly Shortcut[]): string | null {
   switch (item.kind) {
     case 'chat': return item.doing ?? (item.lastActiveAt === null ? null : agoOf(item.lastActiveAt, now))
-    case 'action': return item.keys
+    case 'action': return item.keys === null ? null : chordOf(rowOf(table, item.keys), MAC)?.shown ?? null
     case 'bot': return null
     case 'message': return item.bot
     case 'status': return item.detail
@@ -37,6 +37,7 @@ interface ResultsProps {
 const optionId = (listId: string, item: PaletteItem) => `${listId}-${item.key}`
 
 export function Results({ view, active, listId, now, onPick }: ResultsProps) {
+  const table = useShortcuts()
   if (view.show === 'note') return <p className="palette-note" role="status">{view.words}</p>
   return (
     <div className="palette-list" role="listbox" id={listId} aria-label="Results">
@@ -45,7 +46,7 @@ export function Results({ view, active, listId, now, onPick }: ResultsProps) {
           <p className="palette-heading" aria-hidden="true">{heading}</p>
           {rows.map(({ item, excerpt }) => {
             const id = optionId(listId, item)
-            const detail = detailOf(item, now)
+            const detail = detailOf(item, now, table)
             const described = [detail === null ? null : `${id}-detail`, excerpt === null ? null : `${id}-excerpt`].filter(part => part !== null).join(' ')
             return (
               <div

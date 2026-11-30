@@ -2,7 +2,7 @@ import type { CallHermes, Feed, Hermes } from '@highwing/hermes'
 import { isTaskId, type BotId, type CommandOutcome, type Session, type SessionId } from '@highwing/hermes/domain'
 import {
   CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, PAGE_REFUSED, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseInlinePageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
-  type Accent, type AppTopic, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
+  type Accent, type AppTopic, type KeyBindings, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
   type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
 import { writeFile } from 'node:fs/promises'
@@ -59,7 +59,7 @@ const NEVER: Source = () => () => {}
 /** The pane's side of a window: its topic, its commands, and the files a window previews. */
 export type PreviewOwner = Pick<PreviewPane, 'preview' | 'show' | 'run'>
 type Shown<T> = Pick<PreferenceStore<T>, 'get' | 'subscribe' | 'set'>
-export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
+export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
 /** What main shows of its notices inside the window, and the test alert Settings sends. */
 export interface Alerts {
   readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss'>
@@ -87,6 +87,7 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   snoozes: ({ preferences }) => current(preferences.snoozes),
   notices: ({ preferences }) => current(preferences.notices),
   sounds: ({ preferences }) => current(preferences.sounds),
+  keyBindings: ({ preferences }) => current(preferences.keyBindings),
   toasts: ({ alerts }) => current(alerts.toasts),
   cue: ({ alerts }) => current(alerts.cue),
   onClose: ({ preferences }) => current(preferences.onClose),
@@ -297,6 +298,10 @@ export function serveWindows(
     }
     if (command.do === 'setSounds') {
       preferences.sounds.set({ ...preferences.sounds.get(), ...command.sounds })
+      return DONE
+    }
+    if (command.do === 'setKeyBindings') {
+      preferences.keyBindings.set(command.keyBindings)
       return DONE
     }
     if (command.do === 'examples' || command.do === 'done') {

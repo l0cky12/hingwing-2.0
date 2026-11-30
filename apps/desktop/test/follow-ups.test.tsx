@@ -7,7 +7,8 @@ const seen = vi.hoisted(() => ({ commands: [] as unknown[], topics: {} as Record
 
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
-  useId: () => 'id'
+  useId: () => 'id',
+  useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read()
 }))
 vi.mock('../src/renderer/store', () => ({
   Epoch: {},
@@ -16,7 +17,7 @@ vi.mock('../src/renderer/store', () => ({
 }))
 
 const { busyHint, oppositeOf } = await import('../src/renderer/composer/busy')
-const { COMMAND_KEY, sendsOpposite } = await import('../src/renderer/keys')
+const { sendsOpposite } = await import('../src/renderer/keys')
 const { RowText } = await import('../src/renderer/setup/AppearanceRows')
 const { FollowUpRow } = await import('../src/renderer/setup/FollowUps')
 const { settingsViewOf } = await import('../src/renderer/setup/settings-view')
@@ -94,15 +95,15 @@ describe('the Chat page of Settings', () => {
 
   it('says it changes the open chat only, and names the key that does the opposite', () => {
     opened('queue')
-    expect(text().desc).toBe(`A message you send while the bot works waits for its turn to end. Press ${COMMAND_KEY}+Enter to steer with one message instead. Changes the open chat only.`)
+    expect(text().desc).toBe(`A message you send while the bot works waits for its turn to end. Press Ctrl+Enter to steer with one message instead. Changes the open chat only.`)
     opened('interrupt')
-    expect(text().desc).toBe(`A message you send while the bot works stops its current step to be read. Press ${COMMAND_KEY}+Enter to queue one message instead. Changes the open chat only.`)
+    expect(text().desc).toBe(`A message you send while the bot works stops its current step to be read. Press Ctrl+Enter to queue one message instead. Changes the open chat only.`)
   })
 
   it('names Shift with the chord where that chord sends', () => {
     opened('steer')
     seen.topics = { ...seen.topics, sendKey: 'modEnter' }
-    expect(text().desc).toContain(`Press ${COMMAND_KEY}+Shift+Enter to queue one message instead.`)
+    expect(text().desc).toContain(`Press Ctrl+Shift+Enter to queue one message instead.`)
   })
 
   it('holds the dropdown while the chat is not live, and asks for a chat when none is open', () => {
@@ -125,7 +126,7 @@ describe('the composer after a change in Settings', () => {
 })
 
 describe('the opposite send key', () => {
-  const press = (more: Partial<KeyboardEvent>) => ({ key: 'Enter', shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...more })
+  const press = (more: Partial<KeyboardEvent>) => ({ key: 'Enter', code: 'Enter', shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...more })
   const mod = navigator.userAgent.includes('Mac') ? { metaKey: true } : { ctrlKey: true }
 
   it('steers when the chat queues, and queues when it steers or interrupts', () => {
@@ -134,7 +135,7 @@ describe('the opposite send key', () => {
     expect(oppositeOf('interrupt')).toBe('queue')
   })
 
-  it(`is ${COMMAND_KEY}+Enter where Enter sends, and adds Shift where ${COMMAND_KEY}+Enter sends`, () => {
+  it(`is Ctrl+Enter where Enter sends, and adds Shift where Ctrl+Enter sends`, () => {
     expect(sendsOpposite(press(mod), 'enter')).toBe(true)
     expect(sendsOpposite(press({ ...mod, shiftKey: true }), 'enter')).toBe(false)
     expect(sendsOpposite(press(mod), 'modEnter')).toBe(false)

@@ -5,12 +5,12 @@ import { CUES, NOTICE_KINDS, type Accent, type Cue, type Mode, type NoticeSwitch
 import { accentTone, toneOfBot } from '../chrome/accent'
 import { Switch } from '../chrome/Switch'
 import { playCue } from '../cues'
-import { COMMAND_KEY, MAC } from '../keys'
-import { capsOf, SECTIONS, SHORTCUTS, WHEN } from '../shortcuts'
+import { useChord } from '../keys'
 import { run, useTopic } from '../store'
 import { AppearanceRows } from './AppearanceRows'
 import { Bubble, ConnectionCard, line, People, Segmented, Server, type Look, type Segment } from './ConnectionCard'
 import { FollowUpRow } from './FollowUps'
+import { KeysPage } from './KeysPage'
 import { Models } from './Models'
 import { PasswordManagers } from './PasswordManagers'
 import { CommandRulesCard } from './Permissions'
@@ -219,12 +219,13 @@ function SoundRows({ off }: { readonly off: (row: RowId) => boolean }) {
 export function ComposerRows({ off }: { readonly off: (row: RowId) => boolean }) {
   const ids = useId()
   const sendKey = useTopic('sendKey')
+  const send = useChord('send')
   const spellCheck = useTopic('spellCheck')
   return (
     <>
       <div className="row" hidden={off('send-key')}>
         <div className="text">
-          <p className="label" id={`${ids}-send-key`}>Send with {COMMAND_KEY}+Enter</p>
+          <p className="label" id={`${ids}-send-key`}>Send with {send?.shown ?? 'the send shortcut'}</p>
           <p className="desc" id={`${ids}-send-key-desc`}>Enter adds a new line. When off, Enter sends and Shift+Enter adds a line.</p>
         </div>
         <div className="control">
@@ -396,23 +397,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
         {!(off('allowed') && off('denied') && off('add-rule')) && <CommandRulesCard off={off} />}
       </div>
     ),
-    keys: SECTIONS.map((section, at) => {
-      const rows = SHORTCUTS.filter(shortcut => shortcut.section === section)
-      const Heading = view.titlesPages ? 'h4' : 'h3'
-      return (
-        <section key={section} className="card-section" hidden={rows.every(({ id }) => off(`key:${id}`))} aria-labelledby={`${ids}-keys-${at}`}>
-          <Heading id={`${ids}-keys-${at}`}>{section}</Heading>
-          <div className="card rows">
-            {rows.map(shortcut => (
-              <div key={shortcut.id} className="row" hidden={off(`key:${shortcut.id}`)}>
-                <div className="text"><p className="label">{shortcut.label}</p><p className="desc">{WHEN[shortcut.when]}</p></div>
-                <div className="control keys">{capsOf(shortcut, MAC).map(cap => <kbd key={cap}>{cap}</kbd>)}</div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )
-    }),
+    keys: <KeysPage ids={ids} Heading={view.titlesPages ? 'h4' : 'h3'} off={off} />,
     usage: shown('usage') && <Usage />,
     about: <About off={off} />
   }

@@ -18,10 +18,9 @@ vi.mock('../src/renderer/store', () => ({
 const { TopBar } = await import('../src/renderer/chrome/Chrome')
 const { BotPanel, TabRow } = await import('../src/renderer/bots/BotPanel')
 const { botIn } = await import('../src/renderer/bots/roster-view')
-const { detailsKeys } = await import('../src/renderer/keys')
-const { capsOf, SHORTCUTS, shortcutOf } = await import('../src/renderer/shortcuts')
+const { capsOf, chordOf, SHORTCUTS, shortcutOf } = await import('../src/renderer/shortcuts')
 
-const isDetailsKey = (event: KeyboardEvent, mac: boolean) => shortcutOf(event, mac)?.id === 'details'
+const isDetailsKey = (event: KeyboardEvent, mac: boolean) => shortcutOf(event, SHORTCUTS, mac)?.id === 'details'
 
 const RAE = 'rae' as BotId
 const open = (shown: OpenChat['shown']): OpenChat => ({ shown, opening: null, missing: null })
@@ -72,7 +71,7 @@ describe('the details shortcut', () => {
   it('takes Cmd+Shift+I on macOS, and not Cmd+I', () => {
     expect(isDetailsKey(press({ key: 'i', metaKey: true, shiftKey: true }), true)).toBe(true)
     expect(isDetailsKey(press({ key: 'i', metaKey: true }), true)).toBe(false)
-    expect(detailsKeys(true).shown).toBe('⌘⇧I')
+    expect(chordOf(SHORTCUTS.find(shortcut => shortcut.id === 'details')!, true)?.shown).toBe('⌘⇧I')
   })
 
   it("reads a key that types no Latin letter by its place", () => {

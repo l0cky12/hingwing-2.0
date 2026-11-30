@@ -186,6 +186,28 @@ const isSoundsChange = (raw: unknown): raw is Partial<Sounds> =>
   isObject(raw) && Object.keys(raw).length > 0 && Object.keys(raw).every(key => key === 'muted' || key === 'cue')
   && (raw.muted === undefined || typeof raw.muted === 'boolean') && (raw.cue === undefined || isCue(raw.cue))
 
+export const SHORTCUT_IDS = [
+  'palette', 'newChat', 'details', 'find', 'sheet', 'bot', 'previousBot', 'nextBot', 'cycleBot', 'cycleBotBack', 'back', 'forward', 'focusComposer',
+  'addSelection', 'newGroup', 'settings', 'apps', 'tasks', 'compactSidebar', 'send', 'dictate', 'zoomIn', 'zoomOut', 'zoomReset'
+] as const
+export type ShortcutId = typeof SHORTCUT_IDS[number]
+/** `command` is Ctrl on Linux and Windows and Cmd on macOS. `ctrl` is Ctrl everywhere. `ctrlAlt` is Ctrl and Alt together. */
+export const MODS = ['command', 'ctrl', 'alt', 'ctrlAlt'] as const
+export type Mod = typeof MODS[number]
+/** A chord a person recorded. `key` is a `KeyboardEvent.key`, letters in lowercase. For `bot` only `mod` and `shift` count, and the digits stay 1 to 9. */
+export interface Binding { readonly mod: Mod; readonly shift: boolean; readonly key: string }
+/** The shortcuts a person changed. A missing id keeps its default. null: no keys, since another shortcut took them. Owned by Electron main and kept on disk. */
+export type KeyBindings = { readonly [I in ShortcutId]?: Binding | null }
+/** Carries the whole next map, which the window works out against the table it shows. */
+export type KeyBindingsCommand = { readonly do: 'setKeyBindings'; readonly keyBindings: KeyBindings }
+const KEY_MAX = 32
+const isBinding = (raw: unknown): raw is Binding =>
+  isObject(raw) && Object.keys(raw).length === 3 && MODS.includes(raw.mod as Mod) && typeof raw.shift === 'boolean' && text(raw.key) && raw.key !== '' && raw.key.length <= KEY_MAX
+const isKeyBinding = ([id, binding]: readonly [string, unknown]) => SHORTCUT_IDS.includes(id as ShortcutId) && (binding === null || isBinding(binding))
+export const isKeyBindings = (raw: unknown): raw is KeyBindings => isObject(raw) && Object.entries(raw).every(isKeyBinding)
+/** The bindings of a file a later Highwing may have written, kept but for the shortcuts this one lacks. */
+export const knownKeyBindings = (raw: unknown): KeyBindings | null => (isObject(raw) ? Object.fromEntries(Object.entries(raw).filter(isKeyBinding)) : null)
+
 export type AppearanceCommand = { readonly do: 'setAppearance'; readonly appearance: Appearance }
 
 export type IntroCommand = { readonly do: 'examples' } | { readonly do: 'done' }
@@ -206,7 +228,7 @@ export type LibraryCommand =
 const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibrary: true, previewLibraryItem: true, saveLibraryItem: true }
 export const isLibraryCommand = (command: AppCommand): command is LibraryCommand => Object.hasOwn(LIBRARY_VERBS, command.do)
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -215,7 +237,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -255,13 +277,14 @@ export interface AppTopics {
   readonly toasts: readonly Toast[]
   /** Goes up each time a turn finishes with sounds on. A window plays the completion cue when it rises. */
   readonly cue: number
+  readonly keyBindings: KeyBindings
   readonly onClose: OnClose
   readonly appearance: Appearance
   readonly intro: Intro
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -993,6 +1016,7 @@ export const validators: Validators = {
   dismissToast: raw => (Number.isSafeInteger(raw.id) ? { do: 'dismissToast', id: raw.id as number } : null),
   coverChat: raw => (typeof raw.covered === 'boolean' ? { do: 'coverChat', covered: raw.covered } : null),
   setSounds: raw => (isSoundsChange(raw.sounds) ? { do: 'setSounds', sounds: { ...(raw.sounds.muted === undefined ? {} : { muted: raw.sounds.muted }), ...(raw.sounds.cue === undefined ? {} : { cue: raw.sounds.cue }) } } : null),
+  setKeyBindings: raw => (isKeyBindings(raw.keyBindings) ? { do: 'setKeyBindings', keyBindings: raw.keyBindings } : null),
   setAppearance: raw => (isAppearance(raw.appearance) ? { do: 'setAppearance', appearance: raw.appearance } : null)
 }
 

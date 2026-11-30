@@ -1,6 +1,4 @@
-export type ShortcutId =
-  | 'palette' | 'newChat' | 'details' | 'find' | 'sheet' | 'bot' | 'previousBot' | 'nextBot' | 'cycleBot' | 'cycleBotBack'
-  | 'back' | 'forward' | 'focusComposer' | 'addSelection' | 'newGroup' | 'settings' | 'apps' | 'tasks' | 'compactSidebar' | 'send' | 'dictate' | 'zoomIn' | 'zoomOut' | 'zoomReset'
+import type { Binding, KeyBindings, Mod, ShortcutId } from '../ipc-contract'
 
 /** What a shortcut acts on, in the order the sheet and Settings list them. */
 export const SECTIONS = ['Go to', 'Composer', 'Chat', 'Sidebar and panels', 'Windows', 'Zoom'] as const
@@ -14,10 +12,9 @@ export interface Shortcut {
   readonly id: ShortcutId
   readonly section: Section
   readonly label: string
-  /** `command` is Ctrl on Linux and Windows and Cmd on macOS. `ctrl` is Ctrl everywhere. `ctrlAlt` is Ctrl and Alt together. */
-  readonly mod: 'command' | 'ctrl' | 'alt' | 'ctrlAlt'
+  readonly mod: Mod
   readonly shift: boolean | 'any'
-  /** The `KeyboardEvent.key` values it matches, letters in lowercase. */
+  /** The `KeyboardEvent.key` values it matches, letters in lowercase. None for a shortcut whose keys another one took. */
   readonly keys: readonly string[]
   /** The key cap the sheet draws after the modifiers. */
   readonly shown: string
@@ -26,7 +23,7 @@ export interface Shortcut {
   readonly mac: Pick<Shortcut, 'mod' | 'shift' | 'keys' | 'shown'> | null
 }
 
-const row = (id: ShortcutId, section: Section, label: string, mod: Shortcut['mod'], keys: string, shown: string, more: { shift?: boolean | 'any'; when?: When; mac?: Shortcut['mac'] } = {}): Shortcut =>
+const row = (id: ShortcutId, section: Section, label: string, mod: Mod, keys: string, shown: string, more: { shift?: boolean | 'any'; when?: When; mac?: Shortcut['mac'] } = {}): Shortcut =>
   ({ id, section, label, mod, shift: more.shift ?? false, keys: keys.split(' '), shown, when: more.when ?? 'anywhere', mac: more.mac ?? null })
 
 export const SHORTCUTS: readonly Shortcut[] = [
@@ -56,40 +53,87 @@ export const SHORTCUTS: readonly Shortcut[] = [
   row('zoomReset', 'Zoom', 'Actual size', 'command', '0', '0')
 ]
 
-type Press = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>
+export type Press = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>
 
 const LETTER = /^[a-z]$/
+const DIGIT = /^[0-9]$/
 
-function keyMatches({ keys }: Shortcut, { key, code }: Press): boolean {
+/** The key of a digit or the comma by its place, for a layout where it types something else, as AZERTY's digit row does. */
+const codeOf = (key: string): string | null => (DIGIT.test(key) ? `Digit${key}` : key === ',' ? 'Comma' : null)
+
+/** `byPlace` also reads a key by its place, which `shortcutOf` tries only after no row takes the key as typed. */
+function keyMatches({ keys }: Shortcut, { key, code }: Press, byPlace: boolean): boolean {
+  const typed = key.length === 1 ? key.toLowerCase() : key
+  if (keys.includes(typed)) return true
+  if (!byPlace) return false
   const letter = keys.find(held => LETTER.test(held))
-  if (letter === undefined) return keys.includes(key)
-  const typed = key.toLowerCase()
   // A layout whose key types no Latin letter is read by the key's place.
-  return LETTER.test(typed) ? typed === letter : code === `Key${letter.toUpperCase()}`
+  if (letter !== undefined) return !LETTER.test(typed) && code === `Key${letter.toUpperCase()}`
+  return keys.some(held => codeOf(held) === code)
 }
 
 /** The shortcut as it is pressed on this platform. */
 export const onPlatform = (shortcut: Shortcut, mac: boolean): Shortcut => (mac && shortcut.mac !== null ? { ...shortcut, ...shortcut.mac } : shortcut)
 
-export function matches(row: Shortcut, press: Press, mac: boolean): boolean {
+export function matches(row: Shortcut, press: Press, mac: boolean, byPlace = true): boolean {
   const shortcut = onPlatform(row, mac)
   const { mod, shift } = shortcut
   if (press.altKey !== (mod === 'alt' || mod === 'ctrlAlt') || (shift !== 'any' && press.shiftKey !== shift)) return false
   const [held, other] = mod === 'command' && mac ? [press.metaKey, press.ctrlKey] : [press.ctrlKey, press.metaKey]
-  return (mod === 'alt' ? !held : held) && !other && keyMatches(shortcut, press)
+  return (mod === 'alt' ? !held : held) && !other && keyMatches(shortcut, press, byPlace)
 }
 
-/** The shortcut a key press is, with the digit it names for `bot`. */
-export function shortcutOf(press: Press, mac: boolean): { readonly id: ShortcutId; readonly digit: number | null } | null {
-  const hit = SHORTCUTS.find(shortcut => matches(shortcut, press, mac))
-  return hit === undefined ? null : { id: hit.id, digit: hit.id === 'bot' ? Number(press.key) : null }
+const digitOf = ({ key, code }: Press): number => Number(DIGIT.test(key) ? key : code.slice('Digit'.length))
+
+/** The shortcut a key press is in `table`, with the digit it names for `bot`. */
+export function shortcutOf(press: Press, table: readonly Shortcut[], mac: boolean): { readonly id: ShortcutId; readonly digit: number | null } | null {
+  // On AZERTY, Ctrl+- types `-` on the 6 key: zoom out takes it before Open bot reads the 6 by its place.
+  const hit = table.find(shortcut => matches(shortcut, press, mac, false)) ?? table.find(shortcut => matches(shortcut, press, mac))
+  return hit === undefined ? null : { id: hit.id, digit: hit.id === 'bot' ? digitOf(press) : null }
 }
 
+export const rowOf = (table: readonly Shortcut[], id: ShortcutId): Shortcut => table.find(shortcut => shortcut.id === id)!
+
+const CAPS: { readonly [key: string]: string } = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ' ': 'Space' }
+const capOf = (key: string): string => CAPS[key] ?? (key.length === 1 ? key.toUpperCase() : key)
+
+export function bound(row: Shortcut, binding: Binding | null | undefined): Shortcut {
+  if (binding === undefined) return row
+  if (binding === null) return { ...row, keys: [] }
+  const { mod, shift, key } = binding
+  return row.id === 'bot' ? { ...row, mod, shift } : { ...row, mod, shift, keys: [key], shown: capOf(key) }
+}
+
+/** The shortcuts as they are pressed on this platform, with the person's own bindings over the defaults. */
+export const shortcutsFor = (bindings: KeyBindings, mac: boolean): readonly Shortcut[] =>
+  SHORTCUTS.map(shortcut => bound({ ...onPlatform(shortcut, mac), mac: null }, bindings[shortcut.id]))
+
+/** None for a shortcut with no keys. */
 export function capsOf(row: Shortcut, mac: boolean): readonly string[] {
-  const { mod, shift, shown } = onPlatform(row, mac)
+  const { mod, shift, keys, shown } = onPlatform(row, mac)
+  if (keys.length === 0) return []
   const alt = mac ? '⌥' : 'Alt'
   const modifiers = mod === 'alt' ? [alt] : mod === 'ctrlAlt' ? ['Ctrl', alt] : [mod === 'command' && mac ? '⌘' : 'Ctrl']
   return [...modifiers, ...(shift === true ? [mac ? '⇧' : 'Shift'] : []), shown]
+}
+
+/** How a shortcut reads in a tooltip, and in `aria-keyshortcuts`. */
+export interface Chord { readonly shown: string; readonly aria: string }
+
+const SYMBOLS = new Set(['⌘', '⇧', '⌥'])
+const ARIA_KEYS: { readonly [key: string]: string } = { '+': 'Plus', ' ': 'Space' }
+const ariaOf = (key: string): string => ARIA_KEYS[key] ?? (key.length === 1 ? key.toUpperCase() : key)
+
+/** Null for a shortcut with no keys. */
+export function chordOf(row: Shortcut, mac: boolean): Chord | null {
+  const caps = capsOf(row, mac)
+  if (caps.length === 0) return null
+  const { mod, shift, keys } = onPlatform(row, mac)
+  const held = [...(mod === 'alt' ? [] : [mod === 'command' && mac ? 'Meta' : 'Control']), ...(mod === 'alt' || mod === 'ctrlAlt' ? ['Alt'] : []), ...(shift === true ? ['Shift'] : [])]
+  return {
+    shown: caps.map((cap, at) => (at === 0 || (mac && SYMBOLS.has(caps[at - 1]!)) ? cap : `+${cap}`)).join(''),
+    aria: keys.map(key => [...held, ariaOf(key)].join('+')).join(' ')
+  }
 }
 
 /** The item `by` places from `current` in sidebar order. With none current, forward is the first and back the last. */

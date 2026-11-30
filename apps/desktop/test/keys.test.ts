@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { COMMAND_KEY, isSettingsChord, MAC, SEND_KEY_LABEL, sendsMessage } from '../src/renderer/keys'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Bridge, KeyBindings, Push } from '../src/ipc-contract'
+import { isSettingsChord, isShortcut, liveShortcuts, MAC, sendsMessage, sendsOpposite, watchKeyBindings } from '../src/renderer/keys'
+import { capsOf, rowOf } from '../src/renderer/shortcuts'
 
 const chord = (over: Partial<KeyboardEvent> = {}): KeyboardEvent => ({
   key: ',',
@@ -63,7 +65,45 @@ describe('which key sends', () => {
     expect(sendsMessage(press({ ...MOD, key: 'a' }), 'modEnter')).toBe(false)
   })
 
-  it('names the sending key the way the keyboard shortcuts name the command key', () => {
-    expect(SEND_KEY_LABEL).toEqual({ enter: 'Enter', modEnter: `${COMMAND_KEY}+Enter` })
+})
+
+describe('the key bindings main pushes', () => {
+  const pushed: ((push: Push<'keyBindings'>) => void)[] = []
+  const watch = ((topic: string, onPush: (push: Push<'keyBindings'>) => void) => {
+    expect(topic).toBe('keyBindings')
+    pushed.push(onPush)
+    return () => {}
+  }) as Bridge['watch']
+  const push = (full: KeyBindings) => pushed.at(-1)!({ topic: 'keyBindings', rev: pushed.length, full })
+  const ctrl = (key: string, more: Partial<Record<'shiftKey' | 'altKey', boolean>> = {}) => ({ key, code: '', ctrlKey: !MAC, metaKey: MAC, altKey: false, shiftKey: false, ...more })
+
+  afterEach(() => push({}))
+
+  it('rebind every listener at once, with no restart', () => {
+    watchKeyBindings(watch)
+    expect(isShortcut(ctrl('k'), 'palette')).toBe(true)
+    push({ palette: { mod: 'command', shift: false, key: 'l' }, addSelection: null })
+    expect(isShortcut(ctrl('l'), 'palette')).toBe(true)
+    expect(isShortcut(ctrl('k'), 'palette')).toBe(false)
+    expect(isShortcut(ctrl('l'), 'addSelection')).toBe(false)
+    expect(capsOf(rowOf(liveShortcuts(), 'palette'), MAC)).toEqual([MAC ? '⌘' : 'Ctrl', 'L'])
+  })
+
+  it('move the Settings chord', () => {
+    watchKeyBindings(watch)
+    push({ settings: { mod: 'command', shift: false, key: '.' } })
+    expect(isSettingsChord(chord({ key: '.', code: 'Period' }))).toBe(true)
+    expect(isSettingsChord(chord())).toBe(false)
+  })
+
+  it('send with the new send shortcut, and send the other way with it, or with Shift turned around where it is the send key', () => {
+    watchKeyBindings(watch)
+    push({ send: { mod: 'command', shift: false, key: 'j' } })
+    expect(sendsMessage(ctrl('j'), 'modEnter')).toBe(true)
+    expect(sendsMessage(ctrl('Enter'), 'modEnter')).toBe(false)
+    expect(sendsMessage(press(), 'enter'), 'plain Enter still sends where Enter sends').toBe(true)
+    expect(sendsOpposite(ctrl('j'), 'enter')).toBe(true)
+    expect(sendsOpposite(ctrl('J', { shiftKey: true }), 'modEnter')).toBe(true)
+    expect(sendsOpposite(ctrl('Enter'), 'enter')).toBe(false)
   })
 })

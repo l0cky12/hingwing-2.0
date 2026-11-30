@@ -1,12 +1,19 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react'
-import { isShortcut, MAC } from '../keys'
-import { capsOf, SECTIONS, SHORTCUTS, WHEN } from '../shortcuts'
+import { isShortcut, MAC, useShortcuts } from '../keys'
+import { capsOf, SECTIONS, WHEN, type Shortcut } from '../shortcuts'
+
+/** A shortcut's key caps, or Not set once another shortcut took its keys. */
+export const KeyCaps = ({ row }: { readonly row: Shortcut }) => {
+  const caps = capsOf(row, MAC)
+  return caps.length === 0 ? <span className="unset">Not set</span> : caps.map(cap => <kbd key={cap}>{cap}</kbd>)
+}
 
 /** `back` is what had focus when the sheet opened. */
 export function ShortcutSheet({ back, onClose }: { readonly back: Element | null; readonly onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const leaving = useRef(false)
   const heading = useId()
+  const table = useShortcuts()
   useLayoutEffect(() => {
     if (dialog.current?.open === false) dialog.current.showModal()
   }, [])
@@ -42,10 +49,10 @@ export function ShortcutSheet({ back, onClose }: { readonly back: Element | null
           <section key={section} aria-label={section}>
             <h3>{section}</h3>
             <ul>
-              {SHORTCUTS.filter(shortcut => shortcut.section === section).map(shortcut => (
+              {table.filter(shortcut => shortcut.section === section).map(shortcut => (
                 <li key={shortcut.id}>
                   <span>{shortcut.label}<span className="where">{WHEN[shortcut.when]}</span></span>
-                  <span className="keys">{capsOf(shortcut, MAC).map(cap => <kbd key={cap}>{cap}</kbd>)}</span>
+                  <span className="keys"><KeyCaps row={shortcut} /></span>
                 </li>
               ))}
             </ul>

@@ -1,6 +1,6 @@
 import { FONT_ROLES, ROLE_ORDER, WRAP_LABELS, type FontRole } from '../../appearance'
-import { NOTICE_KINDS, type NoticeKind } from '../../ipc-contract'
-import { SHORTCUTS, WHEN, type ShortcutId } from '../shortcuts'
+import { NOTICE_KINDS, type NoticeKind, type ShortcutId } from '../../ipc-contract'
+import { SHORTCUTS, WHEN } from '../shortcuts'
 
 export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'sounds' | 'passwords' | 'permissions' | 'keys' | 'usage' | 'about'
 export type RowId =
