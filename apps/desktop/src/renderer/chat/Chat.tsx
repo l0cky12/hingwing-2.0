@@ -30,6 +30,7 @@ import { marked, pressedOf, unmarked } from './marks'
 import { usePaneReload } from './page-reload'
 import { refusalOnPane, type PaneRefusal } from './refusal'
 import { distanceFrom, FOLLOW_WITHIN, FOLLOWING, jumpWords, placeAfter, progressOf, type Place } from './place'
+import { anchorIn, holdAnchor, nearTop, type Anchor } from './anchor'
 import type { RequestAnswer } from './Asks'
 import { Sides } from './Sides'
 import { closeSide, sortSides, useClosedSides } from './sides-model'
@@ -79,6 +80,7 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
   const jumper = useRef<HTMLButtonElement>(null)
   const [place, setPlace] = useState<Place>(FOLLOWING)
   const following = useRef(true)
+  const anchor = useRef<Anchor | null>(null)
   const words = useId()
 
   following.current = place.kind === 'following'
@@ -104,6 +106,16 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
     landAt(version)
     void run({ do: 'open', ref: { kind: 'chat', sessionId: version.sessionId } })
   }, [])
+
+  const earlier = drawn?.view.earlier ?? 'none'
+  const firstTurn = drawn?.view.turns[0]?.key ?? null
+  // Turns read from Hermes, and the line that says so, arrive above the reader's place.
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (element === null || following.current || anchor.current === null) return
+    holdAnchor(element, anchor.current)
+    anchor.current = anchorIn(element)
+  }, [firstTurn, earlier])
 
   useLayoutEffect(() => {
     const element = scroller.current
@@ -149,10 +161,30 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
     element.scrollTop = element.scrollHeight
   })
 
+  const live = session?.sync.state === 'live'
+  const reading = useRef<SessionId | null>(null)
+  const readEarlier = useCallback(() => {
+    if (id === null || reading.current === id) return
+    reading.current = id
+    void run({ do: 'loadEarlier', sessionId: id }).finally(() => {
+      if (reading.current === id) reading.current = null
+    })
+  }, [id])
+  /** A scroll asks only from `more`, so a failed read waits for Try again or a key. */
+  const earlierNearTop = useCallback((pressed: boolean) => {
+    const element = scroller.current
+    const asks = earlier === 'more' || (pressed && typeof earlier === 'object')
+    if (element !== null && asks && live && nearTop(element)) readEarlier()
+  }, [earlier, live, readEarlier])
+  useEffect(() => earlierNearTop(false), [drawn, earlierNearTop])
+
   const onScroll = useCallback(() => {
     const element = scroller.current
-    if (element !== null) setPlace(held => placeAfter(held, distanceFrom(element), progress))
-  }, [progress])
+    if (element === null) return
+    anchor.current = anchorIn(element)
+    setPlace(held => placeAfter(held, distanceFrom(element), progress))
+    earlierNearTop(false)
+  }, [progress, earlierNearTop])
 
   // Pasting over a selection lays the box out empty between the delete and the insert. That clamps the thread's scroll with no net resize for the observer to see, and the clamp's scroll event would then stop following.
   const onInput = () => {
@@ -176,19 +208,32 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
       element.scrollBy({ top: direction * PAGE * (bottom - top), behavior: 'instant' })
       onScroll()
     }
-    const keys: Record<string, () => void> = { PageUp: page(-1), PageDown: page(1), End: jump }
+    const top = () => {
+      const element = scroller.current
+      if (element === null) return
+      element.scrollTop = 0
+      onScroll()
+    }
+    const atTop = (act: () => void) => () => {
+      act()
+      earlierNearTop(true)
+    }
+    const keys: Record<string, () => void> = { Home: atTop(top), PageUp: atTop(page(-1)), PageDown: page(1), End: jump }
     const onKeyDown = (event: KeyboardEvent) => {
       const act = keys[event.key]
       if (act === undefined || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-      if (!inFront(scroller.current)) return
-      if (event.target instanceof Node && scroller.current?.contains(event.target)) return
-      if (holdsText(event.target)) return
+      if (!inFront(scroller.current) || holdsText(event.target)) return
+      if (event.target instanceof Node && scroller.current?.contains(event.target)) {
+        // The thread scrolls itself for a key pressed inside it, and PageUp at its top scrolls nothing.
+        if (event.key === 'Home' || event.key === 'PageUp') requestAnimationFrame(() => earlierNearTop(true))
+        return
+      }
       event.preventDefault()
       act()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [jump, onScroll])
+  }, [jump, onScroll, earlierNearTop])
 
   const activity = session === undefined ? null : activityOf(session).kind
   const shown = place.kind === 'reading' && place.far
@@ -206,12 +251,8 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
   }, [id])
   const onAskAgain = useCallback<NonNullable<AskAgain>>(async text => id !== null && (await run({ do: 'send', sessionId: id, text, attachments: [] })).ok, [id])
   const onAnswerRequest = useCallback<RequestAnswer>(async (requestId, reply) => id !== null && (await run({ do: 'answer', sessionId: id, requestId, reply })).ok, [id])
-  const onLoadEarlier = useCallback(() => {
-    if (id !== null) void run({ do: 'loadEarlier', sessionId: id })
-  }, [id])
   const onFindClosed = useCallback(() => composer.current?.focus(), [])
 
-  const live = session?.sync.state === 'live'
   const idle = session?.run.state === 'idle'
   const waiting = view !== null && view.pending.some(message => message.status !== 'failed')
   const queued = useMemo(() => (view?.pending ?? []).flatMap(row => ('admissionId' in row ? [row] : [])), [view])
@@ -390,7 +431,7 @@ export function Chat({ chat, missing = false, main }: { readonly chat: Shown; re
                   <ChatBotContext value={bot}>
                     <ReadOnlyContext value={readOnly}>
                       <Thread
-                        view={drawn.view} relays={drawn.relays} sides={drawn.sides} onAnswer={onAnswer} onAskAgain={live && !readOnly ? onAskAgain : null} onAnswerRequest={onAnswerRequest} onLoadEarlier={onLoadEarlier} onFindClosed={onFindClosed} onFindScrolled={onScroll}
+                        view={drawn.view} relays={drawn.relays} sides={drawn.sides} onAnswer={onAnswer} onAskAgain={live && !readOnly ? onAskAgain : null} onAnswerRequest={onAnswerRequest} onLoadEarlier={readEarlier} onFindClosed={onFindClosed} onFindScrolled={onScroll}
                         canEdit={canEdit} regenerateTurnKey={regenerateTurnKey} canRegenerate={canEdit && editing === null} onEdit={onEdit} onRegenerate={onRegenerate} onReply={onReply}
                         canBranch={main !== null && canBranch} onBranch={onBranch} onNewChat={main === null ? null : onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
                       />

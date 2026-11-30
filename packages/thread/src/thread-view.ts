@@ -1046,7 +1046,7 @@ const END_GLYPH = { done: '✓', failed: '✗', stopped: '⊘', lost: '~', pause
 export function outline(view: ThreadView, opened: ReadonlySet<string> = new Set()): string {
   const lines: string[] = []
   if (view.state !== 'ready') lines.push(`(${view.state})`)
-  if (view.earlier !== 'none') lines.push(`… earlier turns${view.earlier === 'loading' ? ' (loading)' : ''}`)
+  if (view.earlier !== 'none') lines.push(`… earlier turns${view.earlier === 'loading' ? ' (loading)' : typeof view.earlier === 'object' ? ` (failed: ${view.earlier.failed})` : ''}`)
   view.turns.forEach((turn, index) => {
     if (index > 0) lines.push('')
     if (turn.time !== null) lines.push(`@ ${turn.time}`)

@@ -680,14 +680,37 @@ describe('mutate and loadEarlier', () => {
     expect(actor.session.earlier).toBe('more')
   })
 
-  it('goes back to "more" when the read fails', async () => {
-    const { actor, command, answer } = stage()
+  it('holds a failed read with Hermes\'s words, and reads again from the same place only when asked', async () => {
+    const { actor, command, calls, answer } = stage()
     actor.attach()
     await answer('session.resume', snapshot({ messages: [{ archived_truncated: true }] }))
     const loaded = command({ do: 'loadEarlier', sessionId: ID })
-    await answer('session.transcript', refusal('session_busy'))
-    expect(await loaded).toMatchObject({ ok: false, refusal: { kind: 'rejected' } })
-    expect(actor.session.earlier).toBe('more')
+    const asked = calls[0]?.params
+    await answer('session.transcript', refusal('storage_unavailable'))
+    const failed = await loaded
+    expect(failed).toMatchObject({ ok: false, refusal: { kind: 'rejected' } })
+    expect(actor.session.earlier).toEqual({ failed: failed.ok ? null : failed.refusal.message })
+    expect(calls).toEqual([])
+
+    const again = command({ do: 'loadEarlier', sessionId: ID })
+    expect(actor.session.earlier).toBe('loading')
+    expect(calls[0]).toMatchObject({ method: 'session.transcript', params: asked })
+    await answer('session.transcript', { session_id: ID, rows: [{ role: 'user', text: 'first', row_id: 1 }], next_cursor: null, reset: false })
+    expect(await again).toEqual({ ok: true, value: undefined })
+    expect(actor.session.earlier).toBe('none')
+  })
+
+  it('runs one read at a time: an ask while a read runs sends nothing more', async () => {
+    const { actor, command, calls, answer } = stage()
+    actor.attach()
+    await answer('session.resume', snapshot({ messages: [{ archived_truncated: true }] }))
+    const first = command({ do: 'loadEarlier', sessionId: ID })
+    expect(calls).toHaveLength(1)
+    expect(await command({ do: 'loadEarlier', sessionId: ID })).toEqual({ ok: true, value: undefined })
+    expect(calls, 'the second ask joined the read under way').toHaveLength(1)
+    await answer('session.transcript', { session_id: ID, rows: [{ role: 'user', text: 'first', row_id: 1 }], next_cursor: null, reset: false })
+    expect(await first).toEqual({ ok: true, value: undefined })
+    expect(calls).toEqual([])
   })
 })
 

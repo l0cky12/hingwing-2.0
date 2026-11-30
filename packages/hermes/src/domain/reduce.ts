@@ -266,6 +266,7 @@ export type LocalAction =
   | { readonly did: 'answer.failed'; readonly promptId: PromptId; readonly message: string }
   | { readonly did: 'answer.failed'; readonly requestId: RequestId; readonly message: string }
   | { readonly did: 'earlier.requested' }
+  | { readonly did: 'earlier.failed'; readonly message: string }
   /** Hermes cut the chat before this stored row. The turn that row opens and every later turn are gone. */
   | { readonly did: 'rewound'; readonly rowId: number }
   | { readonly did: 'model.deferred'; readonly model: ModelRef; readonly during: Generation }
@@ -787,7 +788,9 @@ function act(state: Tracked, action: LocalAction): Tracked {
     case 'rewound':
       return cutBefore(state, action.rowId)
     case 'earlier.requested':
-      return content.earlier === 'more' ? { ...state, content: { ...content, earlier: 'loading' } } : state
+      return content.earlier === 'more' || typeof content.earlier === 'object' ? { ...state, content: { ...content, earlier: 'loading' } } : state
+    case 'earlier.failed':
+      return content.earlier === 'loading' ? { ...state, content: { ...content, earlier: { failed: action.message } } } : state
     case 'model.deferred': {
       const { next } = content.model
       const { run } = content
