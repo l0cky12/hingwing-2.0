@@ -54,7 +54,8 @@ export { parseCronJob } from './wire/parse'
 export { liveRoute, type KeptProbe, type ProbeKeep } from './wire/tickets'
 export type { Transcribe } from './wire/transcribe'
 export type { Download } from './wire/download'
-export { readFarImage, type FarBytes, type FarImage } from './wire/far-image'
+export { readFarImage, readMediaImage, type FarBytes, type FarImage } from './wire/far-image'
+export { isShotPath, savedShots, type StoredChat } from './wire/saved-shots'
 
 /** A value that changes. `subscribe` calls back on every change, not for the current value. */
 export interface Feed<T> {

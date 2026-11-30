@@ -353,6 +353,8 @@ export const PAGE_REFUSED: InlinePageOutcome = { ok: false, reason: "Highwing co
 export type ImageRequest =
   | { readonly kind: 'web'; readonly url: string }
   | { readonly kind: 'tool'; readonly sessionId: SessionId; readonly path: string }
+  /** A file a reply's `MEDIA:` line names. */
+  | { readonly kind: 'media'; readonly sessionId: SessionId; readonly path: string }
   /** An image attached to a message, while Highwing holds it. */
   | { readonly kind: 'attachment'; readonly id: AttachmentId }
 export type ImageType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/avif'
@@ -1171,9 +1173,9 @@ export function parseImageRequest(raw: unknown): ImageRequest | null {
   if (!isObject(raw)) return null
   if (raw.kind === 'web') return text(raw.url) && isWebPage(raw.url) ? { kind: 'web', url: raw.url } : null
   if (raw.kind === 'attachment') return filled(raw.id) ? { kind: 'attachment', id: raw.id as AttachmentId } : null
-  if (raw.kind !== 'tool') return null
+  if (raw.kind !== 'tool' && raw.kind !== 'media') return null
   const sessionId = sessionIdOf(raw)
-  return sessionId && text(raw.path) && ABSOLUTE.test(raw.path) ? { kind: 'tool', sessionId, path: raw.path } : null
+  return sessionId && text(raw.path) && ABSOLUTE.test(raw.path) ? { kind: raw.kind, sessionId, path: raw.path } : null
 }
 
 export function parseTopic(raw: unknown): Topic | null {

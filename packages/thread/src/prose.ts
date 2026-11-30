@@ -18,6 +18,8 @@ export type Block =
   | { readonly kind: 'code'; readonly lang: string | null; readonly text: string; readonly open: boolean; readonly preview: 'html' | null }
   | { readonly kind: 'table'; readonly align: readonly Align[]; readonly head: readonly Cell[]; readonly rows: readonly (readonly Cell[])[] }
   | { readonly kind: 'rule' }
+  /** A `MEDIA:<absolute path>` line, which a bot writes to show the user a file of its machine (agent/prompt_builder.py:689-691). */
+  | { readonly kind: 'media'; readonly path: string }
 
 interface Read { readonly block: Block; readonly next: number }
 
@@ -88,6 +90,17 @@ const heading: Starter = (lines, at) => {
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const rule: Starter = (lines, at) => (RULE.test(lines[at]!) ? { block: { kind: 'rule' }, next: at + 1 } : null)
 
+/** Read against the line with its end trimmed: two runs of `\s*` side by side make a line of spaces cost its length squared. */
+const MEDIA_LINE = /^ {0,3}([`"']?)MEDIA:\s*(?:([`"'])(.+)\2|(\S+))\s*\1$/
+const ABSOLUTE = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/
+const media: Starter = (lines, at) => {
+  const match = MEDIA_LINE.exec(lines[at]!.trimEnd())
+  const path = (match?.[3] ?? match?.[4] ?? '').trim()
+  return ABSOLUTE.test(path) ? { block: { kind: 'media', path }, next: at + 1 } : null
+}
+/** A bot shows a file with a line of its reply, so one inside a quote or a list is an example of the line. */
+const asWords = (block: Block): Block => (block.kind === 'media' ? { kind: 'paragraph', inline: [{ t: 'text', v: `MEDIA:${block.path}` }] } : block)
+
 const SETEXT = /^ {0,3}(=+|-+)[ \t]*$/
 function setextLevel(line: string): 1 | 2 | null {
   const match = SETEXT.exec(line)
@@ -101,7 +114,7 @@ const quote: Starter = (lines, at) => {
   let next = at
   const body: string[] = []
   while (next < lines.length && QUOTE.test(lines[next]!)) body.push(lines[next++]!.replace(QUOTE, ''))
-  return { block: { kind: 'quote', blocks: parseLines(body) }, next }
+  return { block: { kind: 'quote', blocks: parseLines(body).map(asWords) }, next }
 }
 
 const ITEM = /^( {0,3})([-*+]|(\d{1,9})[.)])( {1,4}|[ \t]*$)/
@@ -135,7 +148,7 @@ const list: Starter = (lines, at, interrupting) => {
   while (sameList(marker)) {
     const body = [lines[next++]!.slice(marker.width)]
     while (next < lines.length && (blank(lines[next]) || indentOf(lines[next]!) >= marker.width || wraps(lines, next))) body.push(dedent(lines[next++]!, marker.width))
-    items.push(parseLines(body))
+    items.push(parseLines(body).map(asWords))
     if (next < lines.length && RULE.test(lines[next]!)) break
     marker = next < lines.length ? markerOf(lines[next]!) : null
   }
@@ -167,7 +180,7 @@ const table: Starter = (lines, at) => {
   return { block: { kind: 'table', align, head: names.map(name => parseInline(name)), rows }, next }
 }
 
-const STARTERS: readonly Starter[] = [fence, mathBlock, heading, rule, quote, list, table]
+const STARTERS: readonly Starter[] = [fence, mathBlock, media, heading, rule, quote, list, table]
 
 function startsBlock(lines: readonly string[], at: number, interrupting: boolean, except?: Starter): Read | null {
   for (const starter of STARTERS) {
@@ -408,7 +421,8 @@ export function proseLeaves(blocks: readonly Block[]): ProseLeaf[] {
       case 'list': return block.items.flatMap(proseLeaves)
       case 'quote': return proseLeaves(block.blocks)
       case 'table': return [...block.head, ...block.rows.flat()]
-      case 'rule': return []
+      case 'rule':
+      case 'media': return []
       default: return block satisfies never
     }
   })

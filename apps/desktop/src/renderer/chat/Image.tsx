@@ -19,7 +19,8 @@ const keyOf = (request: ImageRequest | null): string => {
   switch (request?.kind) {
     case undefined: return ''
     case 'web': return `web ${request.url}`
-    case 'tool': return `tool ${request.sessionId} ${request.path}`
+    case 'tool':
+    case 'media': return `${request.kind} ${request.sessionId} ${request.path}`
     case 'attachment': return `attachment ${request.id}`
   }
 }

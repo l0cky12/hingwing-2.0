@@ -79,3 +79,26 @@ export function imageAnswer(media: Media, route: (typeof FAR_IMAGE_ROUTES)[numbe
   }
   return held === undefined ? detail(404, 'File not found') : { status: 200, body: { dataUrl: `data:${type ?? 'application/octet-stream'};base64,${held}` } }
 }
+
+export type StoredMessages = { readonly [sessionId: string]: readonly Readonly<Record<string, unknown>>[] }
+
+export const isStoredMessages = (value: unknown): value is StoredMessages =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) &&
+  Object.values(value).every(rows => Array.isArray(rows) && rows.every(row => row !== null && typeof row === 'object' && !Array.isArray(row)))
+
+/**
+ * `GET /api/sessions/{id}/messages` over the header's `messages` (hermes_cli/web_routers/sessions.py:803-848): a page of at most
+ * `limit` rows, 500 by default and at most, `offset` rows back from the newest, oldest first within the page. null: another path.
+ * Unlike Hermes, it answers a chat whichever profile asks, and pages from the newest whatever `order` says.
+ */
+export function messagesAnswer(messages: StoredMessages | undefined, pathname: string, query: URLSearchParams): JsonAnswer | null {
+  const sessionId = /^\/api\/sessions\/([^/]+)\/messages$/.exec(pathname)?.[1]
+  if (sessionId === undefined) return null
+  const id = decodeURIComponent(sessionId)
+  const rows = messages !== undefined && Object.hasOwn(messages, id) ? messages[id]! : undefined
+  if (rows === undefined) return detail(404, 'Session not found')
+  const limit = Math.min(Number(query.get('limit') ?? 500) || 500, 500)
+  const offset = Number(query.get('offset') ?? 0) || 0
+  const page = rows.slice(Math.max(0, rows.length - offset - limit), Math.max(0, rows.length - offset))
+  return { status: 200, body: { session_id: id, profile: 'default', messages: page, pagination: { limit, offset, order: 'latest', returned: page.length } } }
+}

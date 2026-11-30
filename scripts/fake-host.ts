@@ -2,13 +2,13 @@
  * Runs the fake Hermes machine for a verify run: `tsx scripts/fake-host.ts <scenario> <fixture> [hold] [--hermes-ms <n>]`.
  * It prints one JSON line naming the bin directory of the fake tools, then serves until SIGTERM or SIGINT, which remove that directory.
  * The gateway behind it plays `fixture` at its recorded pace, and appends each frame it is sent, masked, to the file
- * `HIGHWING_FIXTURE_CALLS` names. A fixture with `files` also serves Hermes's download route on the gateway's HTTP listener.
+ * `HIGHWING_FIXTURE_CALLS` names, and each request its HTTP listener serves. A fixture with `files` also serves Hermes's download route there.
  */
 import { appendFileSync } from 'node:fs'
 import { fakeHost, FAKE_HOST, SCENARIOS, type Hold, type ScenarioName } from '../packages/hermes/src/testing/fake-host'
 import { loadFixture, maskedFrame } from '../packages/hermes/src/testing/fixture'
 import { RING_FRAMES, ScriptedGateway } from '../packages/hermes/src/testing/gateway'
-import { loopback } from '../packages/hermes/src/testing/loopback'
+import { loopback, type HttpAsked } from '../packages/hermes/src/testing/loopback'
 import { systemClock } from '../packages/hermes/src/wire/link'
 
 const HOLDS: readonly Hold[] = ['tailscale', 'ssh', 'attach', 'relay']
@@ -26,11 +26,10 @@ if (
 }
 
 const calls = process.env.HIGHWING_FIXTURE_CALLS
-const gateway = new ScriptedGateway(loadFixture(fixture), {
-  clock: systemClock, timing: 'recorded', ringFrames: RING_FRAMES, drop: null,
-  ...(calls ? { onReceived: (frame: unknown) => appendFileSync(calls, `${JSON.stringify(maskedFrame(frame))}\n`) } : {})
-})
-const host = await fakeHost(scenario as ScenarioName, await loopback(gateway, systemClock), {
+const logged = (frame: unknown) => void (calls && appendFileSync(calls, `${JSON.stringify(maskedFrame(frame))}\n`))
+const gateway = new ScriptedGateway(loadFixture(fixture), { clock: systemClock, timing: 'recorded', ringFrames: RING_FRAMES, drop: null, onReceived: logged })
+const asFrame = ({ method, path, query, profile }: HttpAsked) => ({ jsonrpc: '2.0', method: `${method} ${path}`, params: { ...query, profile } })
+const host = await fakeHost(scenario as ScenarioName, await loopback(gateway, systemClock, asked => logged(asFrame(asked))), {
   ...(hold === undefined ? {} : { holdAt: hold as Hold }), ...(hermesMs === undefined ? {} : { hermesMs })
 })
 const stop = () => void host.close().then(() => process.exit(0))

@@ -6,7 +6,8 @@ import { Diagram } from './Diagram'
 import { diagramFor } from './diagrams'
 import { Formula } from './Formula'
 import { HtmlPreview } from './HtmlPreview'
-import { ThreadImage } from './Image'
+import { baseName } from './FilePath'
+import { ImageSessionContext, ThreadImage } from './Image'
 import { WebLink } from './WebLink'
 
 export const MentionHandles = createContext<ReadonlySet<string> | null>(null)
@@ -60,6 +61,17 @@ function inline(nodes: readonly Inline[]): ReactNode[] {
   })
 }
 
+function MediaLine({ path, streaming }: { readonly path: string; readonly streaming: boolean }) {
+  const sessionId = useContext(ImageSessionContext)
+  if (streaming) return <span className="pic-slot" aria-busy="true" />
+  if (sessionId === null) return <p>MEDIA:{path}</p>
+  return (
+    <div className="media-line" title={path}>
+      <ThreadImage request={{ kind: 'media', sessionId, path }} alt={baseName(path)} />
+    </div>
+  )
+}
+
 const HEADING = { 1: 'h1', 2: 'h2', 3: 'h3', 4: 'h4', 5: 'h5', 6: 'h6' } as const
 
 type FindIds = ReadonlyMap<ProseLeaf, string>
@@ -107,6 +119,7 @@ function block(node: Block, key: number, tail: ReactNode, ids: FindIds): ReactNo
         </Fragment>
       )
     case 'rule': return <Fragment key={key}><hr />{tail}</Fragment>
+    case 'media': return <Fragment key={key}><MediaLine path={node.path} streaming={tail !== null} />{tail}</Fragment>
     default: return node satisfies never
   }
 }

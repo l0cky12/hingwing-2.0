@@ -1,3 +1,4 @@
+import type { SessionId } from '@highwing/hermes/domain'
 import { loadFixture } from '@highwing/hermes/testing'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -5,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { fieldId, leafText, parseMarkdown, proseLeaves, type Block } from '@highwing/thread'
 import { diagramFor } from '../src/renderer/chat/diagrams'
 import { grammarFor, loadGrammar } from '../src/renderer/chat/highlight'
+import { ImageSessionContext } from '../src/renderer/chat/Image'
 import { Markdown, TypesetMath } from '../src/renderer/chat/text'
 
 function finalReply(path: string): string {
@@ -297,5 +299,26 @@ describe('Markdown with an html block', () => {
       expect(markedText(render(prefix)), `prefix of ${end} characters`).toEqual(fields)
       expect(render(prefix), `prefix of ${end} characters`).not.toContain('<script')
     }
+  })
+})
+
+describe("a reply's MEDIA line", () => {
+  const SHOT = '/home/liam/.hermes/cache/images/computer_use_8852c18c5a5848f8aa6feedf2d5fc541.png'
+  const source = `The screen shows the dashboard.\n\nMEDIA:${SHOT}`
+  const settled = renderToStaticMarkup(<ImageSessionContext value={'s1' as SessionId}><Markdown source={source} caret={false} nodeKey="t1/0" /></ImageSessionContext>)
+
+  it('draws an image slot named by the file, with the whole path on hover, and not the raw line', () => {
+    expect(settled).toContain(`<div class="media-line" title="${SHOT}">`)
+    expect(textOf(settled)).not.toContain('MEDIA:')
+  })
+
+  it('stays words where no chat is watched to judge it against, as in a group thread', () => {
+    expect(textOf(renderToStaticMarkup(<Markdown source={source} caret={false} nodeKey="t1/0" />))).toContain(`MEDIA:${SHOT}`)
+  })
+
+  it('holds a slot that asks for nothing while the line is still streaming in', () => {
+    const streaming = render(source.slice(0, -10))
+    expect(streaming).not.toContain('media-line')
+    expect(streaming).toContain('<span class="pic-slot" aria-busy="true"></span><span class="caret"></span>')
   })
 })

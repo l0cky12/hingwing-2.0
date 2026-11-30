@@ -2,6 +2,8 @@
 
 Run:  python3 -I fixtures/make_computer_fixture.py [--check]
 
+It also writes fixtures/computer-unproduced.jsonl, the same turn with a reply whose `MEDIA:` line names `OTHER`.
+
 The turn is derived from images.jsonl, with its frames reshaped to what a live Hermes sent Highwing for the same
 request on 2026-11-29 (a `computer_use` capture, then a `vision_analyze`):
 
@@ -12,6 +14,9 @@ request on 2026-11-29 (a `computer_use` capture, then a `vision_analyze`):
 
 The header's `media` holds both images by path, so the fake Hermes machine serves them and a `--fixture` run reads them.
 It also holds `OTHER`, a screenshot of another chat that no step of this one names.
+
+The header's `messages` holds the rows `GET /api/sessions/{id}/messages` sends for the chat, as a live Hermes stored them:
+each tool row with its `tool_name`, and the capture's summary as its `content`, which names the file it saved.
 """
 import json
 import sys
@@ -30,7 +35,7 @@ OLD_CHART = "https://example.com/signups-chart.png"
 
 REQUEST = "Take a screenshot of your screen, look at the chart on it, and show me the screenshot."
 OPENING = "I'll capture the screen first."
-CLOSING = f"\n\nThe screen shows the dashboard, and its chart is last week's signups.\n\nMEDIA:{SHOT}"
+CLOSING = "\n\nThe screen shows the dashboard, and its chart is last week's signups.\n\nMEDIA:{}"
 
 SUMMARY = (
     "capture mode=vision 640x400 app=screen window='Full screen (composited)'\n0 interactable element(s):\n"
@@ -47,10 +52,11 @@ def multimodal(text: str, png: str, meta: dict | None = None) -> str:
     return json.dumps(body if meta is None else {**body, "meta": meta})
 
 
-def build(lines: list[str]) -> str:
+def build(lines: list[str], shown: str) -> str:
     rows = [json.loads(line) for line in lines]
     kinds = [row.get("push", {}).get("params", {}).get("type") for row in rows]
     header, stored = rows[0], rows[-1]
+    closing = CLOSING.format(shown)
     old_request = rows[1]["params"]["text"]
     shot_png, crop_png = header["media"][OLD_SHOT], header["media"][OLD_CHART]
     header["media"] = {SHOT: shot_png, CROP: crop_png, OTHER: crop_png}
@@ -89,7 +95,7 @@ def build(lines: list[str]) -> str:
         (frame("agent.step", {"iteration": 2}), 4),
         *step("vision_analyze", "call_2bedf3972d3e4d6a89b738d3", "vision_analyze", QUESTION, look, multimodal(LOADED, crop_png), CROP, 176),
         (frame("agent.step", {"iteration": 3}), 4),
-        *said(CLOSING, OPENING),
+        *said(closing, OPENING),
         (frame("message.complete"), 4),
         (rows[kinds.index("message.complete") + 1], 4),
     ]
@@ -112,8 +118,16 @@ def build(lines: list[str]) -> str:
         # A stored row keeps the tool-search wrapper and no result, as `session.resume` sent it.
         {"role": "tool", "name": "tool_call", "context": "Computer Use", "tool_call_id": "call_9a1c4d5a7059445fb12bf341", "args": wrapped("computer_use", capture), "timestamp": round(began + 0.5, 6)},
         {"role": "tool", "name": "vision_analyze", "context": QUESTION, "tool_call_id": "call_2bedf3972d3e4d6a89b738d3", "timestamp": round(began + 0.7, 6)},
-        {"role": "assistant", "text": CLOSING.lstrip("\n"), "timestamp": round(began + at / 1000, 6), "row_id": 5},
+        {"role": "assistant", "text": closing.lstrip("\n"), "timestamp": round(began + at / 1000, 6), "row_id": 5},
     ]
+    stamp = lambda row: {"role": row["role"], "content": row["text"], "timestamp": row["timestamp"]}
+    header["messages"] = {header["sessionId"]: [
+        stamp(stored["stored"][0]),
+        stamp(stored["stored"][1]),
+        {"role": "tool", "tool_name": "computer_use", "tool_call_id": "call_9a1c4d5a7059445fb12bf341", "content": f"{SUMMARY}\n[screenshot]", "timestamp": stored["stored"][2]["timestamp"]},
+        {"role": "tool", "tool_name": "vision_analyze", "tool_call_id": "call_2bedf3972d3e4d6a89b738d3", "content": f"{LOADED}\n[screenshot]", "timestamp": stored["stored"][3]["timestamp"]},
+        stamp(stored["stored"][4]),
+    ]}
     complete = next(row for row in out if row.get("push", {}).get("params", {}).get("type") == "message.complete")
     complete["push"]["params"]["payload"]["persisted_turn"].update(row_ids=[1, 2, 3, 4, 5], final_assistant_row_id=5)
     out.append(stored)
@@ -121,10 +135,14 @@ def build(lines: list[str]) -> str:
 
 
 if __name__ == "__main__":
-    built = build((HERE / "images.jsonl").read_text().splitlines())
-    target = HERE / "computer-capture.jsonl"
+    source = (HERE / "images.jsonl").read_text().splitlines()
+    stale = []
+    for name, shown in (("computer-capture.jsonl", SHOT), ("computer-unproduced.jsonl", OTHER)):
+        built, target = build(source, shown), HERE / name
+        if sys.argv[1:] != ["--check"]:
+            target.write_text(built)
+        elif not (target.exists() and target.read_text() == built):
+            stale.append(name)
     if sys.argv[1:] == ["--check"]:
-        same = target.exists() and target.read_text() == built
-        print("PASS: computer-capture.jsonl is what this script writes" if same else "FAIL: computer-capture.jsonl is stale; run this script without --check")
-        sys.exit(0 if same else 1)
-    target.write_text(built)
+        print(f"FAIL: {', '.join(stale)} stale; run this script without --check" if stale else "PASS: both fixtures are what this script writes")
+        sys.exit(1 if stale else 0)

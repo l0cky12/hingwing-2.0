@@ -25,8 +25,8 @@ const sessionWith = (image: string | null): Session => ({
 }) as unknown as Session
 
 const WEB = { kind: 'web', url: 'https://example.com/c.png' } as const
-const LOCAL: ImageContext = { session: sessionWith('/tmp/shot.png'), host: { at: 'here' } }
 const FAR_CALL: CallHermes = async () => ({ status: 500, body: null })
+const LOCAL: ImageContext = { session: sessionWith('/tmp/shot.png'), host: { at: 'here', bot: null, call: FAR_CALL }, watch: null }
 const FAR: ImageContext = { ...LOCAL, host: { at: 'far', bot: 'rae' as BotId, call: FAR_CALL } }
 const toolRequest = (path = '/tmp/shot.png') => ({ kind: 'tool', sessionId: 's1', path }) as never
 
@@ -35,6 +35,8 @@ function deps(over: Partial<ImageDeps> = {}): ImageDeps {
     fetchWeb: async () => new Response(PNG),
     readLocal: async () => PNG,
     readFar: async () => 'missing',
+    savedShots: async () => new Set(),
+    readMedia: async () => 'missing',
     cap: CAP,
     timeoutMs: 1000,
     ...over
@@ -203,9 +205,128 @@ describe('loading a tool image', () => {
 
   it("takes a far machine's Windows path, and refuses one of this computer", async () => {
     const shot = 'C:\\Users\\rae\\.hermes\\cache\\images\\shot.png'
-    const named = { session: sessionWith(shot) }
+    const named = { session: sessionWith(shot), watch: null }
     await expect(load({ ...named, host: { at: 'far', bot: null, call: FAR_CALL } }, { readFar: async () => PNG }, shot)).resolves.toMatchObject({ ok: true })
-    await expect(load({ ...named, host: { at: 'here' } }, {}, shot)).resolves.toEqual({ ok: false })
+    await expect(load({ ...named, host: { at: 'here', bot: null, call: null } }, {}, shot)).resolves.toEqual({ ok: false })
+  })
+})
+
+describe("loading a reply's MEDIA file", () => {
+  const SHOT = '/home/rae/.hermes/cache/images/computer_use_8852c18c5a5848f8aa6feedf2d5fc541.png'
+  const mediaRequest = (path: string) => ({ kind: 'media', sessionId: 's1', path }) as never
+  const UNMADE = '/home/rae/.hermes/cache/images/computer_use_0f1e2d3c4b5a69788796a5b4c3d2e1f0.png'
+  const replying = (...paths: string[]): Session => ({
+    cwd: null,
+    history: [{ items: [{ kind: 'tool', status: { s: 'done', diffs: [], image: null } }, { kind: 'text', markdown: ['Here it is.', ...paths.map(path => `MEDIA:${path}`)].join('\n\n') }] }],
+    run: { state: 'idle' }
+  }) as unknown as Session
+  const NOT_A_SHOT = '/home/rae/.hermes/cache/images/report.png'
+  const reopened: ImageContext = { session: replying(SHOT, UNMADE, '/etc/passwd', NOT_A_SHOT), host: { at: 'far', bot: 'rae' as BotId, call: FAR_CALL }, watch: null }
+  const load = (context: ImageContext, over: Partial<ImageDeps>, path = SHOT) => imageLoader(deps(over)).load(mediaRequest(path), context)
+
+  function machine(saved: readonly string[]) {
+    const read: unknown[] = []
+    const asked: unknown[] = []
+    const over: Partial<ImageDeps> = {
+      readLocal: async path => (read.push(path), PNG),
+      readFar: async (_, file) => (read.push(file), PNG),
+      readMedia: async (_, file) => (read.push({ media: file }), PNG),
+      savedShots: async (_, chat) => (asked.push(chat), new Set(saved))
+    }
+    return { read, asked, over }
+  }
+
+  it('reads a path a finished step of the chat named, without asking Hermes what its steps saved', async () => {
+    const far = machine([])
+    await expect(load({ ...FAR, session: sessionWith(SHOT) }, far.over)).resolves.toMatchObject({ ok: true })
+    expect(far.read).toEqual([{ path: SHOT, bot: 'rae' }])
+    expect(far.asked).toEqual([])
+  })
+
+  it("reads a screenshot a stored computer_use step of the chat says it saved from the media route alone, asking as the chat's bot", async () => {
+    const far = machine([SHOT])
+    await expect(load(reopened, far.over)).resolves.toMatchObject({ ok: true, type: 'image/png' })
+    expect(far.asked).toEqual([{ sessionId: 's1', bot: 'rae' }])
+    expect(far.read).toEqual([{ media: { path: SHOT, bot: 'rae' } }])
+  })
+
+  it('asks the media route for it when Hermes runs here too, and never reads this disk', async () => {
+    const here = machine([SHOT])
+    await expect(load({ ...reopened, host: { at: 'here', bot: null, call: FAR_CALL } }, here.over)).resolves.toMatchObject({ ok: true })
+    expect(here.read).toEqual([{ media: { path: SHOT, bot: null } }])
+  })
+
+  it('asks for the stored steps and the file on the connection that served the chat', async () => {
+    const served: CallHermes = async () => ({ status: 500, body: null })
+    const used: CallHermes[] = []
+    await load({ ...reopened, host: { at: 'far', bot: 'rae' as BotId, call: served } }, {
+      savedShots: async call => (used.push(call), new Set([SHOT])),
+      readMedia: async call => (used.push(call), PNG)
+    })
+    expect(used).toEqual([served, served])
+  })
+
+  it('asks nothing when the connection that served the chat has no route', async () => {
+    const here = machine([SHOT])
+    await expect(load({ ...reopened, host: { at: 'here', bot: null, call: null } }, here.over)).resolves.toEqual({ ok: false })
+    expect(here.asked).toEqual([])
+    expect(here.read).toEqual([])
+  })
+
+  it('refuses what the media route will not serve', async () => {
+    const far = machine([SHOT])
+    await expect(load(reopened, { ...far.over, readMedia: async () => 'missing' })).resolves.toEqual({ ok: false })
+    await expect(load(reopened, { ...far.over, readMedia: async () => SVG })).resolves.toEqual({ ok: false })
+    await expect(load(reopened, { ...far.over, readMedia: async () => { throw new Error('no ticket') } })).resolves.toEqual({ ok: false })
+  })
+
+  it('fetches nothing for a path no step of the chat made', async () => {
+    const far = machine([SHOT])
+    await expect(load(reopened, far.over, UNMADE)).resolves.toEqual({ ok: false })
+    await expect(load(reopened, far.over, '/etc/passwd')).resolves.toEqual({ ok: false })
+    expect(far.read).toEqual([])
+  })
+
+  it('reads what the stored steps saved once while the window watches the chat, and again once a failed read or the watch is gone', async () => {
+    const far = machine([SHOT, UNMADE])
+    let failing = true
+    const loader = imageLoader(deps({ ...far.over, savedShots: async (call, chat) => (failing ? Promise.reject(new Error('no ticket')) : far.over.savedShots!(call, chat)) }))
+    const watch = {}
+    const watching = { ...reopened, watch }
+    await expect(loader.load(mediaRequest(SHOT), watching)).resolves.toEqual({ ok: false })
+    failing = false
+    await expect(Promise.all([loader.load(mediaRequest(SHOT), watching), loader.load(mediaRequest(UNMADE), watching)])).resolves.toMatchObject([{ ok: true }, { ok: true }])
+    await expect(loader.load(mediaRequest(SHOT), watching)).resolves.toMatchObject({ ok: true })
+    expect(far.asked).toHaveLength(1)
+    await expect(loader.load(mediaRequest(SHOT), { ...reopened, watch: {} })).resolves.toMatchObject({ ok: true })
+    expect(far.asked).toHaveLength(2)
+  })
+
+  it('asks Hermes nothing for a path that cannot be a capture, even one a reply names', async () => {
+    const far = machine([NOT_A_SHOT])
+    await expect(load(reopened, far.over, NOT_A_SHOT)).resolves.toEqual({ ok: false })
+    expect(far.asked).toEqual([])
+  })
+
+  it('asks Hermes nothing for a path no reply of the chat names', async () => {
+    const far = machine([SHOT])
+    await expect(load({ ...reopened, session: replying() }, far.over)).resolves.toEqual({ ok: false })
+    expect(far.asked).toEqual([])
+    expect(far.read).toEqual([])
+  })
+
+  it('fetches nothing when Hermes cannot say what the steps saved, or the window does not watch the chat', async () => {
+    const far = machine([SHOT])
+    await expect(load(reopened, { ...far.over, savedShots: async () => { throw new Error('no ticket') } })).resolves.toEqual({ ok: false })
+    await expect(load({ ...reopened, host: null }, far.over)).resolves.toEqual({ ok: false })
+    await expect(load({ ...reopened, session: undefined }, far.over)).resolves.toEqual({ ok: false })
+    expect(far.read).toEqual([])
+    expect(far.asked).toEqual([])
+  })
+
+  it('parses a media request as main gets it', () => {
+    expect(parseImageRequest({ kind: 'media', sessionId: 's1', path: SHOT })).toEqual({ kind: 'media', sessionId: 's1', path: SHOT })
+    expect(parseImageRequest({ kind: 'media', sessionId: 's1', path: 'shot.png' })).toBeNull()
   })
 })
 
@@ -227,7 +348,7 @@ describe('readLocalFile', () => {
 
   it('loads a real file through the loader, and refuses one over the cap', async () => {
     const loader = imageLoader(deps({ readLocal: readLocalFile }))
-    const named = (path: string): ImageContext => ({ session: sessionWith(path), host: { at: 'here' } })
+    const named = (path: string): ImageContext => ({ session: sessionWith(path), host: { at: 'here', bot: null, call: null }, watch: null })
     const fits = join(folder, 'fits.png')
     const big = join(folder, 'big.png')
     await expect(loader.load(toolRequest(fits), named(fits))).resolves.toMatchObject({ ok: true, type: 'image/png' })

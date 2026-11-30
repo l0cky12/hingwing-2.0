@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import type { BotId } from '../src/domain/bots'
 import type { FarFile } from '../src/domain/library'
-import type { Link } from '../src/domain/session'
+import type { Link, SessionId } from '../src/domain/session'
 import { DialError, openHermes, remoteRoute, type Hermes, type Route } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
 import { FAKE_HOST, type FakeHost, type ScenarioName } from '../src/testing/fake-host'
@@ -11,9 +11,10 @@ import type { Drive } from '../src/testing/files'
 import type { Loopback } from '../src/testing/loopback'
 import { DOWNLOAD_FIRST_BYTE_MS } from '../src/wire/download'
 import { readFarImage } from '../src/wire/far-image'
+import { savedShots } from '../src/wire/saved-shots'
 import { UPGRADE_MS } from '../src/wire/ssh'
 import { ERRAND } from './support/errand'
-import { closing, drivenGateway, errandGateway, host, LAUNCH_HOME, listen, PATIENT_TEST_MS, picturedGateway, until } from './support/host'
+import { closing, drivenGateway, errandGateway, host, LAUNCH_HOME, listen, PATIENT_TEST_MS, picturedGateway, storedGateway, until } from './support/host'
 import { errand, fold, ignoringStartTimes } from './support/story'
 
 const PROBE = 'gateway tickets --probe --json'
@@ -281,5 +282,23 @@ describe("an image from the far machine, through the gateway's data URL routes",
   it('stops reading an answer once it passes what the cap can hold', async () => {
     const far = await serving()
     await expect(read(far, BIG, null)).rejects.toThrow('Hermes answered more than')
+  })
+})
+
+describe("the screenshots a chat's steps saved, through the gateway's stored-messages route", { timeout: PATIENT_TEST_MS }, () => {
+  const SHOT = `${LAUNCH_HOME}/cache/images/computer_use_8852c18c5a5848f8aa6feedf2d5fc541.png`
+  const CHAT = ERRAND.header.sessionId as SessionId
+  const capture = ['capture mode=vision 640x400 app=screen', '0 interactable element(s):', `  (shareable screenshot saved to ${SHOT})`, '[screenshot]'].join('\n')
+  const MESSAGES = { [CHAT]: [{ role: 'user', content: 'show me your screen' }, { role: 'tool', tool_name: 'computer_use', content: capture }] }
+
+  it('reads the path a stored computer_use step saved, on one ticket', async () => {
+    const far = await host('ok', await listen(storedGateway(MESSAGES)))
+    expect(await savedShots(routeTo(far).call, { sessionId: CHAT, bot: null })).toEqual(new Set([SHOT]))
+    expect(far.calls).toEqual([SERVE, 'relay 50001'])
+  })
+
+  it('rejects for a chat the machine does not hold', async () => {
+    const far = await host('ok', await listen(storedGateway(MESSAGES)))
+    await expect(savedShots(routeTo(far).call, { sessionId: 'local-other' as SessionId, bot: null })).rejects.toThrow('404')
   })
 })

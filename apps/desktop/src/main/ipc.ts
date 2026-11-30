@@ -218,9 +218,10 @@ export function serveWindows(
   const hostOf = (served: Served | undefined, sessionId: SessionId): Host | null => {
     if (!servedLive(served)) return null
     const setup = owner.setup.get()
-    if (isLocal(setup)) return { at: 'here' }
+    const bot = owner.hermes?.botOf(sessionId) ?? null
     const call = owner.callAt(epochOf(setup))
-    return call === null ? null : { at: 'far', bot: owner.hermes?.botOf(sessionId) ?? null, call }
+    if (isLocal(setup)) return { at: 'here', bot, call }
+    return call === null ? null : { at: 'far', bot, call }
   }
 
   const stopWindow = (windowId: number) => {
@@ -376,8 +377,9 @@ export function serveWindows(
       const held = await attaching.store.read(request.id)
       return held?.kind === 'image' ? { ok: true, type: held.mime as ImageType, bytes: held.bytes } : IMAGE_REFUSED
     }
-    const watched = request.kind === 'tool' ? watchedBy(event, request.sessionId) : undefined
-    return images.load(request, { session: watched?.current() as Session | undefined, host: request.kind === 'tool' ? hostOf(watched, request.sessionId) : null })
+    if (request.kind === 'web') return images.load(request, { session: undefined, host: null, watch: null })
+    const watched = watchedBy(event, request.sessionId)
+    return images.load(request, { session: watched?.current() as Session | undefined, host: hostOf(watched, request.sessionId), watch: watched ?? null })
   })
 
   ipc.handle(CHANNEL.saveImage, async (event, raw) => {

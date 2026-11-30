@@ -1,5 +1,6 @@
-import { readFarImage, type CallHermes, type FarBytes, type FarImage } from '@highwing/hermes'
-import type { BotId, Session } from '@highwing/hermes/domain'
+import { isShotPath, readFarImage, readMediaImage, savedShots, type CallHermes, type FarBytes, type FarImage, type StoredChat } from '@highwing/hermes'
+import type { BotId, Session, SessionId } from '@highwing/hermes/domain'
+import { parseMarkdown } from '@highwing/thread'
 import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, win32 } from 'node:path'
 import type { ImageOutcome, ImageRequest, ImageType } from '../ipc-contract'
@@ -14,6 +15,9 @@ export interface ImageDeps {
   fetchWeb(url: string, signal: AbortSignal): Promise<Response>
   readLocal(path: string, cap: number): Promise<Uint8Array | 'too-big' | 'missing'>
   readFar(call: CallHermes, file: FarImage, cap: number): Promise<FarBytes>
+  savedShots(call: CallHermes, chat: StoredChat): Promise<ReadonlySet<string>>
+  /** Hermes's `/api/media` alone, wherever Hermes runs: it serves an image only from the bot's own media folders. */
+  readMedia(call: CallHermes, file: FarImage, cap: number): Promise<FarBytes>
   readonly cap: number
   readonly timeoutMs: number
 }
@@ -21,11 +25,18 @@ export interface ImageDeps {
 /**
  * The machine a session's Hermes runs on, which is where a path it names is read. `bot`: whose files Hermes is asked for.
  * `call`: the route of the connection that served the session, so a read never reaches a server the window moved to meanwhile.
+ * null on this computer when that connection has no route to ask.
  */
-export type Host = { readonly at: 'here' } | { readonly at: 'far'; readonly bot: BotId | null; readonly call: CallHermes }
+export type Host =
+  | { readonly at: 'here'; readonly bot: BotId | null; readonly call: CallHermes | null }
+  | { readonly at: 'far'; readonly bot: BotId | null; readonly call: CallHermes }
 
-/** What a request is judged against: the session the window watches, and its Hermes's machine. `host` null: the live connection does not serve the session. */
-export interface ImageContext { readonly session: Session | undefined; readonly host: Host | null }
+/**
+ * What a request is judged against: the session the window watches, and its Hermes's machine. `host` null: the live connection
+ * does not serve the session. `watch`: the window's watch of the session, which belongs to one connection and one chat, so what
+ * the chat's stored steps saved is read once while it lasts.
+ */
+export interface ImageContext { readonly session: Session | undefined; readonly host: Host | null; readonly watch: object | null }
 
 /** An attachment's image is read from the attachment store, not here. */
 export interface ImageLoader { load(request: Exclude<ImageRequest, { kind: 'attachment' }>, context: ImageContext): Promise<ImageOutcome> }
@@ -123,9 +134,51 @@ async function loadHosted(path: string, host: Host, deps: ImageDeps): Promise<Im
 const loadTool = async (path: string, { session, host }: ImageContext, deps: ImageDeps): Promise<ImageOutcome> =>
   (host === null || session === undefined || !stepNamed(session, path) ? REFUSED : loadHosted(path, host, deps))
 
+const replyNamed = (session: Session, path: string) => {
+  for (const item of itemsOf(session)) {
+    if (item.kind === 'text' && item.markdown.includes(path) && parseMarkdown(item.markdown).some(block => block.kind === 'media' && block.path === path)) return true
+  }
+  return false
+}
+
+type SavedShots = (watch: object | null, call: CallHermes, chat: StoredChat) => Promise<ReadonlySet<string>>
+const NONE_SAVED: ReadonlySet<string> = new Set()
+
+async function loadIfStepMade(sessionId: SessionId, path: string, { session, host, watch }: ImageContext, deps: ImageDeps, saved: SavedShots): Promise<ImageOutcome> {
+  if (host === null || session === undefined) return REFUSED
+  if (stepNamed(session, path)) return loadHosted(path, host, deps)
+  const { call, bot } = host
+  if (call === null || !isShotPath(path) || !replyNamed(session, path)) return REFUSED
+  if (!(await saved(watch, call, { sessionId, bot }).catch(() => NONE_SAVED)).has(path)) return REFUSED
+  try {
+    const bytes = await deps.readMedia(call, { path, bot }, deps.cap)
+    return typeof bytes === 'string' ? REFUSED : outcomeOf(bytes)
+  } catch {
+    return REFUSED
+  }
+}
+
 export function imageLoader(deps: ImageDeps): ImageLoader {
+  const walks = new WeakMap<object, Promise<ReadonlySet<string>>>()
+  /** One walk per watch, shared by every image of the chat. A failed walk is dropped, so the next image asks again. */
+  const saved: SavedShots = (watch, call, chat) => {
+    const held = watch === null ? undefined : walks.get(watch)
+    if (held !== undefined) return held
+    const walk = deps.savedShots(call, chat)
+    if (watch !== null) {
+      walks.set(watch, walk)
+      walk.catch(() => (walks.get(watch) === walk ? walks.delete(watch) : undefined))
+    }
+    return walk
+  }
   return {
-    load: (request, context) => (request.kind === 'web' ? loadWeb(request.url, deps) : loadTool(request.path, context, deps))
+    load: (request, context) => {
+      switch (request.kind) {
+        case 'web': return loadWeb(request.url, deps)
+        case 'tool': return loadTool(request.path, context, deps)
+        case 'media': return loadIfStepMade(request.sessionId, request.path, context, deps, saved)
+      }
+    }
   }
 }
 
@@ -198,6 +251,8 @@ export function desktopImageDeps(net: Pick<Electron.Net, 'fetch'>): ImageDeps {
     fetchWeb: webFetch(net),
     readLocal: readLocalFile,
     readFar: (call, file, cap) => inTurn('far', () => readFarImage(call, file, cap)),
+    savedShots: (call, chat) => inTurn('far', () => savedShots(call, chat)),
+    readMedia: (call, file, cap) => inTurn('far', () => readMediaImage(call, file, cap)),
     cap: IMAGE_CAP,
     timeoutMs: WEB_TIMEOUT_MS
   }
@@ -218,6 +273,8 @@ export function fixtureImageDeps(media: Readonly<Record<string, string>> | undef
       return bytes === null ? 'missing' : bytes.byteLength > cap ? 'too-big' : bytes
     },
     readFar: NO_FAR_MACHINE,
+    savedShots: async () => NONE_SAVED,
+    readMedia: NO_FAR_MACHINE,
     cap: IMAGE_CAP,
     timeoutMs: WEB_TIMEOUT_MS
   }

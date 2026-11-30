@@ -47,9 +47,8 @@ function bytesOf(dataUrl: unknown, cap: number): FarBytes {
   return bytes.byteLength > cap ? 'too-big' : bytes
 }
 
-/** Rejects when a route cannot be asked at all, as `call` does. */
-export async function readFarImage(call: CallHermes, { path, bot }: FarImage, cap: number): Promise<FarBytes> {
-  for (const route of FAR_IMAGE_ROUTES) {
+async function readThrough(routes: readonly (typeof FAR_IMAGE_ROUTES)[number][], call: CallHermes, { path, bot }: FarImage, cap: number): Promise<FarBytes> {
+  for (const route of routes) {
     const { status, body } = await call({ method: 'GET', path: `${route.path}?${new URLSearchParams({ path })}`, profile: bot, ms: FAR_IMAGE_MS, maxBytes: base64Length(cap) + JSON_ROOM })
     if (status === 200) return bytesOf(isObject(body) ? body[route.key] : null, cap)
     if (status === 413) return 'too-big'
@@ -57,3 +56,9 @@ export async function readFarImage(call: CallHermes, { path, bot }: FarImage, ca
   }
   return 'missing'
 }
+
+/** Rejects when a route cannot be asked at all, as `call` does. */
+export const readFarImage = (call: CallHermes, file: FarImage, cap: number) => readThrough(FAR_IMAGE_ROUTES, call, file, cap)
+
+/** `/api/media` alone, which serves only the bot's media folders, for a path no step named as its image. */
+export const readMediaImage = (call: CallHermes, file: FarImage, cap: number) => readThrough([FAR_IMAGE_ROUTES[0]], call, file, cap)

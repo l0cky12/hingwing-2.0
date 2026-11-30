@@ -7,7 +7,7 @@ import { APPROVAL_MODES, type ApprovalMode, type SessionId } from '../domain/ses
 import { systemClock, type Reach } from '../wire/link'
 import { transcriptOf, type Transcribe } from '../wire/transcribe'
 import { isRestScript, type CronRest } from './cron-rest'
-import { isFarFiles, type FarFiles } from './files'
+import { isFarFiles, isStoredMessages, type FarFiles, type StoredMessages } from './files'
 import { isKanban, type Kanban } from './kanban'
 import type { DeleteBots } from './profile-rest'
 import type { RulesHeader } from './rules'
@@ -215,6 +215,8 @@ export interface Fixture {
     readonly files?: FarFiles
     /** Bytes the app's image loader answers with in place of the network and the disk, as base64 under the web URL or absolute path asked for. A key not here is missing. */
     readonly media?: Readonly<Record<string, string>>
+    /** session id -> the stored rows `GET /api/sessions/{id}/messages` answers with, each step's result in its `content`. Absent: every chat is a 404. */
+    readonly messages?: StoredMessages
     /** What Hermes's speech upload answers: `text` heard (default empty) after `delay_ms` (default 0), or a failure with `error` in its words. Absent: a Hermes with no speech-to-text. */
     readonly transcribe?: Oneshot
     /** What `voice.toggle`'s status says of speech-to-text, for every profile: true set up, false not. Absent: a Hermes without the call. */
@@ -844,7 +846,8 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   const taskModelsWrong = taskModels === undefined ? null : taskModelsProblem(taskModels)
   if (taskModelsWrong !== null) return taskModelsWrong
   if (files !== undefined && !isFarFiles(files)) return '"files" must map an absolute path to the text of the file'
-  const { media, transcribe, speechToText } = value
+  const { media, transcribe, speechToText, messages } = value
+  if (messages !== undefined && !isStoredMessages(messages)) return '"messages" must map a session id to a list of stored message rows'
   if (transcribe !== undefined && !isOneshot(transcribe)) return '"transcribe" must be { text?, error?, delay_ms? }'
   if (speechToText !== undefined && typeof speechToText !== 'boolean') return '"speechToText" must be true or false'
   if (media !== undefined && !(isObject(media) && Object.values(media).every(bytes => typeof bytes === 'string'))) return '"media" must map a url or path to base64 bytes'
@@ -926,7 +929,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(listOnly === undefined ? {} : { listOnly }),
     ...(reach === undefined ? {} : { reach }), ...(homeBotChat === undefined ? {} : { homeBotChat }),
     ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(deleteBots === undefined ? {} : { deleteBots }), ...(deleteBotsMs === undefined ? {} : { deleteBotsMs }), ...(taskModels === undefined ? {} : { taskModels: taskModels as TaskModelsHeader }), ...(files === undefined ? {} : { files }),
-    ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(transcribe === undefined ? {} : { transcribe }), ...(speechToText === undefined ? {} : { speechToText }),
+    ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(messages === undefined ? {} : { messages }), ...(transcribe === undefined ? {} : { transcribe }), ...(speechToText === undefined ? {} : { speechToText }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),
     ...(relay === undefined ? {} : { relay: relay as { readonly [profile: string]: RelayScript } }),

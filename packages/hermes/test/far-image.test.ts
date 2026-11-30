@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotId } from '../src/domain/bots'
-import { FAR_IMAGE_MS, readFarImage } from '../src/wire/far-image'
+import { FAR_IMAGE_MS, readFarImage, readMediaImage } from '../src/wire/far-image'
 import { profiled, type CallHermes, type HermesAsk, type HttpAnswer } from '../src/wire/link'
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
@@ -90,5 +90,13 @@ describe('reading an image of the Hermes machine', () => {
 
   it('rejects when Hermes cannot be asked', async () => {
     await expect(read(async () => { throw new Error('no ticket') })).rejects.toThrow('no ticket')
+  })
+})
+
+describe('reading an image of the Hermes machine from its media route alone', () => {
+  it('asks the media route only, and is missing where it passes the path on', async () => {
+    const far = hermes({ '/api/media': OUTSIDE, '/api/fs/read-data-url': { status: 200, body: { dataUrl: dataUrl(PNG) } } })
+    expect(await readMediaImage(far.call, { path: '/tmp/shot.png', bot: null }, CAP)).toBe('missing')
+    expect(far.paths()).toEqual(['/api/media'])
   })
 })
