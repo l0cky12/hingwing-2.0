@@ -37,6 +37,7 @@ const MODE_FILE = 'mode.json'
 const MODES = ['bots', 'chats']
 const THEME_FILE = 'theme.json'
 const LINK_PREVIEWS_FILE = 'link-previews.json'
+const UPDATE_CHECK_FILE = 'update-check.json'
 const SNOOZES_FILE = 'snoozes.json'
 const THEMES = ['system', 'light', 'dark']
 /** What GNOME's portal backend reads for each desktop theme a run can set. */
@@ -1651,6 +1652,31 @@ async function drawPreview(ctx, path) {
   log(ctx, `  drew the previewed page ${view.url} at ${at}`)
 }
 
+const RELEASE_NOTES = `## What's new
+
+- **Faster chats.** A long thread opens at once.
+- The bot's screen opens beside the chat when asked.
+- Fixes for the *Settings* search.
+
+Full list on the [release page](https://github.com/l0cky12/hingwing-2.0/releases).`
+
+// Serves what GitHub's releases/latest serves. A version answers with that release, and the other words with the failure they name.
+async function startRelease(what) {
+  const asked = []
+  const answer = (response, status, body, headers = {}) => response.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body))
+  const server = createServer((request, response) => {
+    asked.push({ path: request.url, accept: request.headers.accept })
+    if (what === 'none') return answer(response, 404, { message: 'Not Found' })
+    if (what === 'rate-limited') return answer(response, 403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0' })
+    if (what === 'unreadable') return void response.writeHead(200, { 'content-type': 'application/json' }).end('{"tag_name":')
+    answer(response, 200, { tag_name: `v${what}`, name: `Highwing ${what}`, body: RELEASE_NOTES, html_url: `https://github.com/l0cky12/hingwing-2.0/releases/tag/v${what}`, draft: false, prerelease: false })
+  })
+  await new Promise(done => server.listen(0, '127.0.0.1', done))
+  const url = `http://127.0.0.1:${server.address().port}/latest`
+  if (what === 'offline') await new Promise(done => server.close(done))
+  return { url, asked, close: () => (what === 'offline' ? Promise.resolve() : new Promise(done => server.close(done))) }
+}
+
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' }
 
 function serve(dir) {
@@ -2131,7 +2157,7 @@ async function quitApp(ctx) {
 
 async function run(argv) {
   ownDisplay()
-  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'computer-use': 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'ssh-host': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'link-previews': 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
+  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'computer-use': 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'ssh-host': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'link-previews': 'value', 'update-check': 'value', release: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
   const steps = parseSteps(rest)
   const scenario = options['fake-host']
   const webScenario = options['fake-webapp']
@@ -2156,6 +2182,7 @@ async function run(argv) {
   const signsInOnPage = Boolean(options['login-form'] || realUrl)
   if (signsInOnPage) for (const name of USER_FILES) if (!process.env[name]) fail(`set ${name} to a file that holds it, for the sign-in page`)
   const site = options.serve ? await serve(options.serve) : null
+  const release = await startRelease(options.release ?? 'none')
   const edits = { dropAfter: options['drop-after'], models: options.models, catalog: options.catalog, connectors: options.connectors, guarded: options.guarded, usage: options.usage, profiles: options.profiles, paths: options.paths, createWarnings: options['create-warnings'], configureClash: options['configure-clash'], assetFails: options['asset-fails'], images: options.images, display: options.display, titles: options.titles, transcribe: options.transcribe, speechToText: options['speech-to-text'], pets: options.pets, cron: options.cron, memory: options.memory, vault: options.vault, backups: options.backups, mcp: options.mcp, plugins: options.plugins, pluginCatalog: options['plugin-catalog'], pluginRefusals: options['plugin-refusals'], media: options.media, tools: options.tools, toolsets: options.toolsets, computerUse: options['computer-use'], taskModels: options['task-models'], listOnly: options['list-only'], deleteBots: options['delete-bots'], deleteMs: options['delete-ms'], kanban: options.kanban, bound: options.bound, noBotChat: options['no-bot-chat'], tree: options.tree, yolo: options.yolo, yoloDenied: options['yolo-denied'], yoloElsewhereAfter: options['yolo-elsewhere-after'], approvals: options.approvals, answeredElsewhere: options['answered-elsewhere'], answerHere: options['answer-here'], cancel: options.cancel, actedElsewhere: options['acted-elsewhere'], windowMakes: options['window-makes'], origin: site?.origin, attachLimit: options['attach-limit'], account: options.account, stretch: options.stretch, rules: options.rules }
   const edited = Object.values(edits).some(Boolean)
   if (options.yolo && options.yolo !== 'on' && options.yolo !== 'off') fail(`--yolo takes on or off, not "${options.yolo}"`)
@@ -2185,6 +2212,8 @@ async function run(argv) {
   if (options.stretch !== undefined && !/^[1-9]\d*$/.test(options.stretch)) fail(`--stretch takes a whole number of times slower, such as 6, not "${options.stretch}"`)
   if (options['timed-shot'] !== undefined && !/^\d+(,\d+)*$/.test(options['timed-shot'])) fail(`--timed-shot takes ms after the click, such as 30 or 30,105, not "${options['timed-shot']}"`)
   if (options.theme && !THEMES.includes(options.theme)) fail(`unknown --theme "${options.theme}". Known: ${THEMES.join(', ')}`)
+  if (options['update-check'] && options['update-check'] !== 'on' && options['update-check'] !== 'off') fail(`--update-check takes on or off, not "${options['update-check']}"`)
+  if (options.release !== undefined && !/^(\d+\.\d+\.\d+(-[A-Za-z][0-9A-Za-z.-]*)?|none|offline|rate-limited|unreadable)$/.test(options.release)) fail(`--release takes a version such as 0.2.0, or none, offline, rate-limited or unreadable, not "${options.release}"`)
   if (options['link-previews'] && options['link-previews'] !== 'on' && options['link-previews'] !== 'off') fail(`--link-previews takes on or off, not "${options['link-previews']}"`)
   if (options['system-theme'] && !(options['system-theme'] in COLOR_SCHEMES)) fail(`unknown --system-theme "${options['system-theme']}". Known: ${Object.keys(COLOR_SCHEMES).join(', ')}`)
   if (options['system-theme'] && options.keyring === 'system') fail('--system-theme gives the app a desktop bus of the run\'s own, which has no keyring. It does not go with --keyring system')
@@ -2234,6 +2263,10 @@ async function run(argv) {
     mkdirSync(userData, { recursive: true })
     writeFileSync(join(userData, THEME_FILE), JSON.stringify({ version: 1, theme: options.theme }))
   }
+  if (options['update-check']) {
+    mkdirSync(userData, { recursive: true })
+    writeFileSync(join(userData, UPDATE_CHECK_FILE), JSON.stringify({ version: 1, updateCheck: options['update-check'] === 'on' }))
+  }
   if (options['link-previews']) {
     mkdirSync(userData, { recursive: true })
     writeFileSync(join(userData, LINK_PREVIEWS_FILE), JSON.stringify({ version: 1, linkPreviews: options['link-previews'] === 'on' }))
@@ -2264,6 +2297,7 @@ async function run(argv) {
   delete env.HIGHWING_FIXTURE_LATENCY_MS
   if (realSsh) env.HIGHWING_RECORD = join(evidence, 'record.jsonl')
   if (!host && !byAddress && !realSsh) Object.assign(env, { HIGHWING_FIXTURE: fixture, HIGHWING_FIXTURE_CALLS: calls, HIGHWING_FIXTURE_LATENCY_MS: String(ctx.latencyMs) })
+  env.HIGHWING_RELEASE_FEED = release.url
   delete env.HIGHWING_SIGN_IN_MS
   if (options['sign-in-ms']) env.HIGHWING_SIGN_IN_MS = options['sign-in-ms']
   delete env.HIGHWING_TEST_KEYRING
@@ -2349,6 +2383,7 @@ async function run(argv) {
       if (!saved && !failed) failed = new Error('--video was asked for and the video could not be saved')
     }
     site?.server.close()
+    await release.close()
     if (host) {
       const deadline = Date.now() + QUIT_MS
       while (toolsRunning(host.bin).length > 0 && Date.now() < deadline) await new Promise(done => setTimeout(done, 50))
@@ -2377,6 +2412,7 @@ async function run(argv) {
       log(ctx, `FAILED: ${failed.message}`)
     }
   }
+  writeFileSync(join(evidence, 'release.log'), release.asked.map(({ path, accept }) => `${path} accept=${accept}\n`).join(''))
   if (site) writeFileSync(join(evidence, 'served.log'), site.served.map(path => `${path}\n`).join(''))
   const tokens = ctx.web?.secrets ? await ctx.web.secrets() : []
   if (ctx.web?.child) {
