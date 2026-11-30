@@ -4,6 +4,9 @@ import type { Backup, BotModelSettings, Command, ModelMenu, ModelSaved, Outcome,
 import type { BotManagers } from './domain/passwords'
 import type { Plugin, PluginInstalled, PluginSwitched } from './domain/plugins'
 import { parseTaskModels, SET_MODEL_PATH, TASK_MODELS_PATH, type TaskModel } from './domain/task-models'
+import {
+  COMPUTER_USE_STATUS_PATH, parseComputerUseStatus, parseSetupRun, parseSetupStarted, SETUP_PROGRESS_PATH, toolsetSetupPath, type ComputerUseStatus, type SetupRun
+} from './domain/computer-use'
 import { parseBotToolsets, parseToolsetSwitched, toolsetPath, TOOLSETS_PATH, type ToolsetsRead, type ToolsetSwitched } from './domain/toolsets'
 import type { ModelId, ModelOption, SessionId } from './domain/session'
 import type { Skill } from './domain/skills'
@@ -591,6 +594,38 @@ export async function setToolset(call: CallHermes, bot: BotId | null, name: stri
   }
   const switched = answer?.status === 200 ? parseToolsetSwitched(answer.body, { name, enabled }) : null
   return switched === null ? { ok: false, refusal: { kind: 'offline', message: `Highwing couldn't reach Hermes, so ${name} wasn't switched.` } } : { ok: true, value: switched }
+}
+
+const CANT_READ_COMPUTER_USE = "This Hermes can't say whether computer use is ready."
+const CANT_INSTALL = "This Hermes can't install tools from Highwing."
+const REACH = "Highwing couldn't reach Hermes."
+
+/** The probe runs `cua-driver doctor` on the Hermes machine, which takes a few seconds. */
+const COMPUTER_USE_MS = 30_000
+
+export async function readComputerUse(call: CallHermes, bot: BotId | null): Promise<Outcome<ComputerUseStatus>> {
+  const answer = await call({ method: 'GET', path: COMPUTER_USE_STATUS_PATH, profile: bot, ms: COMPUTER_USE_MS }).catch(() => null)
+  if (answer !== null && NO_TOOLSET_ROUTE.has(answer.status)) return { ok: false, refusal: { kind: 'unsupported', message: CANT_READ_COMPUTER_USE } }
+  const status = answer?.status === 200 ? parseComputerUseStatus(answer.body) : null
+  return status === null ? { ok: false, refusal: { kind: 'offline', message: REACH } } : { ok: true, value: status }
+}
+
+export async function startToolsetSetup(call: CallHermes, bot: BotId | null, toolset: string, key: string): Promise<Outcome> {
+  const answer = await call({ method: 'POST', path: toolsetSetupPath(toolset), profile: bot, json: { key }, ms: TOOLSET_MS }).catch(() => null)
+  if (answer !== null && NO_TOOLSET_ROUTE.has(answer.status)) return { ok: false, refusal: { kind: 'unsupported', message: CANT_INSTALL } }
+  if (answer?.status === 400 || answer?.status === 500) {
+    const detail = detailOf(answer.body)
+    return { ok: false, refusal: { kind: 'rejected', message: detail === null ? `Hermes wouldn't run the setup for ${toolset}.` : sentence(detail) } }
+  }
+  if (answer?.status === 200 && parseSetupStarted(answer.body)) return { ok: true, value: undefined }
+  return { ok: false, refusal: { kind: 'offline', message: `${REACH} The setup for ${toolset} didn't start.` } }
+}
+
+export async function readToolsetSetup(call: CallHermes, bot: BotId | null): Promise<Outcome<SetupRun>> {
+  const answer = await call({ method: 'GET', path: SETUP_PROGRESS_PATH, profile: bot, ms: TOOLSET_MS }).catch(() => null)
+  if (answer !== null && NO_TOOLSET_ROUTE.has(answer.status)) return { ok: false, refusal: { kind: 'unsupported', message: CANT_INSTALL } }
+  const run = answer?.status === 200 ? parseSetupRun(answer.body) : null
+  return run === null ? { ok: false, refusal: { kind: 'offline', message: REACH } } : { ok: true, value: run }
 }
 
 const CANT_SET_TASKS = "This Hermes can't set side-task models from Highwing. Update Hermes."

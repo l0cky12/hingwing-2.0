@@ -1,5 +1,7 @@
+import { COMPUTER_USE } from '../domain/computer-use'
 import { TOOLSETS_PATH, toolsetPath } from '../domain/toolsets'
 import { profiled, type CallHermes, type HermesAsk, type HttpAnswer } from '../wire/link'
+import { ComputerUseBook, type ComputerUseHeader } from './computer-use'
 import { cronRestCall } from './cron-rest'
 import type { CronScript, MemoryScript } from './fixture'
 import { kanbanCall, MISSING, type Kanban } from './kanban'
@@ -39,6 +41,7 @@ export interface FixtureRoutes {
   readonly memory?: MemoryScript | undefined
   readonly toolsets?: readonly ToolsetRow[] | undefined
   readonly taskModels?: TaskModelsHeader | undefined
+  readonly computerUse?: ComputerUseHeader | undefined
   readonly deleteBots?: DeleteBots['answer'] | undefined
   readonly deleteBotsMs?: number | undefined
   /** The scripted gateway's profiles (`scriptedDialer(...).registry`). Absent: the profile routes are missing, whatever `deleteBots` says. */
@@ -49,7 +52,7 @@ export interface FixtureRoutes {
  * `/api/tools/toolsets` and its `PUT` per toolset (hermes_cli/web_routers/tools.py:224-336). Each bot keeps a copy of the header's rows,
  * made on first touch as a profile's own config is, so a switch on one bot leaves another's alone. null: another path.
  */
-function toolsetCalls(toolsets: readonly ToolsetRow[] | undefined): (ask: HermesAsk) => HttpAnswer | null {
+function toolsetCalls(toolsets: readonly ToolsetRow[] | undefined, computerUse: ComputerUseBook | null): (ask: HermesAsk) => HttpAnswer | null {
   const held = new Map<string | null, ToolsetRow[]>()
   const rowsOf = (profile: string | null) => {
     if (!held.has(profile)) held.set(profile, (toolsets ?? []).map(row => ({ ...row })))
@@ -63,7 +66,8 @@ function toolsetCalls(toolsets: readonly ToolsetRow[] | undefined): (ask: Hermes
     if (row === undefined) return { status: 400, body: { detail: `Unknown toolset: ${decodeURIComponent(ask.path.slice(TOOLSETS_PATH.length + 1))}` } }
     const enabled = ask.json?.enabled === true
     Object.assign(row, { enabled })
-    return { status: 200, body: { ok: true, name: row.name, platform: row.platform ?? 'cli', enabled, post_setup_started: null } }
+    const started = enabled && row.name === COMPUTER_USE ? computerUse?.enable() ?? null : null
+    return { status: 200, body: { ok: true, name: row.name, platform: row.platform ?? 'cli', enabled, post_setup_started: started } }
   }
 }
 
@@ -73,12 +77,15 @@ function toolsetCalls(toolsets: readonly ToolsetRow[] | undefined): (ask: Hermes
  * `/api/config` from the command rules the gateway holds, and the profile list and a bot's delete from its `deleteBots`. Any other path is a 404, as it is on a Hermes without that route.
  * `onCalled` hears every request as the frame a gateway call would make, with the bot as `profile`.
  */
-export function fixtureCall({ kanban, cron, memory, toolsets, taskModels, deleteBots, deleteBotsMs, registry }: FixtureRoutes, rules: RuleBook | null, onCalled: (frame: unknown) => void = () => {}): CallHermes {
+export function fixtureCall({ kanban, cron, memory, toolsets, taskModels, computerUse, deleteBots, deleteBotsMs, registry }: FixtureRoutes, rules: RuleBook | null, onCalled: (frame: unknown) => void = () => {}): CallHermes {
   const memoryRead = memoryReads(memory)
-  const toolsetCall = toolsetCalls(toolsets)
+  const computerUseBook = computerUse === undefined ? null : new ComputerUseBook(computerUse)
+  const toolsetCall = toolsetCalls(toolsets, computerUseBook)
   const taskBook = taskModels === undefined ? null : new TaskModelBook(taskModels)
   return async ask => {
     onCalled({ jsonrpc: '2.0', method: `${ask.method} ${ask.path}`, params: { profile: ask.profile, ...(ask.method === 'GET' ? {} : ask.json) } })
+    const computerUseAnswer = computerUseBook?.call(ask) ?? null
+    if (computerUseAnswer !== null) return computerUseAnswer
     const toolsetAnswer = toolsetCall(ask)
     if (toolsetAnswer !== null) return toolsetAnswer
     const taskAnswer = taskModelsCall(taskBook, ask)

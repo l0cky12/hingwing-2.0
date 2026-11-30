@@ -4,7 +4,7 @@ import { activityDesk, busyOf, type Attached } from './activity'
 import { appSignIn, connectApp, listApps, removeApp } from './apps'
 import {
   addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
-  installPlugin, listPlugins, listToolsets, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, setSkill, setToolset, skillText, toolServers
+  installPlugin, listPlugins, listToolsets, readComputerUse, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, readToolsetSetup, setSkill, setToolset, skillText, startToolsetSetup, toolServers
 } from './bot-admin'
 import { NOTHING_UNREAD, type BotStatuses, type Unread } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
@@ -763,6 +763,9 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'setTaskModel') return setTaskModel(options.call, command.bot, command.task, command.model, command.confirm === true)
     if (command.do === 'resetTaskModels') return resetTaskModels(options.call, command.bot)
     if (command.do === 'setToolset') return setToolset(options.call, command.bot, command.name, command.enabled)
+    if (command.do === 'computerUse') return readComputerUse(options.call, command.bot)
+    if (command.do === 'startToolsetSetup') return startToolsetSetup(options.call, command.bot, command.toolset, command.key)
+    if (command.do === 'toolsetSetup') return readToolsetSetup(options.call, command.bot)
     if (command.do === 'listRoutines') return listRoutines(conn, command.bot)
     if (command.do === 'readMade') return readMade({ bot: command.bot, via: conn.as(command.bot) }, command.step, desk.listed)
     if (command.do === 'controlRoutine') return controlRoutine(conn, command.bot, command.routine, command.action)

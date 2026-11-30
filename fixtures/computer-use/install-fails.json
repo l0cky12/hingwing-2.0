@@ -1,0 +1,25 @@
+{
+  "status": {
+    "platform": "linux",
+    "platform_supported": true,
+    "installed": false,
+    "version": null,
+    "ready": null,
+    "can_grant": false,
+    "checks": [],
+    "source": null,
+    "error": null,
+    "accessibility": null,
+    "screen_recording": null,
+    "screen_recording_capturable": null
+  },
+  "setup": {
+    "lines": [
+      "    Preparing the pinned cua-driver with Hermes PM...",
+      "      Downloading cua-driver 0.52.0 (x86_64-linux)",
+      "      curl: (22) The requested URL returned error: 404"
+    ],
+    "polls": 1,
+    "exitCode": 22
+  }
+}

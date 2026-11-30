@@ -107,7 +107,7 @@ describe('switching a toolset, against the fixture’s Hermes', () => {
       const read = await run({ do: 'tools', bot, sessionId: null })
       return read.ok ? read.value.toolsets.map(({ name, enabled }) => `${name}:${enabled ? 'on' : 'off'}`) : read.refusal.message
     }
-    expect(await run({ do: 'setToolset', bot: RAE, name: 'web', enabled: false })).toEqual({ ok: true, value: { name: 'web', enabled: false } })
+    expect(await run({ do: 'setToolset', bot: RAE, name: 'web', enabled: false })).toEqual({ ok: true, value: { name: 'web', enabled: false, setup: null } })
     expect(await stateOf(RAE)).toEqual(['web:off', 'discord:off'])
     expect(await stateOf(null)).toEqual(['web:on', 'discord:off'])
     expect(await run({ do: 'setToolset', bot: RAE, name: 'nope', enabled: true })).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Unknown toolset: nope.' } })
@@ -128,7 +128,7 @@ describe('turning Web off, against the fixture’s Hermes', () => {
       web: true,
       note: 'Off stops web search and page reading. Terminal & Processes and X (Twitter) Search can still reach the web, and so may tool servers.'
     })
-    expect(await run({ do: 'setToolset', bot: RAE, name: 'web', enabled: false })).toEqual({ ok: true, value: { name: 'web', enabled: false } })
+    expect(await run({ do: 'setToolset', bot: RAE, name: 'web', enabled: false })).toEqual({ ok: true, value: { name: 'web', enabled: false, setup: null } })
     expect((await read()).web).toBe(false)
     await run({ do: 'setToolset', bot: RAE, name: 'terminal', enabled: false })
     await run({ do: 'setToolset', bot: RAE, name: 'browser', enabled: true })
@@ -163,13 +163,13 @@ describe('switching a toolset', () => {
 
   it("sends the state to Hermes's route for the bot, and answers the state Hermes wrote", async () => {
     const { run, asked } = await launched(SEEDS, WITH_BOTS, { status: 200, body: SWITCHED })
-    expect(await run({ do: 'setToolset', bot: RAE, name: 'web', enabled: false })).toEqual({ ok: true, value: { name: 'web', enabled: false } })
+    expect(await run({ do: 'setToolset', bot: RAE, name: 'web', enabled: false })).toEqual({ ok: true, value: { name: 'web', enabled: false, setup: null } })
     expect(asked).toEqual([{ method: 'PUT', path: '/api/tools/toolsets/web', profile: RAE, profileIn: 'query', json: { enabled: false }, ms: 30_000 }])
   })
 
   it('names the toolset in the path as one segment, and the launch profile as no bot', async () => {
     const { run, asked } = await launched(SEEDS, WITH_BOTS, { status: 200, body: { ...SWITCHED, name: 'a/b', enabled: true } })
-    expect(await run({ do: 'setToolset', bot: null, name: 'a/b', enabled: true })).toEqual({ ok: true, value: { name: 'a/b', enabled: true } })
+    expect(await run({ do: 'setToolset', bot: null, name: 'a/b', enabled: true })).toEqual({ ok: true, value: { name: 'a/b', enabled: true, setup: null } })
     expect(asked).toEqual([{ method: 'PUT', path: '/api/tools/toolsets/a%2Fb', profile: null, profileIn: 'query', json: { enabled: true }, ms: 30_000 }])
   })
 

@@ -20,6 +20,8 @@ export interface ToolsetsRead {
 export interface ToolsetSwitched {
   readonly name: string
   readonly enabled: boolean
+  /** The setup key Hermes started in the background because the toolset needs an install (`cua_driver`), else null. */
+  readonly setup: string | null
 }
 
 /** Hermes's dashboard routes (hermes_cli/web_routers/tools.py:224-336). `PUT` takes `{ enabled }` and writes only the profile the request names. */
@@ -70,7 +72,7 @@ export function webNote(toolsets: readonly Toolset[]): string | null {
 }
 
 /** What the `PUT` answered: `{ ok: true, name, platform, enabled, post_setup_started }` (tools.py:274-336). null: no such reply. */
-export function parseToolsetSwitched(body: unknown, asked: ToolsetSwitched): ToolsetSwitched | null {
+export function parseToolsetSwitched(body: unknown, asked: Pick<ToolsetSwitched, 'name' | 'enabled'>): ToolsetSwitched | null {
   if (!isObject(body) || body.ok !== true) return null
-  return { name: words(body.name) ?? asked.name, enabled: typeof body.enabled === 'boolean' ? body.enabled : asked.enabled }
+  return { name: words(body.name) ?? asked.name, enabled: typeof body.enabled === 'boolean' ? body.enabled : asked.enabled, setup: words(body.post_setup_started) }
 }

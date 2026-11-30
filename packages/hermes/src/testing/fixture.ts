@@ -12,6 +12,7 @@ import { isKanban, type Kanban } from './kanban'
 import type { DeleteBots } from './profile-rest'
 import type { RulesHeader } from './rules'
 import { taskModelsProblem, type TaskModelsHeader } from './task-models'
+import { computerUseProblem, type ComputerUseHeader } from './computer-use'
 import { isToolsetRows, type ToolsetRow } from './toolset-rows'
 
 export { play, playToEnd, type Moment } from './play'
@@ -203,6 +204,11 @@ export interface Fixture {
      * lists the chat's toolsets with no switches.
      */
     readonly toolsets?: readonly ToolsetRow[]
+    /**
+     * What `GET /api/tools/computer-use/status` answers, and the cua-driver install a switch or Install starts. Absent: the Hermes has no such route, so the
+     * Tools tab says it can't tell whether computer use is ready.
+     */
+    readonly computerUse?: ComputerUseHeader
     /**
      * The side tasks `GET /api/model/auxiliary` lists and `POST /api/model/set` changes, in a copy each bot keeps. Absent: a Hermes with neither route,
      * so Settings → Models says it can't set side-task models.
@@ -861,6 +867,9 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (deleteBots !== undefined && deleteBots !== 'settled' && deleteBots !== 'pending') return '"deleteBots" must be "settled" or "pending"'
   if (deleteBotsMs !== undefined && !(typeof deleteBotsMs === 'number' && Number.isFinite(deleteBotsMs) && deleteBotsMs >= 0)) return '"deleteBotsMs" must be a number of ms, 0 or more'
   if (toolsets !== undefined && !isToolsetRows(toolsets)) return '"toolsets" must be a list of the rows GET /api/tools/toolsets sends, each with a "name" and a true or false "enabled"'
+  const { computerUse } = value
+  const computerUseWrong = computerUse === undefined ? null : computerUseProblem(computerUse)
+  if (computerUseWrong !== null) return computerUseWrong
   const { taskModels } = value
   const taskModelsWrong = taskModels === undefined ? null : taskModelsProblem(taskModels)
   if (taskModelsWrong !== null) return taskModelsWrong
@@ -947,7 +956,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(tools === undefined ? {} : { tools: tools as readonly ToolsetSeed[] }),
     ...(listOnly === undefined ? {} : { listOnly }),
     ...(reach === undefined ? {} : { reach }), ...(homeBotChat === undefined ? {} : { homeBotChat }),
-    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(deleteBots === undefined ? {} : { deleteBots }), ...(deleteBotsMs === undefined ? {} : { deleteBotsMs }), ...(taskModels === undefined ? {} : { taskModels: taskModels as TaskModelsHeader }), ...(files === undefined ? {} : { files }),
+    ...(kanban === undefined ? {} : { kanban }), ...(toolsets === undefined ? {} : { toolsets }), ...(computerUse === undefined ? {} : { computerUse: computerUse as ComputerUseHeader }), ...(deleteBots === undefined ? {} : { deleteBots }), ...(deleteBotsMs === undefined ? {} : { deleteBotsMs }), ...(taskModels === undefined ? {} : { taskModels: taskModels as TaskModelsHeader }), ...(files === undefined ? {} : { files }),
     ...(media === undefined ? {} : { media: media as Record<string, string> }), ...(messages === undefined ? {} : { messages }), ...(transcribe === undefined ? {} : { transcribe }), ...(speechToText === undefined ? {} : { speechToText }),
     ...(attachLimits === undefined ? {} : { attachLimits: attachLimits as { image?: number; file?: number } }),
     ...(chats === undefined ? {} : { chats: chats as { readonly [profile: string]: readonly ChatSeed[] } }),

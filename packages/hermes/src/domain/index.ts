@@ -22,6 +22,9 @@ export type { Added, Header, ServerSetup, ServerState, Tested, ToolServer } from
 export type { PathMatch } from './path'
 export { isManagerName, MANAGER_NAMES, MANAGERS, type BotManagers, type FirstTime, type Manager, type ManagerFacts, type ManagerName, type ManagerState } from './passwords'
 export { CATALOG_TIERS, parsePluginCatalog, pluginsView, type CatalogPlugin, type CatalogTier, type Plugin, type PluginInstalled, type PluginsView, type PluginSwitched } from './plugins'
+export {
+  COMPUTER_USE, computerUseHint, computerUseLine, CUA_DRIVER, parseComputerUseStatus, parseSetupRun, setupSucceeded, type ComputerUseStatus, type DoctorCheck, type SetupRun
+} from './computer-use'
 export { parseBotToolsets, toolsetPath, TOOLSETS_PATH, webNote, type Toolset, type ToolsetsRead, type ToolsetSwitched } from './toolsets'
 export { parseTaskModels, SET_MODEL_PATH, TASK_MODELS_PATH, type TaskModel, type TaskRoute } from './task-models'
 export type { Skill, SkillLibrary } from './skills'

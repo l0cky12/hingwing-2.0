@@ -1,5 +1,5 @@
 import {
-  APPROVAL_WORDS, BOT_TEMPLATES, botsIn, CONNECTOR_FILTERS, connectorsView, pluginsView, scheduleWords, shownBot, shownChat, STANDING_WORDS, TOOLSET_WORDS, type BotCreated, type BotTemplate, type TemplateAnswers, type CatalogPlugin, type CommandOutcome, type AppEntry, type AppsBoard, type BotId, type Bots, type ConnectorFilter, type ConnectorShelf, type ConnectorsQuery, type ConnectorsView, type ServerSetup, type SessionId, type Toolset, type ToolServer, webNote
+  APPROVAL_WORDS, BOT_TEMPLATES, botsIn, CONNECTOR_FILTERS, connectorsView, pluginsView, scheduleWords, shownBot, shownChat, STANDING_WORDS, TOOLSET_WORDS, COMPUTER_USE, type BotCreated, type BotTemplate, type TemplateAnswers, type CatalogPlugin, type CommandOutcome, type AppEntry, type AppsBoard, type BotId, type Bots, type ConnectorFilter, type ConnectorShelf, type ConnectorsQuery, type ConnectorsView, type ServerSetup, type SessionId, type Toolset, type ToolServer, webNote
 } from '@highwing/hermes/domain'
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameProblem } from '../bots/bot-form'
@@ -13,6 +13,7 @@ import { line } from '../setup/ConnectionCard'
 import { run, runAt, useTopic } from '../store'
 import { useSwitches } from '../switches'
 import { TABS, tabAfterKey, type Tab } from './connectors-tabs'
+import { ComputerUseNote, SetupNote, useComputerUse } from './ComputerUse'
 import { afterInstall, askWords, catalogKind, installedKind, AVAILABLE_PAGE } from './plugins-view'
 import { TemplateDialog } from './Templates'
 import { ToolServerForm, useToolServers } from './ToolServers'
@@ -521,15 +522,17 @@ function useToolsets(bot: BotId | null, sessionId: SessionId | null) {
     })
     return () => { stopped = true }
   }, [bot, sessionId])
+  const computerUse = useComputerUse(bot, read.at === 'read' && read.locked === null && read.toolsets.some(toolset => toolset.name === COMPUTER_USE && toolset.place === null))
   const switches = useSwitches(bot, read.at === 'read' && read.locked === null ? read.toolsets : null, toolset => toolset.name, async (toolset, enabled) => {
     const done = await run({ do: 'setToolset', bot, name: toolset.name, enabled })
     if (done.ok) {
-      const { name, enabled: now } = done.value
+      const { name, enabled: now, setup } = done.value
       setRead(held => (held.at === 'read' && held.for === bot ? { ...held, toolsets: held.toolsets.map(row => (row.name === name ? { ...row, enabled: now } : row)) } : held))
+      if (setup !== null) computerUse.follow(name, setup)
     }
     return done
   })
-  return { read, ...switches }
+  return { read, computerUse, ...switches }
 }
 
 interface ToolsetListProps {
@@ -537,9 +540,10 @@ interface ToolsetListProps {
   readonly toolsets: readonly Toolset[]
   readonly locked: string | null
   readonly of: (toolset: Toolset) => { readonly checked: boolean; readonly disabled: boolean; readonly onChange: () => void }
+  readonly notes?: (toolset: Toolset) => ReactNode
 }
 
-export function ToolsetList({ name, toolsets, locked, of }: ToolsetListProps) {
+export function ToolsetList({ name, toolsets, locked, of, notes }: ToolsetListProps) {
   const web = webNote(toolsets)
   return (
     <>
@@ -550,7 +554,7 @@ export function ToolsetList({ name, toolsets, locked, of }: ToolsetListProps) {
           {toolsets.map(toolset => locked === null ? (
             <Card
               key={toolset.name} name={toolset.label} {...(toolset.place === null ? {} : { kind: toolset.place })} detail={toolset.description}
-              lines={toolset.name === 'web' && web !== null ? [web] : []}
+              lines={toolset.name === 'web' && web !== null ? [web] : []} below={notes?.(toolset)}
             >
               <Switch aria-label={`Use ${toolset.label}`} {...of(toolset)} />
             </Card>
@@ -566,12 +570,19 @@ export function ToolsetList({ name, toolsets, locked, of }: ToolsetListProps) {
   )
 }
 
-function ToolsPanel({ name, tools: { read, problem, of } }: { readonly name: string; readonly tools: ReturnType<typeof useToolsets> }) {
+function ToolsPanel({ name, tools: { read, computerUse, problem, of } }: { readonly name: string; readonly tools: ReturnType<typeof useToolsets> }) {
+  const { setup } = computerUse
+  const notes = (toolset: Toolset) => (
+    <>
+      {toolset.name === COMPUTER_USE && toolset.place === null && <ComputerUseNote state={computerUse.read} setup={setup} onInstall={() => void computerUse.install()} onRecheck={computerUse.recheck} />}
+      {setup?.toolset === toolset.name && <SetupNote setup={setup} onAgain={toolset.name === COMPUTER_USE ? () => void computerUse.install() : null} />}
+    </>
+  )
   return (
     <>
       {read.at === 'reading' && <p className="hub-note" role="status">Asking Hermes…</p>}
       {read.at === 'refused' && <p className="hub-note" role="alert">{read.words}</p>}
-      {read.at === 'read' && <ToolsetList name={name} toolsets={read.toolsets} locked={read.locked} of={of} />}
+      {read.at === 'read' && <ToolsetList name={name} toolsets={read.toolsets} locked={read.locked} of={of} notes={notes} />}
       {problem !== null && <p className="hub-note" role="alert">{problem}</p>}
     </>
   )

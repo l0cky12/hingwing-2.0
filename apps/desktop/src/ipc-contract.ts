@@ -955,6 +955,18 @@ export const validators: Validators = {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     return (raw.bot === null || bot !== null) && filled(raw.name) && typeof raw.enabled === 'boolean' ? { do: 'setToolset', bot, name: raw.name, enabled: raw.enabled } : null
   },
+  computerUse: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return raw.bot !== null && bot === null ? null : { do: 'computerUse', bot }
+  },
+  startToolsetSetup: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return (raw.bot !== null && bot === null) || !filled(raw.toolset) || !filled(raw.key) ? null : { do: 'startToolsetSetup', bot, toolset: raw.toolset, key: raw.key }
+  },
+  toolsetSetup: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return raw.bot !== null && bot === null ? null : { do: 'toolsetSetup', bot }
+  },
   addToolServer: raw => {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     const setup = setupOf(raw.setup)

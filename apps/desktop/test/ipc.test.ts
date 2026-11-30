@@ -211,6 +211,9 @@ describe('validators', () => {
     expect(parseCommand({ do: 'tools', bot: null })).toBeNull()
     expect(parseCommand({ do: 'setToolset', bot: 'research', name: 'web', enabled: false, extra: 1 })).toEqual({ do: 'setToolset', bot: 'research', name: 'web', enabled: false })
     expect(parseCommand({ do: 'setToolset', bot: null, name: 'web', enabled: true })).toEqual({ do: 'setToolset', bot: null, name: 'web', enabled: true })
+    expect(parseCommand({ do: 'computerUse', bot: 'research', extra: 1 })).toEqual({ do: 'computerUse', bot: 'research' })
+    expect(parseCommand({ do: 'startToolsetSetup', bot: null, toolset: 'computer_use', key: 'cua_driver', extra: 1 })).toEqual({ do: 'startToolsetSetup', bot: null, toolset: 'computer_use', key: 'cua_driver' })
+    expect(parseCommand({ do: 'toolsetSetup', bot: 'research' })).toEqual({ do: 'toolsetSetup', bot: 'research' })
     expect(parseCommand({ do: 'taskModels', bot: 'rae', extra: 1 })).toEqual({ do: 'taskModels', bot: 'rae' })
     expect(parseCommand({ do: 'taskModels', bot: ' ' })).toBeNull()
     expect(parseCommand({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: { id: 'fast-small', provider: 'acme', providerName: 'Acme' }, extra: 1 })).toEqual({ do: 'setTaskModel', bot: 'rae', task: 'compression', model: { id: 'fast-small', provider: 'acme', providerName: 'Acme' } })
@@ -451,6 +454,10 @@ describe('validators', () => {
     ['a toolset switch with no name', { do: 'setToolset', bot: null, name: ' ', enabled: true }],
     ['a toolset switch with no state', { do: 'setToolset', bot: null, name: 'web' }],
     ['a toolset switch for a bot with a blank name', { do: 'setToolset', bot: ' ', name: 'web', enabled: true }],
+    ['a computer use read for a bot with a blank name', { do: 'computerUse', bot: ' ' }],
+    ['a setup with no key', { do: 'startToolsetSetup', bot: null, toolset: 'computer_use', key: ' ' }],
+    ['a setup with no toolset', { do: 'startToolsetSetup', bot: null, key: 'cua_driver' }],
+    ['a setup log for a bot with a blank name', { do: 'toolsetSetup', bot: ' ' }],
     ['the tool servers of a bot with a blank name', { do: 'toolServers', bot: ' ' }],
     ['the tool servers of no bot named at all', { do: 'toolServers' }],
     ['the routines of a bot with no name', { do: 'listRoutines', bot: '' }],
@@ -719,12 +726,12 @@ describe('validators', () => {
   it('cover every command verb', () => {
     expect(Object.keys(validators).sort()).toEqual([
       'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkpointDiff',
-      'checkpoints', 'closePreview', 'completePath', 'compress', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
+      'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
       'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
-      'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'toolsetSetup', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
 })

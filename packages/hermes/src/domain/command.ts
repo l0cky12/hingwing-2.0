@@ -9,6 +9,7 @@ import type { BotManagers, ManagerName } from './passwords'
 import type { PathMatch } from './path'
 import type { Plugin, PluginInstalled, PluginSwitched } from './plugins'
 import type { TaskModel } from './task-models'
+import type { ComputerUseStatus, SetupRun } from './computer-use'
 import type { ToolsetsRead, ToolsetSwitched } from './toolsets'
 import type { Added, ServerSetup, ToolServer } from './tool-servers'
 import type { Routine, RoutineAction, RoutineId } from './routines'
@@ -258,6 +259,12 @@ export type Command =
    * Turns the toolset `name` on or off in the config of `bot`, or of the launch profile for null.
    */
   | { readonly do: 'setToolset'; readonly bot: BotId | null; readonly name: string; readonly enabled: boolean }
+  /** Whether computer use is ready on the Hermes of `bot`, or of the launch profile for null, and which of its checks need a look. */
+  | { readonly do: 'computerUse'; readonly bot: BotId | null }
+  /** Has Hermes run `key`, the setup that installs what the toolset `toolset` needs, in the background. `toolsetSetup` reads its log. */
+  | { readonly do: 'startToolsetSetup'; readonly bot: BotId | null; readonly toolset: string; readonly key: string }
+  /** The log of the setup Hermes ran last, and whether it still runs. */
+  | { readonly do: 'toolsetSetup'; readonly bot: BotId | null }
   /**
    * Makes the group chat, lists it in `groups` and shows it. The same draft sent again makes no second group: Hermes
    * answers a repeated id with the group it already made.
@@ -387,6 +394,8 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'installPlugin' } ? PluginInstalled
   : C extends { do: 'tools' } ? ToolsetsRead
   : C extends { do: 'setToolset' } ? ToolsetSwitched
+  : C extends { do: 'computerUse' } ? ComputerUseStatus
+  : C extends { do: 'toolsetSetup' } ? SetupRun
   : C extends { do: 'pickModel' } ? ModelConfirm | null
   : C extends { do: 'contextBreakdown' } ? ContextBreakdown
   : C extends { do: 'accountUsage' } ? AccountReport

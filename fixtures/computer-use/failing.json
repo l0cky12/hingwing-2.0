@@ -1,0 +1,52 @@
+{
+  "status": {
+    "platform": "linux",
+    "platform_supported": true,
+    "installed": true,
+    "version": "cua-driver 0.52.0",
+    "ready": false,
+    "can_grant": false,
+    "checks": [
+      {
+        "label": "binary",
+        "status": "ok",
+        "message": "cua-driver 0.52.0 (x86_64-linux)"
+      },
+      {
+        "label": "install dir",
+        "status": "ok",
+        "message": "/home/user/.hermes/tools/cua-driver-0.52.0-linux-x64/cua-driver"
+      },
+      {
+        "label": "home dir",
+        "status": "ok",
+        "message": "/home/user/.cua-driver (0 release dirs cached)"
+      },
+      {
+        "label": "telemetry",
+        "status": "ok",
+        "message": "disabled via environment (installation ID retained)"
+      },
+      {
+        "label": "display server",
+        "status": "warn",
+        "message": "neither DISPLAY nor WAYLAND_DISPLAY set — window-driving tools will fail"
+      },
+      {
+        "label": "X11 connection",
+        "status": "fail",
+        "message": "cannot open display :0"
+      },
+      {
+        "label": "AT-SPI",
+        "status": "ok",
+        "message": "org.a11y.Bus reachable via session bus"
+      }
+    ],
+    "source": null,
+    "error": null,
+    "accessibility": null,
+    "screen_recording": null,
+    "screen_recording_capturable": null
+  }
+}
