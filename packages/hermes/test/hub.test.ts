@@ -541,6 +541,26 @@ describe('the open chat', () => {
     expect(calls(opened, 'session.create')).toEqual([])
   })
 
+  it('reopens the bot kept from the last run at launch, keeping nothing, then keeps each other bot the user opens', async () => {
+    const kept: BotId[] = []
+    const opened = open(WITH_BOTS, { lastBot: { bot: RESEARCH, keep: bot => kept.push(bot) } })
+    await opened.clock.advance(0)
+    expect(opened.hermes.open.get().shown).toEqual({ kind: 'bot', bot: RESEARCH, sessionId: RESEARCH_CHAT })
+    expect(kept).toEqual([])
+    await opened.hermes.run({ do: 'open', ref: bot(EMU) })
+    await opened.hermes.run({ do: 'open', ref: bot(EMU) })
+    await opened.hermes.run({ do: 'open', ref: bot(RESEARCH) })
+    expect(kept, 'once per change of bot').toEqual([EMU, RESEARCH])
+  })
+
+  it('opens the default bot, and keeps it, when the bot kept from the last run is no longer listed', async () => {
+    const kept: BotId[] = []
+    const opened = open(WITH_BOTS, { lastBot: { bot: 'gone' as BotId, keep: bot => kept.push(bot) } })
+    await opened.clock.advance(0)
+    expect(opened.hermes.open.get().shown).toEqual({ kind: 'bot', bot: EMU, sessionId: SESSION })
+    expect(kept).toEqual([EMU])
+  })
+
   it('opens a bot whose chat the roster names with no call, runs a message there as that bot, and returns to the same chat', async () => {
     const opened = await launched({ ...WITH_BOTS, header: { ...WITH_BOTS.header, models: { providers: [] } } })
     const before = opened.sent().length

@@ -1,8 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionId } from '@highwing/hermes/domain'
-import { ACCENT, MODE, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import type { BotId, SessionId } from '@highwing/hermes/domain'
+import { ACCENT, LAST_BOTS, MODE, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 
 const text = (value: unknown) => JSON.stringify(value)
@@ -234,6 +234,24 @@ describe('the snoozes.json preference', () => {
     store.set({ ['s1' as SessionId]: 1_800_000_000_000 })
     await store.settled()
     expect((await preferenceStore(dir, SNOOZES)).get()).toEqual({ s1: 1_800_000_000_000 })
+  })
+})
+
+describe('the last-bots.json preference', () => {
+  it('reads the bot this build kept for each connection, and none from a file holding one it cannot read', () => {
+    expect(readPreference(LAST_BOTS, text({ version: 1, bots: { local: 'research', 'ssh:box': 'default' } }))).toEqual({ local: 'research', 'ssh:box': 'default' })
+    for (const bots of [{ local: 7 }, { local: '' }, { local: null }, ['research'], 'research', null]) {
+      expect(readPreference(LAST_BOTS, text({ version: 1, bots })), JSON.stringify(bots)).toEqual({})
+    }
+  })
+
+  it('starts with none, and the next launch starts with the bots kept', async () => {
+    const dir = emptyDir()
+    const store = await preferenceStore(dir, LAST_BOTS)
+    expect(store.get()).toEqual({})
+    store.set({ local: 'research' as BotId })
+    await store.settled()
+    expect((await preferenceStore(dir, LAST_BOTS)).get()).toEqual({ local: 'research' })
   })
 })
 

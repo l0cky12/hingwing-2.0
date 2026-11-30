@@ -258,19 +258,23 @@ describe('the chat a connection shows before any click', () => {
   const EMPTY = { status: 'ready', newest: null } as const
 
   it.each<[string, Parameters<typeof launchChat>, Shown | null]>([
-    ["is the default bot's Bot Chat on a socket that reaches every profile", ['host', WITH_DEFAULT, { [EMU]: R1 }, READY], { kind: 'bot', bot: EMU, sessionId: R1 }],
-    ['is the default bot unstarted when it has no Bot Chat, whatever the list holds', ['host', WITH_DEFAULT, {}, READY], { kind: 'bot', bot: EMU, sessionId: null }],
-    ['does not wait for the list when there is a default bot', ['host', WITH_DEFAULT, { [EMU]: R1 }, { status: 'loading', newest: null }], { kind: 'bot', bot: EMU, sessionId: R1 }],
-    ['is the newest chat, with no bot, on a socket bound to one profile', ['profile', WITH_DEFAULT, { [EMU]: R1 }, READY], { kind: 'chat', bot: null, sessionId: HOME }],
-    ['is the newest chat when the roster has no default bot', ['host', NO_DEFAULT, {}, READY], { kind: 'chat', bot: null, sessionId: HOME }],
-    ['is the newest chat on a Hermes that cannot list its bots', ['profile', { state: 'unsupported' }, {}, READY], { kind: 'chat', bot: null, sessionId: HOME }],
-    ['is the newest chat when Hermes would not list its bots', ['host', { state: 'refused' }, {}, READY], { kind: 'chat', bot: null, sessionId: HOME }],
-    ['is the newest chat the last list held while a newer one is read', ['profile', { state: 'unsupported' }, {}, { status: 'stale', newest: HOME }], { kind: 'chat', bot: null, sessionId: HOME }],
-    ['is none while the bots are being read', ['host', { state: 'loading' }, {}, READY], null],
-    ['is none while there is no connection', [null, WITH_DEFAULT, { [EMU]: R1 }, READY], null],
-    ['is none before the first answer about the bots', ['host', { state: 'offline' }, {}, READY], null],
-    ['is none while the list is being read', ['profile', { state: 'unsupported' }, {}, { status: 'loading', newest: null }], null],
-    ['is none when there is no chat at all', ['profile', { state: 'unsupported' }, {}, EMPTY], null]
+    ["is the default bot's Bot Chat on a socket that reaches every profile", ['host', WITH_DEFAULT, { [EMU]: R1 }, READY, null], { kind: 'bot', bot: EMU, sessionId: R1 }],
+    ['is the default bot unstarted when it has no Bot Chat, whatever the list holds', ['host', WITH_DEFAULT, {}, READY, null], { kind: 'bot', bot: EMU, sessionId: null }],
+    ['does not wait for the list when there is a default bot', ['host', WITH_DEFAULT, { [EMU]: R1 }, { status: 'loading', newest: null }, null], { kind: 'bot', bot: EMU, sessionId: R1 }],
+    ['is the newest chat, with no bot, on a socket bound to one profile', ['profile', WITH_DEFAULT, { [EMU]: R1 }, READY, null], { kind: 'chat', bot: null, sessionId: HOME }],
+    ['is the bot this connection showed last run, over the default bot', ['host', WITH_DEFAULT, { [RESEARCH]: R2 }, READY, RESEARCH], { kind: 'bot', bot: RESEARCH, sessionId: R2 }],
+    ['is the default bot when the one shown last run is no longer listed', ['host', WITH_DEFAULT, { [EMU]: R1 }, READY, OPS], { kind: 'bot', bot: EMU, sessionId: R1 }],
+    ['is the bot shown last run even when the roster has no default bot', ['host', NO_DEFAULT, {}, READY, RESEARCH], { kind: 'bot', bot: RESEARCH, sessionId: null }],
+    ['is the newest chat, not the bot shown last run, on a socket bound to one profile', ['profile', WITH_DEFAULT, { [RESEARCH]: R2 }, READY, RESEARCH], { kind: 'chat', bot: null, sessionId: HOME }],
+    ['is the newest chat when the roster has no default bot', ['host', NO_DEFAULT, {}, READY, null], { kind: 'chat', bot: null, sessionId: HOME }],
+    ['is the newest chat on a Hermes that cannot list its bots', ['profile', { state: 'unsupported' }, {}, READY, null], { kind: 'chat', bot: null, sessionId: HOME }],
+    ['is the newest chat when Hermes would not list its bots', ['host', { state: 'refused' }, {}, READY, null], { kind: 'chat', bot: null, sessionId: HOME }],
+    ['is the newest chat the last list held while a newer one is read', ['profile', { state: 'unsupported' }, {}, { status: 'stale', newest: HOME }, null], { kind: 'chat', bot: null, sessionId: HOME }],
+    ['is none while the bots are being read', ['host', { state: 'loading' }, {}, READY, null], null],
+    ['is none while there is no connection', [null, WITH_DEFAULT, { [EMU]: R1 }, READY, null], null],
+    ['is none before the first answer about the bots', ['host', { state: 'offline' }, {}, READY, null], null],
+    ['is none while the list is being read', ['profile', { state: 'unsupported' }, {}, { status: 'loading', newest: null }, null], null],
+    ['is none when there is no chat at all', ['profile', { state: 'unsupported' }, {}, EMPTY, null], null]
   ])('%s', (_name, args, shown) => {
     expect(launchChat(...args)).toEqual(shown)
   })
@@ -296,7 +300,7 @@ describe("a linked chat's search", () => {
       return Promise.resolve({ sessions: rows, scope: 'stored', next_cursor: at + 1 < book.length ? String(at + 1) : null })
     }
     const conn = { reach, creation: null, call: callAs(OWN_PROFILE), as: (bot: BotId) => ({ call: callAs(bot) }) } as unknown as DeskDeps['conn']
-    const opened = chatDesk({ conn, client: { name: 'test', version: '0' }, mintId: () => 'id', changed: () => {} })
+    const opened = chatDesk({ conn, client: { name: 'test', version: '0' }, mintId: () => 'id', lastBot: null, changed: () => {} })
     return { opened, sent, settle: (bots: Bots) => opened.settle({ bots, named: {}, list: NOTHING }) }
   }
 

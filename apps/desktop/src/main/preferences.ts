@@ -1,4 +1,5 @@
 import type { Feed } from '@highwing/hermes'
+import type { BotId } from '@highwing/hermes/domain'
 import { open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE, isAppearance, type Appearance } from '../appearance'
@@ -35,6 +36,12 @@ function noticesOfGroups(raw: unknown): Notices | null {
 }
 
 export const NOTICES: Preference<Notices> = { file: 'notices.json', key: 'notices', is: isNotices, fallback: ALL_NOTICES, migrate: noticesOfGroups }
+type LastBots = { readonly [place: string]: BotId }
+export const LAST_BOTS: Preference<LastBots> = {
+  file: 'last-bots.json', key: 'bots',
+  is: (raw): raw is LastBots => raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.values(raw).every(bot => typeof bot === 'string' && bot !== ''),
+  fallback: {}
+}
 export const SOUNDS: Preference<Sounds> = { file: 'sounds.json', key: 'sounds', is: isSounds, fallback: { muted: false, cue: 'chime' } }
 
 /** The snoozes after one snooze or wake. A snooze whose time has passed is dropped, so the file never grows with chats long awake. */
