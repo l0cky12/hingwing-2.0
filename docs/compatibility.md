@@ -1220,6 +1220,24 @@ On an older Hermes:
   pets."
 - The Shape and Upload tabs need no new call.
 
+### Start from, Duplicate and the model check
+
+New bot's Start from adds fields to `profiles.create`, and Duplicate in a bot's
+menu makes a copy with the same call. After any create or copy Highwing asks
+whether the new bot has a model it can use.
+
+| Method | Params | What Highwing does with the answer |
+| --- | --- | --- |
+| `profiles.create` | Every create sends `share_auth` and `mirror_credentials`, both true unless Share keys and accounts is off. Starting from a bot adds `clone_from`. A fresh bot with Skip bundled skills adds `no_skills: true`. | Hermes copies the source's config, keys, persona, skills and memory and strips its messaging channels (`hermes_cli/profiles.py:1312-1337`). Hermes refuses `no_skills` with a clone, so Highwing sends it only for a fresh bot. |
+| `profiles.create` for Duplicate | `{name: "<id>-<n>", clone_from, description?}`, the first `-2`, `-3`, … no listed bot has, cut to 64 characters | Refused as it is for New bot, in the sidebar's alert line. |
+| `profiles.list`, then `profiles.configure` | `{name, ui_meta: {"hermes-bots": …}}` with the source's record less `chat`, `created`, `pinned`, `hidden` and `image`, titled "<name> (copy)" | A refusal leaves the copy made, with a warning that its name and look weren't copied. |
+| `profiles.get_asset`, then `profiles.set_asset` | The source's picture, when it has one | A refusal leaves the copy made, with a warning that its picture wasn't copied. |
+| `setup.runtime_check` | `{profile}`, routed to the new bot | `ok: false` shows "<bot> has no model it can use yet." with Hermes's `error` and an Edit… button. The canonical check answers only for the socket's own profile (`gateway/session_readiness.py:18-26`), so the call is routed to the bot. |
+
+On an older Hermes, a missing `setup.runtime_check` or any error from it shows
+nothing, as Hermes desktop reads an errored check as unknown
+(`tui_gateway/methods_config.py:31-43`).
+
 ### A bot's pet picture
 
 Hermes draws a bot a pet-style picture and Highwing keeps it as the bot's
