@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ElementType, type KeyboardEvent } fro
 import type { Binding, ShortcutId } from '../../ipc-contract'
 import { KeyCaps } from '../chrome/ShortcutSheet'
 import { MAC, useKeyBindings } from '../keys'
-import { clashes, rebound, recordPress, withBinding } from '../rebind'
+import { clashes, rebound, recordPress, refusal, withBinding } from '../rebind'
 import { chordOf, rowOf, SECTIONS, WHEN, type Shortcut } from '../shortcuts'
 import { run } from '../store'
 import type { RowId } from './settings-view'
@@ -15,9 +15,9 @@ type Recording =
 
 const IDLE: Recording = { at: 'idle' }
 
-/** A chord held past its recording repeats. The repeats would reach the window and set off the shortcut just bound, or the one it clashes with. */
+/** A chord held past its recording repeats, and a key without Ctrl, Alt or ⌘ is never a shortcut. The repeats would reach the window and set off the shortcut just bound, or the one it clashes with. */
 const swallowRepeat = (event: KeyboardEvent) => {
-  if (!event.repeat || event.key === 'Tab') return false
+  if (!event.repeat || !(event.ctrlKey || event.altKey || event.metaKey)) return false
   event.preventDefault()
   event.stopPropagation()
   return true
@@ -40,13 +40,21 @@ export function KeysPage({ ids, Heading, off }: KeysPageProps) {
   useEffect(() => {
     if (conflicted !== null) replace.current?.focus()
   }, [conflicted])
+  // A refused reset listens for other keys, and its Reset button is gone, so the row's keys take focus.
+  const listening = recording.at === 'listening' ? recording.id : null
+  useEffect(() => {
+    if (listening !== null) document.querySelector<HTMLButtonElement>(`button.rebind[data-shortcut="${listening}"]`)?.focus()
+  }, [listening])
 
   const keep = (id: ShortcutId, next: Binding | 'default', replacing: readonly ShortcutId[]) => {
     setRecording(IDLE)
     void run({ do: 'setKeyBindings', keyBindings: rebound(bindings, id, next, replacing, MAC) })
   }
   const offer = (id: ShortcutId, next: Binding | 'default') => {
-    const others = clashes(id, withBinding(id, next, MAC), table, MAC)
+    const candidate = withBinding(id, next, MAC)
+    const refused = refusal(id, candidate, table, MAC)
+    if (refused !== undefined) return setRecording({ at: 'listening', id, problem: refused })
+    const others = clashes(id, candidate, table, MAC)
     if (others.length === 0) keep(id, next, [])
     else setRecording({ at: 'conflict', id, next, others })
   }
@@ -74,7 +82,7 @@ export function KeysPage({ ids, Heading, off }: KeysPageProps) {
     return (
       <div className="control keys">
         <button
-          type="button" className="rebind" data-listening={listening || undefined}
+          type="button" className="rebind" data-shortcut={id} data-listening={listening || undefined}
           aria-label={listening ? `${label}. Press the new shortcut, or Escape to cancel.` : `${label}, ${chord?.shown ?? 'not set'}. Change`}
           onClick={() => { if (!listening) setRecording({ at: 'listening', id, problem: null }) }}
           onKeyDown={listen(id)} onKeyUp={event => { if (listening) event.preventDefault() }}

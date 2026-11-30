@@ -18,7 +18,7 @@ afterEach(() => bind({}))
 describe('the Keyboard shortcuts page of Settings', () => {
   it('draws each shortcut’s keys as a button that changes them, with no reset while nothing changed', () => {
     const html = page()
-    expect(rowOf(html, 'Command palette')).toContain('<button type="button" class="rebind" aria-label="Command palette, Ctrl+K. Change"><kbd>Ctrl</kbd><kbd>K</kbd></button>')
+    expect(rowOf(html, 'Command palette')).toContain('<button type="button" class="rebind" data-shortcut="palette" aria-label="Command palette, Ctrl+K. Change"><kbd>Ctrl</kbd><kbd>K</kbd></button>')
     expect(html).not.toContain('>Reset<')
     expect(html).toMatch(/<button type="button" class="btn" disabled="">Reset all shortcuts<\/button>/)
   })

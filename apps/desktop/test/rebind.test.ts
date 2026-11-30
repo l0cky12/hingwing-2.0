@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SHORTCUT_IDS, type Binding } from '../src/ipc-contract'
-import { clashes, rebound, recordPress, withBinding } from '../src/renderer/rebind'
+import { clashes, rebound, recordPress, refusal, withBinding } from '../src/renderer/rebind'
 import { shortcutOf, shortcutsFor } from '../src/renderer/shortcuts'
 
 interface Press { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }
@@ -78,6 +78,19 @@ describe('recording a key press', () => {
   it('refuses the keys that send one message the other way, and a send shortcut whose Shift twin is taken', () => {
     expect(record('palette', press('Enter', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'reject', reason: 'Ctrl+Shift+Enter sends one message the other way while a bot works. Try another.' })
     expect(record('send', press('N', { ctrlKey: true, shiftKey: true }))).toMatchObject({ kind: 'reject', reason: 'Ctrl+N would send one message the other way, but it is already New chat. Try another.' })
+  })
+
+  it('refuses send keys whose Shift twin a text field keeps', () => {
+    expect(record('send', press('C', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'reject', reason: 'Ctrl+C would send one message the other way, but it is kept for copy. Try another.' })
+  })
+
+  it('keeps the key as typed on AZERTY’s digit row, so the zoom out it already sets off is named', () => {
+    expect(record('palette', press('-', { ctrlKey: true }, 'Digit6'))).toEqual({ kind: 'conflict', binding: ctrl('-'), others: ['zoomOut'] })
+  })
+
+  it('refuses a reset whose default keys the send keys’ Shift twin took since', () => {
+    const table = shortcutsFor({ newGroup: { mod: 'command', shift: false, key: 'g' }, send: ctrl('n'), newChat: null }, false)
+    expect(refusal('newGroup', withBinding('newGroup', 'default', false), table, false)).toBe('Ctrl+Shift+N sends one message the other way while a bot works. Try another.')
   })
 
   it('lowercases a Shift chord on a letter outside A to Z, so the same press sets it off', () => {
