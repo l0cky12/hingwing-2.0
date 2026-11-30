@@ -22,13 +22,12 @@ export interface Peer {
   drop(code?: number): void
 }
 
-const AUTOMATIC: Readonly<Record<string, unknown>> = {
-  'client.capabilities': { server_requests: [] },
-  'runtime.describe': DESCRIBE,
-  'gateway.ping': { ok: true }
-}
-
-function peer(ready: unknown, reach: Reach): Peer {
+function peer(ready: unknown, reach: Reach, described: unknown): Peer {
+  const automatic: Readonly<Record<string, unknown>> = {
+    'client.capabilities': { server_requests: [] },
+    'runtime.describe': described,
+    'gateway.ping': { ok: true }
+  }
   const held: Peer = {
     sent: [],
     mute: new Set(),
@@ -43,8 +42,8 @@ function peer(ready: unknown, reach: Reach): Peer {
     send: text => {
       const frame = JSON.parse(text) as Frame
       held.sent.push(frame)
-      if (frame.method !== undefined && frame.method in AUTOMATIC && !held.mute.has(frame.method)) {
-        queueMicrotask(() => held.reply(frame.id, AUTOMATIC[frame.method as string]))
+      if (frame.method !== undefined && frame.method in automatic && !held.mute.has(frame.method)) {
+        queueMicrotask(() => held.reply(frame.id, automatic[frame.method as string]))
       }
     },
     close: () => { held.closedByClient = true }
@@ -61,11 +60,13 @@ export function fakeGateway(options: { readonly startOnLaunch?: boolean; readonl
   const links: Link[] = []
   const events: unknown[] = []
   const requests: unknown[] = []
-  const state: { failWith: DialError | null; ready: unknown; online: number; reach: Reach } = { failWith: null, ready: { session_authority: true }, online: 0, reach: 'host' }
+  const state: { failWith: DialError | null; ready: unknown; described: unknown; online: number; reach: Reach } = {
+    failWith: null, ready: { session_authority: true }, described: DESCRIBE, online: 0, reach: 'host'
+  }
   const dial: Dialer = async ({ start }) => {
     dials.push(start)
     if (state.failWith !== null) throw state.failWith
-    const next = peer(state.ready, state.reach)
+    const next = peer(state.ready, state.reach, state.described)
     peers.push(next)
     return next.socket
   }

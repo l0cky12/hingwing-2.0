@@ -36,7 +36,7 @@ import type {
   MoaProgressPayload, MoaReferencePayload, ModelOptionProvider, ModelOptionsResult, NotificationClearPayload, NotificationShowPayload, PersistedTurn, PetGalleryResult, PetGenerateResult, PetThumbResult,
   PreviewClosePayload, PreviewOpenPayload, ProcessEntry, ProcessListResult, ProfilesConfigureResult, ProfilesCreateResult, ProfilesDescribeResult,
   PluginsManageResult, ProfilesGetAssetResult, ProjectsTreeResult, ProjectTreeLane, ProjectTreeNode, ProjectTreeRepo, ProjectTreeSession, RequestCancelPayload, RollbackCheckpoint,
-  RollbackDiffResult, RollbackListResult, RollbackRestoreResult, SecretRequestParams, SessionContextBreakdownResult, SessionControlDispatch,
+  RollbackDiffResult, RollbackListResult, RollbackRestoreResult, RuntimeDescribeResult, SecretRequestParams, SessionContextBreakdownResult, SessionControlDispatch,
   SessionControlSnapshot, SessionLiveInfo, SessionMutateResult, SessionStats, SessionTitlePayload, SessionUsagePayload, SideAgentCompletePayload,
   StatusUpdatePayload, StoredTranscriptResult, StoredTranscriptRow, StreamDeltaPayload, ToolsetsListResult,
   SubagentEventPayload, SudoRequestParams, TodoUpdatedPayload, ToolCompletePayload, ToolGeneratingPayload, ToolProgressPayload, ToolStartPayload, Usage,
@@ -725,6 +725,14 @@ export const parseObserved = (reply: DisplayObserveResult): { readonly ticket: s
     // Resolved against the gateway's origin, so only a plain path may name it: `//host/` would leave that origin with the ticket.
     if (!/^\/[\w.\-/]*$/.test(path) || path.startsWith('//')) throw new Unusable()
     return { ticket: p.str('ticket'), path, viewerId: p.str('viewer_id') }
+  })
+
+/** `runtime.describe` (gateway/session_controls.py:591-603). null: a reply whose `profile_id` or `session_create` is missing or malformed. */
+export const parseDescribed = (reply: unknown): { readonly home: string; readonly creation: { readonly sources: readonly string[]; readonly parameters: readonly string[] } } | null =>
+  usable(() => {
+    const described = fields<RuntimeDescribeResult>(reply)
+    const creation = fields<RuntimeDescribeResult['session_create']>(described.raw('session_create'))
+    return { home: described.str('profile_id'), creation: { sources: creation.strs('sources'), parameters: creation.strs('parameters') } }
   })
 
 export function parseSnapshot(reply: CanonicalSnapshot): Snapshot {

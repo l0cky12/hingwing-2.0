@@ -32,6 +32,29 @@ describe('the handshake', () => {
     expect(gateway.dials).toHaveLength(1)
   })
 
+  it('blocks on a runtime.describe reply with no session_create, and redials when asked', async () => {
+    const gateway = fakeGateway()
+    gateway.state.described = { instance_id: 'i', profile_id: 'p', authority_epoch: 1, capabilities: [] }
+    const unhandled: unknown[] = []
+    const hear = (reason: unknown) => void unhandled.push(reason)
+    process.on('unhandledRejection', hear)
+    try {
+      await gateway.clock.advance(120_000)
+      await new Promise(resolve => setImmediate(resolve))
+    } finally {
+      process.off('unhandledRejection', hear)
+    }
+    expect({ link: gateway.conn.link, closedByClient: gateway.last().closedByClient, dials: gateway.dials.length, unhandled: unhandled.map(String) }).toEqual({
+      link: { state: 'blocked', why: 'incompatible', message: "This version of Hermes doesn't work with Highwing." },
+      closedByClient: true,
+      dials: 1,
+      unhandled: []
+    })
+    gateway.conn.retryNow({ start: true })
+    await gateway.clock.advance(0)
+    expect(gateway.dials).toEqual([true, true])
+  })
+
   it('gives up on a socket that sends no gateway.ready within 10 s and redials', async () => {
     const gateway = fakeGateway()
     gateway.state.ready = null
