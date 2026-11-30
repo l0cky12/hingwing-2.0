@@ -2,6 +2,7 @@ import type { BotId } from '../domain/bots'
 import { CHECK_FAILURES, type SshFailure } from '../domain/reach'
 import type { BlockedWhy, Link, WaitingWhy } from '../domain/session'
 import type { CanonicalRpcMethods, ClientCapabilitiesResult, RpcMethods, ServerRequestMap, ServerRequestMethod } from './contract.generated'
+import { parseDescribed } from './parse'
 
 /**
  * What a socket's ticket lets it reach. `host`: every profile the gateway serves, chosen per frame
@@ -510,12 +511,12 @@ export function connect(
     if (!authority) return lost(socket, tooOld)
     try {
       const able = await request(socket, 'client.capabilities', { server_requests: true }) as Partial<ClientCapabilitiesResult> | null
-      const described = await request(socket, 'runtime.describe', {}) as CanonicalRpcMethods['runtime.describe']['result']
+      const described = parseDescribed(await request(socket, 'runtime.describe', {}))
       if (phase.at !== 'handshake' || phase.socket !== socket) return
+      if (described === null) return lost(socket, new DialError('incompatible'))
       phase.giveUp()
-      const { sources, parameters } = described.session_create
       const clarifyBatch = able?.canonical_clarify_batch === true
-      enter({ at: 'online', attempt: phase.attempt, socket, since: clock.now(), creation: { sources, parameters }, home: described.profile_id, clarifyBatch, heartbeat: beat(socket) })
+      enter({ at: 'online', attempt: phase.attempt, socket, since: clock.now(), creation: described.creation, home: described.home, clarifyBatch, heartbeat: beat(socket) })
       events.onOnline()
     } catch (error) {
       if (error instanceof RpcRefusal) lost(socket, tooOld)
