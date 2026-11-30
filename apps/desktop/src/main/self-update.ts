@@ -36,7 +36,9 @@ export function joinUpdate(status: UpdateStatus, download: Download): UpdateStat
 export interface Installer extends Feed<UpdateStatus> {
   /** Quits now, then installs the downloaded release and starts Highwing again. False unless the update is `ready`. */
   install(): boolean
-  /** Runs the installer of a `ready` release, once everything Highwing writes is on disk and it is about to exit. */
+  /** Notes the release that is `ready` as Highwing starts to quit, before its windows go and can no longer show one. */
+  holdForQuit(): void
+  /** Runs the installer of the release `holdForQuit` noted, if it is still `ready`, once everything Highwing writes is on disk. */
   installOnQuit(): void
 }
 
@@ -52,6 +54,7 @@ export function installUpdates(load: () => Promise<Updater>, checker: Feed<Updat
   let loaded: Updater | null = null
   let loading: Promise<Updater> | null = null
   let restart = false
+  let heldForQuit: string | null | undefined
   // electron-updater hands a second download the first one's promise, so a newer release waits for the older to end.
   let queue: Promise<unknown> = Promise.resolve()
   // electron-updater's own install on quit would run an installer the update no longer shows as ready.
@@ -103,8 +106,13 @@ export function installUpdates(load: () => Promise<Updater>, checker: Feed<Updat
       quit()
       return true
     },
+    holdForQuit: () => {
+      const { check } = status.get()
+      if (heldForQuit === undefined) heldForQuit = check.state === 'ready' ? check.version : null
+    },
     installOnQuit: () => {
-      if (status.get().check.state === 'ready') loaded?.install(true, restart)
+      const { check } = status.get()
+      if (check.state === 'ready' && heldForQuit !== undefined && check.version === heldForQuit) loaded?.install(true, restart)
     }
   }
 }

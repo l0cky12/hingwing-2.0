@@ -22,9 +22,13 @@ export const PAGE_SCHEME = 'highwing-page'
  */
 const SHARE = /^[\\/]{2}(?![\\/])/
 
-export const urlPathOf = (path: string): string =>
+export const urlPathOf = (path: string): string => {
   // A URL host is lowercased, and a share's server name is kept as written, so a share path rides whole as `//server/share/a.html`.
-  SHARE.test(path) ? `/${path.slice(1).split(/[\\/]/).map(encodeURIComponent).join('/')}` : pathToFileURL(path, { windows: !isPosixPath(path) }).pathname
+  if (SHARE.test(path)) return `/${path.slice(1).split(/[\\/]/).map(encodeURIComponent).join('/')}`
+  const { pathname } = pathToFileURL(path, { windows: !isPosixPath(path) })
+  // A POSIX folder may be named like a drive. Its colon is escaped, so `/c:/a.html` does not read back as `C:\a.html`.
+  return isPosixPath(path) ? pathname.replace(/^\/([a-z]):/i, '/$1%3A') : pathname
+}
 
 export const pageUrlOf = (path: string): string => `${PAGE_SCHEME}://file${urlPathOf(path)}`
 

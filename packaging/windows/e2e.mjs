@@ -225,7 +225,7 @@ try {
 
   offered = { version: C, output: c.output }
   const quitting = await launch(exe, 'windows-update-quit.log', checkingFeed)
-  provedEqual(await quitting.app.evaluate(({ app }) => app.getVersion()), B, 'the restarted app runs the version Restart to update installed')
+  provedEqual(await quitting.app.evaluate(({ app }) => app.getVersion()), B, 'Highwing launched again runs the version Restart to update installed')
   await readyNotice(quitting, C)
   console.log(`ok: the release check found ${C} and the notice says it is ready`)
   await quitByClosingWindow(quitting)

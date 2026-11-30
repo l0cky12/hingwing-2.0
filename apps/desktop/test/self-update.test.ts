@@ -46,7 +46,11 @@ function harness({ on = true, found = '0.2.0' } = {}) {
   const installer = installUpdates(load, checker, enabled, () => void quits++)
   const shown = () => installer.get().check
   const settled = () => new Promise(resolve => setTimeout(resolve, 0))
-  return { enabled, checker, updater, load, installer, shown, downloads, installs, feedNames, settled, quits: () => quits }
+  const quit = () => {
+    installer.holdForQuit()
+    installer.installOnQuit()
+  }
+  return { enabled, checker, updater, load, installer, shown, downloads, installs, feedNames, settled, quit, quits: () => quits }
 }
 
 const readyWith = async (h: ReturnType<typeof harness>, release = V2) => {
@@ -70,12 +74,21 @@ describe('installing updates on the installer way', () => {
     h.checker.set(status(available(V2)))
     expect(h.shown()).toEqual(available(V2))
     await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
-    h.installer.installOnQuit()
-    expect(h.installs, 'nothing installs while the download runs').toEqual([])
     h.downloads[0]!.resolve()
     await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'ready', ...V2 }))
-    h.installer.installOnQuit()
+    h.quit()
     expect(h.installs, 'silently, without starting Highwing again').toEqual([[true, false]])
+  })
+
+  it('installs nothing on quit for a download that ends after Highwing started to quit', async () => {
+    const h = harness()
+    h.checker.set(status(available(V2)))
+    await vi.waitFor(() => expect(h.downloads).toHaveLength(1))
+    h.installer.holdForQuit()
+    h.downloads[0]!.resolve()
+    await vi.waitFor(() => expect(h.shown().state).toBe('ready'))
+    h.quit()
+    expect(h.installs, 'the windows were gone before it was ready, so no one saw it').toEqual([])
   })
 
   it("keeps electron-updater's own install on quit and prerelease choice off", async () => {
@@ -130,16 +143,16 @@ describe('installing updates on the installer way', () => {
     h.checker.set(status({ state: 'off' }))
     expect(h.shown()).toEqual({ state: 'off' })
     expect(h.installer.install(), 'Restart to update does nothing while the switch is off').toBe(false)
-    h.installer.installOnQuit()
+    h.quit()
     expect(h.installs, 'quitting with the switch off installs nothing').toEqual([])
     h.enabled.set(true)
     h.checker.set(status({ state: 'checking' }))
-    h.installer.installOnQuit()
+    h.quit()
     expect(h.installs, 'quitting while the check runs again installs nothing').toEqual([])
     h.checker.set(status(available(V2)))
     expect(h.shown(), 'not ready until the updater has the download again').toEqual(available(V2))
     await vi.waitFor(() => expect(h.downloads).toHaveLength(2))
-    h.installer.installOnQuit()
+    h.quit()
     expect(h.installs).toEqual([])
   })
 
@@ -150,7 +163,7 @@ describe('installing updates on the installer way', () => {
     expect(h.shown().state, 'still ready while the check runs').toBe('ready')
     h.checker.set(status({ state: 'current' }))
     expect(h.shown()).toEqual({ state: 'current' })
-    h.installer.installOnQuit()
+    h.quit()
     expect(h.installer.install()).toBe(false)
     expect(h.installs).toEqual([])
   })
@@ -166,7 +179,7 @@ describe('installing updates on the installer way', () => {
     h.enabled.set(true)
     h.checker.set(status({ state: 'checking' }))
     expect(h.shown()).toEqual({ state: 'checking' })
-    h.installer.installOnQuit()
+    h.quit()
     expect(h.installs).toEqual([])
   })
 
@@ -201,7 +214,7 @@ describe('installing updates on the installer way', () => {
     h.downloads[0]!.resolve()
     await vi.waitFor(() => expect(h.downloads).toHaveLength(2))
     expect(h.shown(), 'the older download is not shown as the newer release').toEqual(available(V3))
-    h.installer.installOnQuit()
+    h.quit()
     expect(h.installs).toEqual([])
     h.downloads[1]!.resolve()
     await vi.waitFor(() => expect(h.shown()).toEqual({ state: 'ready', ...V3 }))
@@ -218,7 +231,7 @@ describe('installing updates on the installer way', () => {
     expect(h.installer.install()).toBe(true)
     expect(h.quits(), 'Restart to update quits the way a user does').toBe(1)
     expect(h.installs, 'the installer waits until everything is written and Highwing exits').toEqual([])
-    h.installer.installOnQuit()
+    h.quit()
     expect(h.installs).toEqual([[true, true]])
   })
 })

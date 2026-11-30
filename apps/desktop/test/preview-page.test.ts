@@ -207,6 +207,10 @@ describe('a file page', () => {
     expect(pathOfPageUrl('file:///tmp/site/index.html')).toBeNull()
   })
 
+  it('reads a POSIX folder named like a drive back as that POSIX path', () => {
+    expect(pathOfPageUrl(pageUrlOf('/c:/site/index.html'))).toBe('/c:/site/index.html')
+  })
+
   it('does the same for a path from a Windows drive, on any computer', () => {
     expect(pageUrlOf('C:\\Users\\rae\\my site\\index.html')).toBe('highwing-page://file/C:/Users/rae/my%20site/index.html')
     expect(pathOfPageUrl(pageUrlOf('C:\\Users\\rae\\my site\\index.html'))).toBe('C:\\Users\\rae\\my site\\index.html')

@@ -42,11 +42,13 @@ describe('openablePath', () => {
     expect(openablePath(edited('\\reports\\index.html', null), '\\reports\\index.html')).toBeNull()
     expect(openablePath(edited('notes.md', '\\work'), 'notes.md'), 'a working folder with no drive names no folder').toBeNull()
     expect(openablePath(edited('\\\\nas', null), '\\\\nas'), 'a server with no share names no file').toBeNull()
+    expect(openablePath(edited('\\\\NAS', 'C:\\work'), '\\\\NAS'), 'nor a folder on the working folder\'s drive').toBeNull()
   })
 
   it('opens a Windows path a step named with the other slash', () => {
     expect(openablePath(edited('C:/work/report.html', null), 'C:\\work\\report.html')).toBe('C:\\work\\report.html')
     expect(openablePath(edited('/srv/report.html', null), '/srv/./report.html'), 'a POSIX path is matched as written').toBeNull()
+    expect(openablePath(edited('reports\\summary.html', '/home/rae'), 'reports/summary.html'), 'a backslash is part of a POSIX file name').toBeNull()
   })
 
   it.each([['no working folder', null], ['a relative working folder', 'work']])('refuses a relative path with %s', (_, cwd) => {

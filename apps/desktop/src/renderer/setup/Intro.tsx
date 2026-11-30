@@ -2,6 +2,7 @@ import type { Target } from '@highwing/hermes/domain'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { introSteps } from '../../intro'
 import { Bar } from '../chrome/Chrome'
+import { UpdateNotice } from '../chrome/UpdateNotice'
 import { run } from '../store'
 
 export function Intro({ target }: { readonly target: Target }) {
@@ -21,6 +22,7 @@ export function Intro({ target }: { readonly target: Target }) {
   return (
     <div className="screen" onKeyDown={onKeyDown}>
       <Bar where="Connection" />
+      <UpdateNotice />
       <main>
         <div className={step === 0 ? 'setup saved' : 'setup'} role="region" aria-label="Intro">
           <h2>{step === 0 && <span className="glyph" />}{current.title}</h2>

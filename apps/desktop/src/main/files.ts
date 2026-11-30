@@ -19,12 +19,12 @@ export function* itemsOf(session: Session): Iterable<Item> {
   if (session.run.state === 'running') yield* session.run.turn.items
 }
 
-// Windows takes either slash, so a file URL's path can name a step's file in the other spelling.
-const sameFile = (a: string, b: string) => a === b || (!isPosixPath(a) && !isPosixPath(b) && win32.normalize(a) === win32.normalize(b))
+// Windows takes either slash, so a file URL's path can name a step's file in the other spelling. POSIX matches as written.
+const sameFile = (rules: PlatformPath, a: string, b: string) => a === b || (rules === win32 && win32.normalize(a) === win32.normalize(b))
 
-const stepNamed = (session: Session, path: string) => {
+const stepNamed = (session: Session, path: string, rules: PlatformPath) => {
   for (const item of itemsOf(session)) {
-    if (item.kind === 'tool' && item.status.s === 'done' && item.status.diffs.some(diff => sameFile(diff.path, path))) return true
+    if (item.kind === 'tool' && item.status.s === 'done' && item.status.diffs.some(diff => sameFile(rules, diff.path, path))) return true
   }
   return false
 }
@@ -37,10 +37,13 @@ const rulesOf = (session: Session, path: string): PlatformPath => (isPosixPath(s
 
 /** The whole path on the Hermes machine of a file a finished step named, as that machine writes it. null: no step named it, or nothing says where it is. */
 export function openablePath(session: Session, path: string): string | null {
-  if ((URL_SCHEME.test(path) && !isDrivePath(path)) || !stepNamed(session, path)) return null
+  if (URL_SCHEME.test(path) && !isDrivePath(path)) return null
   const rules = rulesOf(session, path)
+  if (!stepNamed(session, path, rules)) return null
   const whole = rules === win32 ? isWholeWindowsPath : posix.isAbsolute
   if (whole(path)) return rules.normalize(path)
+  // Two slashes start a share, so one that names no share is no file, not a folder of the working folder's drive.
+  if (rules === win32 && /^[\\/]{2}/.test(path)) return null
   // A relative path, or a Windows one from the root of a drive it does not name, is in the working folder or on its drive.
   return session.cwd !== null && whole(session.cwd) ? rules.resolve(session.cwd, path) : null
 }
