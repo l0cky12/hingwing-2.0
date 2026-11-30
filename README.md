@@ -100,7 +100,7 @@ To connect to Hermes on another machine, Highwing needs `ssh` and, for a tailnet
 
 ### Updates and removal
 
-Highwing checks the repository's releases when it starts and every 4 hours. It downloads a new version in the background and installs it the next time you quit Highwing. The new version runs the next time you start Highwing.
+Highwing checks the repository's releases when it starts and every 6 hours. When a release is newer than the version you run, Highwing downloads it in the background, and a banner shows its version and what changed. When the download is done, the banner says the update is ready. The update installs the next time you quit Highwing, and the new version runs the next time you start Highwing. To install it now, select **Restart to update** in the banner. To turn updates off, open **Settings**, choose **About**, and turn off **Check for updates**. Highwing then downloads and installs nothing.
 
 To remove Highwing, open **Settings**, then **Apps**, then **Installed apps**. Select **Highwing**, then **Uninstall**. Your saved connection stays in `%APPDATA%\Highwing`. Delete that folder to remove it.
 
