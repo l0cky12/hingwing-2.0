@@ -148,6 +148,21 @@ export type LinkPreviewsCommand = { readonly do: 'setLinkPreviews'; readonly lin
 /** Whether the screen view opens by itself when the open chat's bot starts using its screen. Off until the user turns it on. Owned by Electron main and kept on disk. */
 export type FollowScreenCommand = { readonly do: 'setFollowScreen'; readonly followScreen: boolean }
 
+/** Whether Highwing asks GitHub, at launch and every few hours, if a newer release is out. On until the user turns it off. Owned by Electron main and kept on disk. */
+export type UpdateCheckCommand = { readonly do: 'setUpdateCheck'; readonly updateCheck: boolean }
+/** Asks again now, whether or not the last answer is old. Does nothing while the switch is off. */
+export type CheckUpdateCommand = { readonly do: 'checkUpdate' }
+
+/** What the last look for a newer release found. `version` of `current` is the running one, and of `available` the newer one. */
+export type UpdateCheck =
+  | { readonly state: 'off' }
+  | { readonly state: 'checking' }
+  | { readonly state: 'current'; readonly version: string; readonly checkedAt: number }
+  | { readonly state: 'available'; readonly version: string; readonly notes: string; readonly url: string; readonly checkedAt: number }
+  | { readonly state: 'failed'; readonly problem: 'offline' | 'rate-limited' | 'unreadable'; readonly checkedAt: number }
+/** The `update` topic: the version running now, which Settings shows even before Hermes is connected, and the last check. */
+export interface UpdateStatus { readonly running: string; readonly check: UpdateCheck }
+
 /** The chats the user snoozed, each to the time it comes back, in epoch ms. Owned by Electron main and kept on disk. */
 export type Snoozes = { readonly [id: SessionId]: number }
 /** `until` null wakes the chat. */
@@ -261,7 +276,7 @@ export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId
 /** Opens the chat in its own window, or brings forward the window it already has. */
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -271,7 +286,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -310,6 +325,7 @@ export interface AppTopics {
   readonly spellCheck: boolean
   readonly linkPreviews: boolean
   readonly followScreen: boolean
+  readonly update: UpdateStatus
   readonly snoozes: Snoozes
   readonly notices: Notices
   readonly sounds: Sounds
@@ -324,7 +340,7 @@ export interface AppTopics {
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -1113,6 +1129,8 @@ export const validators: Validators = {
   setShowWork: raw => (isShowWork(raw.showWork) ? { do: 'setShowWork', showWork: raw.showWork } : null),
   setSpellCheck: raw => (typeof raw.spellCheck === 'boolean' ? { do: 'setSpellCheck', spellCheck: raw.spellCheck } : null),
   setLinkPreviews: raw => (typeof raw.linkPreviews === 'boolean' ? { do: 'setLinkPreviews', linkPreviews: raw.linkPreviews } : null),
+  setUpdateCheck: raw => (typeof raw.updateCheck === 'boolean' ? { do: 'setUpdateCheck', updateCheck: raw.updateCheck } : null),
+  checkUpdate: () => ({ do: 'checkUpdate' }),
   setFollowScreen: raw => (typeof raw.followScreen === 'boolean' ? { do: 'setFollowScreen', followScreen: raw.followScreen } : null),
   snooze: raw => {
     const sessionId = sessionIdOf(raw)
