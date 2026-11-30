@@ -191,7 +191,7 @@ export function wireSocket(transport: { send(text: string): void; close(): void 
 /** A close before the socket opened: 4403 is the gateway's refusal and 1013 its drain (Hermes's `gateway/run_api.py:486-534`). */
 const CLOSE_KINDS: Readonly<Record<number, Why>> = { 4403: 'refused', 1013: 'draining' }
 
-export function dialWith(mint: Mint): Dialer {
+export function dialWith(mint: Mint, clock: Clock = systemClock): Dialer {
   return async ({ start }) => {
     const { url, protocols, reach, sibling = async path => new URL(path, url).href } = await mint({ start })
     return new Promise<WireSocket>((resolve, reject) => {
@@ -199,7 +199,13 @@ export function dialWith(mint: Mint): Dialer {
       const ws = new WebSocket(url, [...protocols])
       const wire = wireSocket({ send: text => ws.send(text), close: () => ws.close() }, reach, sibling)
       let open = false
+      // Node's WebSocket waits 300 s for an upgrade that a peer accepted and never answered.
+      const unanswered = clock.setTimeout(() => {
+        ws.close()
+        reject(new DialError('dropped'))
+      }, HANDSHAKE_MS)
       ws.addEventListener('open', () => {
+        unanswered()
         if (ws.protocol !== GATEWAY_PROTOCOL) {
           ws.close()
           return reject(new DialError('incompatible'))
@@ -211,11 +217,13 @@ export function dialWith(mint: Mint): Dialer {
         if (typeof event.data === 'string') wire.text(event.data)
       })
       ws.addEventListener('close', event => {
+        unanswered()
         if (open) wire.closed(event.code, event.reason)
         else reject(new DialError(CLOSE_KINDS[event.code] ?? 'dropped'))
       })
       // Node 22's WebSocket fires `error` and never `close` when a dial fails, so `close` alone would leave the dial pending.
       ws.addEventListener('error', () => {
+        unanswered()
         if (!open) reject(new DialError('dropped'))
       })
     })
