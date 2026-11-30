@@ -7,6 +7,7 @@ import { epochOf, type Accent, type Mode, type SidebarWidth, type Theme } from '
 import { BotPicker } from './bots/BotPicker'
 import { BotsSidebar } from './bots/Bots'
 import { useRetryPicturesOnceOnline } from './bots/pictures'
+import { HideChatListButton, useChatListHidden, useChatListKey } from './chats/ChatListToggle'
 import { ChatsSidebar, DraftSweep } from './chats/Chats'
 import { Chat } from './chat/Chat'
 import { TypesetMath } from './chat/text'
@@ -229,13 +230,15 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
   const computer = useComputerShown() && !covered ? screen ?? null : null
   const paned = (preview?.state === 'open' || computer !== null) && !covered
   const compact = mode === 'bots' && width === 'compact'
+  const listHidden = useChatListHidden(mode)
+  useChatListKey(mode, listHidden, root)
   // Settings floats over the window, which stays mounted and inert, so the chat keeps its scroll and draft.
   // The sheet sits outside the window because Ctrl+/ can open it over Settings, and a dialog in an inert window is inert.
   return (
     <>
-      <div ref={root} className="window" hidden={hidden} inert={settings !== null} data-preview={paned ? (computer === null && preview?.state === 'open' ? preview.layout : 'beside') : undefined} data-compact={compact || undefined}>
+      <div ref={root} className="window" hidden={hidden} inert={settings !== null} data-preview={paned ? (computer === null && preview?.state === 'open' ? preview.layout : 'beside') : undefined} data-compact={compact || undefined} data-list={mode === 'chats' ? (listHidden ? 'hidden' : 'shown') : undefined}>
         {mode === 'bots' && <BotsSidebar head={<NewChatButton />} compact={compact} foot={foot} />}
-        {mode === 'chats' && <ChatsSidebar head={<><SearchField onSearch={onSearch} /><NewChatButton /><BotPicker /></>} foot={foot} />}
+        {mode === 'chats' && <ChatsSidebar head={<><SearchField onSearch={onSearch} /><NewChatButton /><BotPicker /><HideChatListButton /></>} foot={foot} hidden={listHidden} />}
         <div key="screen" ref={chat} className="screen" hidden={aside !== null && settings === null}>
           <ChatScreen target={target} />
         </div>
@@ -280,12 +283,13 @@ export function App() {
   const theme = useTopic('theme')
   const accent = useTopic('accent')
   const width = useTopic('sidebarWidth')
+  const list = useTopic('chatList')
   const intro = useTopic('intro')
   const appearance = useTopic('appearance')
   useAppearance(appearance)
   const [palette, setPalette] = useState<Opened | null>(null)
   const search = useCallback(() => setPalette(held => held ?? paletteFrom(document.activeElement)), [])
-  if (setup === undefined || mode === undefined || theme === undefined || accent === undefined || width === undefined || intro === undefined || appearance === undefined) return null
+  if (setup === undefined || mode === undefined || theme === undefined || accent === undefined || width === undefined || list === undefined || intro === undefined || appearance === undefined) return null
   const screen = screenOf(setup)
   const live = setup.at === 'pinned' ? null : setup.live
   const cover = introInFront(setup, intro)

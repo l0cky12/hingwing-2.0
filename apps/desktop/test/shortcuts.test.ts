@@ -116,6 +116,13 @@ describe('capsOf', () => {
   it('marks the group chat shortcut as bot mode only', () => {
     expect(byId('newGroup').when).toBe('botMode')
   })
+
+  it('names what Ctrl+B does in each mode, with one row for the key', () => {
+    const row = byId('compactSidebar')
+    expect(row.label).toBe('Compact the sidebar (bot mode) or hide the chat list (chat mode)')
+    expect(row.when).toBe('anywhere')
+    expect(capsOf(row, false)).toEqual(['Ctrl', 'B'])
+  })
 })
 
 describe('a person’s own bindings', () => {

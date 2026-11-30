@@ -6,6 +6,7 @@ import { inFront, modalOpen } from '../shortcuts'
 import { Avatar } from '../bots/Avatar'
 import { BotPanel, useBotPanel } from '../bots/BotPanel'
 import { botIn } from '../bots/roster-view'
+import { ShowChatListButton } from '../chats/ChatListToggle'
 import { openChatName } from '../chats/chat-list'
 import { GroupMembers } from '../groups/GroupThread'
 import { faceOf } from '../groups/group-rows'
@@ -17,11 +18,12 @@ import { run, useTopic } from '../store'
 
 /**
  * The bar every screen has. `children` is what the screen puts at its right end.
- * `shown` draws `where` with controls in it, and the heading keeps `where` as its name.
+ * `shown` draws `where` with controls in it, and the heading keeps `where` as its name. `lead` is what the screen puts at its left end.
  */
-export function Bar({ where, shown, children, ref }: { readonly where: string | null; readonly shown?: ReactNode; readonly children?: ReactNode; readonly ref?: Ref<HTMLElement> }) {
+export function Bar({ where, shown, lead, children, ref }: { readonly where: string | null; readonly shown?: ReactNode; readonly lead?: ReactNode; readonly children?: ReactNode; readonly ref?: Ref<HTMLElement> }) {
   return (
     <header ref={ref} className="bar">
+      {lead}
       <h1 aria-label={shown === undefined || where === null ? undefined : `Hermes ${where}`}>
         <span className="brand">Hermes</span>{where === null ? null : <> {shown ?? where}</>}
       </h1>
@@ -78,11 +80,12 @@ interface ChatBarProps {
   readonly shown: Shown | null
   readonly group: { readonly name: string } | null
   readonly target: Target | null
+  readonly lead?: ReactNode
   readonly children?: ReactNode
 }
 
 /** The bar over a chat: its bot's pill, which opens the bot's details, the chat's title, and the Hermes machine. */
-export function ChatBar({ bar, shown, group, target, children }: ChatBarProps) {
+export function ChatBar({ bar, shown, group, target, lead, children }: ChatBarProps) {
   const { bot, name, title } = useChatName(shown)
   const { panel, open, close } = useBotPanel()
   const pill = group === null ? bot : null
@@ -105,7 +108,7 @@ export function ChatBar({ bar, shown, group, target, children }: ChatBarProps) {
   )
   return (
     <>
-      <Bar ref={bar} where={where === '' ? null : where} shown={pilled}>{children}</Bar>
+      <Bar ref={bar} where={where === '' ? null : where} shown={pilled} lead={lead}>{children}</Bar>
       <BotPanel panel={panel} current={bot} onClose={close} />
     </>
   )
@@ -127,7 +130,7 @@ export function TopBar({ target }: { readonly target: Target | null }) {
   const shown = shownChat(useTopic('open'))
   const group = useOpenGroup()
   return (
-    <ChatBar bar={bar} shown={shown} group={group} target={target}>
+    <ChatBar bar={bar} shown={shown} group={group} target={target} lead={<ShowChatListButton />}>
       {group === null ? <>{poppable(shown) && <PopOutButton shown={shown} />}<NewChatButton /></> : <GroupMembers faces={group.faces} />}
     </ChatBar>
   )
