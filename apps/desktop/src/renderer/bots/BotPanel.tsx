@@ -48,10 +48,12 @@ const ROUTINE_CALLS: Pick<RoutinesProps, 'onList' | 'onControl' | 'onRuns' | 'on
 
 const readMemory = (bot: Bot['id']) => window.highwing.botMemory(bot)
 
-const LIBRARY_CALLS: Pick<LibraryProps, 'onRead' | 'onPreview' | 'onSave'> = {
+const LIBRARY_CALLS: Pick<LibraryProps, 'onRead' | 'onPreview' | 'onSave' | 'onPin' | 'onShelve'> = {
   onRead: (bot, step) => run({ do: 'readLibrary', bot, step }),
   onPreview: (bot, id) => run({ do: 'previewLibraryItem', bot, id }),
-  onSave: (bot, id) => run({ do: 'saveLibraryItem', bot, id })
+  onSave: (bot, id) => run({ do: 'saveLibraryItem', bot, id }),
+  onPin: (bot, id, pin) => run({ do: 'pinLibraryItem', bot, id, pin }),
+  onShelve: (bot, shelf) => run({ do: 'shelveLibrary', bot, shelf })
 }
 
 type Panel =

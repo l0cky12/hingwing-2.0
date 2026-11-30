@@ -38,6 +38,7 @@ vi.mock('../src/renderer/store', () => {
     if (command.do === 'editBot' && seen.edited !== null) return seen.edited
     if (command.do === 'createBot' && seen.created !== null) return seen.created
     if (command.do === 'saveLibraryItem') return seen.saves.shift() ?? { ok: true, value: '/home/u/Downloads/notes.md' }
+    if (command.do === 'pinLibraryItem') return { ok: true, value: { shelf: 'all', pins: [] } }
     if (command.do === 'drawBotPicture' && seen.drew !== null) return seen.drew
     if (command.do === 'pets' && seen.pets !== null) return seen.pets
     if (command.do === 'sketchBotPets' && seen.sketched !== null) return seen.sketched
@@ -188,13 +189,13 @@ describe("the open bot's profile panel", () => {
 })
 
 describe("the open bot's Library tab", () => {
-  const ROW = { id: 'hermes:/home/rae/notes.md', type: 'File', name: 'notes.md', when: 'Today 14:05', saves: true }
+  const ROW = { id: 'hermes:/home/rae/notes.md', type: 'File', name: 'notes.md', when: 'Today 14:05', saves: true, pinned: false }
   const opened = async () => {
     button('Details for Rae')!.props.onClick!()
     await settle()
     screen().find(({ type, props }) => type === 'button' && props['role'] === 'tab' && textOf(props.children) === 'Library')!.props.onClick!()
   }
-  const list = () => screen().find(({ type }) => type === 'LibraryList')!.props as unknown as { onOpen: (row: typeof ROW) => void; onSave: (row: typeof ROW) => void }
+  const list = () => screen().find(({ type }) => type === 'LibraryList')!.props as unknown as { onOpen: (row: typeof ROW) => void; onSave: (row: typeof ROW) => void; onPin: (row: typeof ROW) => void; onShelf: (shelf: string) => void }
 
   it('shows the Library under its own tab, with the Details form hidden and a Close of its own', async () => {
     await opened()
@@ -219,6 +220,19 @@ describe("the open bot's Library tab", () => {
     await settle()
     expect(seen.commands.at(-1)).toEqual({ do: 'previewLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' })
     expect(button('Upload picture'), 'the panel closed, so the pane is in view').toBeUndefined()
+  })
+
+  it('asks main to pin an unpinned item and unpin a pinned one by its id, and to keep the chosen chip for this bot', async () => {
+    await opened()
+    list().onPin(ROW)
+    await settle()
+    expect(seen.commands.at(-1)).toEqual({ do: 'pinLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md', pin: true })
+    list().onPin({ ...ROW, pinned: true })
+    await settle()
+    expect(seen.commands.at(-1)).toEqual({ do: 'pinLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md', pin: false })
+    list().onShelf('pages')
+    await settle()
+    expect(seen.commands.at(-1)).toEqual({ do: 'shelveLibrary', bot: 'rae', shelf: 'pages' })
   })
 
   it("drops what the last save said once the next one starts, so an old refusal doesn't stay on screen", async () => {

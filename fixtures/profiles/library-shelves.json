@@ -1,0 +1,516 @@
+{
+  "profiles": [
+    {
+      "name": "default",
+      "path": "/tmp/hermes-proto-home",
+      "is_default": true,
+      "model": null,
+      "provider": null,
+      "description": "",
+      "display_name": "",
+      "skill_count": 0,
+      "previous_names": [],
+      "last_session": null,
+      "worker_session": null,
+      "canonical_session": null,
+      "ui_meta_revisions": {
+        "hermes-bots": 2
+      },
+      "ui_meta": {
+        "hermes-bots": {
+          "title": "Emu",
+          "color": "#f5f5f4",
+          "shape": "blobatar::round",
+          "created": 1793000000000
+        }
+      },
+      "has_avatar": false
+    },
+    {
+      "name": "dr-eggbot",
+      "path": "/tmp/hermes-proto-home/profiles/dr-eggbot",
+      "is_default": false,
+      "model": null,
+      "provider": null,
+      "description": "",
+      "display_name": "",
+      "skill_count": 0,
+      "previous_names": [],
+      "last_session": null,
+      "worker_session": null,
+      "canonical_session": {
+        "id": "local-0000",
+        "resolved_id": "local-0000",
+        "root_title": "Bot Chat",
+        "title": "Bot Chat",
+        "preview": "the SOUL.md is the same thi",
+        "started_at": 1795164600,
+        "last_active": 1795251000,
+        "message_count": 12
+      },
+      "ui_meta_revisions": {
+        "hermes-bots": 2
+      },
+      "ui_meta": {
+        "hermes-bots": {
+          "title": "dr eggbot",
+          "sectionId": "sec-mh2k9x1a-4f8qz",
+          "sectionName": "New section",
+          "color": "#f43f5e",
+          "shape": "blobatar::organic",
+          "created": 1793000000000
+        }
+      },
+      "has_avatar": false
+    },
+    {
+      "name": "rae",
+      "path": "/tmp/hermes-proto-home/profiles/rae",
+      "is_default": false,
+      "model": null,
+      "provider": null,
+      "description": "Writes the weekly report",
+      "display_name": "",
+      "skill_count": 0,
+      "previous_names": [],
+      "last_session": null,
+      "worker_session": null,
+      "canonical_session": {
+        "id": "local-0007",
+        "resolved_id": "local-0007",
+        "root_title": "Bot Chat",
+        "title": "Bot Chat",
+        "preview": "The weekly report is ready",
+        "started_at": 1795164000,
+        "last_active": 1795250400,
+        "message_count": 4
+      },
+      "ui_meta_revisions": {
+        "hermes-bots": 2
+      },
+      "ui_meta": {
+        "hermes-bots": {
+          "title": "Rae",
+          "sectionId": "sec-mh2k9x1a-4f8qz",
+          "sectionName": "New section",
+          "color": "#0ea5e9",
+          "shape": "blobatar::round",
+          "created": 1793000000000
+        }
+      },
+      "has_avatar": false
+    },
+    {
+      "name": "research",
+      "path": "/tmp/hermes-proto-home/profiles/research",
+      "is_default": false,
+      "model": null,
+      "provider": null,
+      "description": "",
+      "display_name": "",
+      "skill_count": 0,
+      "previous_names": [],
+      "last_session": null,
+      "worker_session": null,
+      "canonical_session": {
+        "id": "local-0001",
+        "resolved_id": "local-0001",
+        "root_title": "Bot Chat",
+        "title": "Bot Chat",
+        "preview": "In Let's talk about QAing your",
+        "started_at": 1795164000,
+        "last_active": 1795250400,
+        "message_count": 12
+      },
+      "ui_meta_revisions": {
+        "hermes-bots": 2
+      },
+      "ui_meta": {
+        "hermes-bots": {
+          "title": "Research",
+          "color": "#ef4444",
+          "shape": "blobatar::cloud",
+          "created": 1793000000000
+        }
+      },
+      "has_avatar": false
+    },
+    {
+      "name": "timothy",
+      "path": "/tmp/hermes-proto-home/profiles/timothy",
+      "is_default": false,
+      "model": null,
+      "provider": null,
+      "description": "",
+      "display_name": "",
+      "skill_count": 0,
+      "previous_names": [],
+      "last_session": null,
+      "worker_session": null,
+      "canonical_session": {
+        "id": "local-0002",
+        "resolved_id": "local-0002",
+        "root_title": "Bot Chat",
+        "title": "Bot Chat",
+        "preview": "Should I start building Launch",
+        "started_at": 1795163400,
+        "last_active": 1795249800,
+        "message_count": 12
+      },
+      "ui_meta_revisions": {
+        "hermes-bots": 2
+      },
+      "ui_meta": {
+        "hermes-bots": {
+          "title": "Timothy \u00b7 CEO",
+          "color": "#8b5cf6",
+          "shape": "blobatar::sun",
+          "created": 1793000000000
+        }
+      },
+      "has_avatar": false
+    },
+    {
+      "name": "hermes-dev",
+      "path": "/tmp/hermes-proto-home/profiles/hermes-dev",
+      "is_default": false,
+      "model": null,
+      "provider": null,
+      "description": "",
+      "display_name": "",
+      "skill_count": 0,
+      "previous_names": [],
+      "last_session": {
+        "id": "local-0003",
+        "resolved_id": "local-0003",
+        "title": "Use cases",
+        "preview": "Use case 6 is the video's \"aut",
+        "started_at": 1795162800,
+        "last_active": 1795249200,
+        "message_count": 12
+      },
+      "worker_session": null,
+      "canonical_session": null,
+      "ui_meta_revisions": {
+        "hermes-bots": 2
+      },
+      "ui_meta": {
+        "hermes-bots": {
+          "title": "Hermes",
+          "color": "#f97316",
+          "shape": "blobatar::boxy",
+          "created": 1793000000000
+        }
+      },
+      "has_avatar": false
+    },
+    {
+      "name": "highwing",
+      "path": "/tmp/hermes-proto-home/profiles/highwing",
+      "is_default": false,
+      "model": null,
+      "provider": null,
+      "description": "",
+      "display_name": "",
+      "skill_count": 0,
+      "previous_names": [],
+      "last_session": null,
+      "worker_session": null,
+      "canonical_session": {
+        "id": "local-0004",
+        "resolved_id": "local-0004",
+        "root_title": "Bot Chat",
+        "title": "Bot Chat",
+        "preview": "The step 1 plan is ready in the",
+        "started_at": 1795162200,
+        "last_active": 1795248600,
+        "message_count": 12
+      },
+      "ui_meta_revisions": {
+        "hermes-bots": 2
+      },
+      "ui_meta": {
+        "hermes-bots": {
+          "title": "highwing",
+          "color": "#22c55e",
+          "shape": "blobatar::hexagon",
+          "created": 1793000000000
+        }
+      },
+      "has_avatar": false
+    }
+  ],
+  "bot_mode_protocol": true,
+  "install_id": "fixture",
+  "souls": {
+    "rae": "You write short, plain reports for the team."
+  },
+  "chats": {
+    "rae": [
+      {
+        "id": "local-0301",
+        "title": "Weekly report",
+        "last_active": 1795337700,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Write this week's report, and draw the sales chart.",
+            "timestamp": 1795337400
+          },
+          {
+            "role": "tool",
+            "name": "write_file",
+            "args": {
+              "path": "/tmp/highwing-library/notes.md"
+            },
+            "content": "{\"bytes_written\": 61, \"dirs_created\": false, \"resolved_path\": \"/tmp/highwing-library/notes.md\", \"files_modified\": [\"/tmp/highwing-library/notes.md\"]}"
+          },
+          {
+            "role": "tool",
+            "name": "write_file",
+            "args": {
+              "path": "chart.svg"
+            },
+            "content": "{\"bytes_written\": 212, \"dirs_created\": false, \"resolved_path\": \"/tmp/highwing-library/chart.svg\", \"files_modified\": [\"/tmp/highwing-library/chart.svg\"]}"
+          },
+          {
+            "role": "tool",
+            "name": "write_file",
+            "args": {
+              "path": "/tmp/highwing-library/draft.md"
+            },
+            "content": "{\"error\": \"Permission denied: /tmp/highwing-library/draft.md\", \"resolved_path\": \"/tmp/highwing-library/draft.md\"}"
+          },
+          {
+            "role": "assistant",
+            "text": "The report is in notes.md and the chart in chart.svg. Last week looked like this: ![Sales by week](https://example.com/sales.png) The numbers come from the [source data](https://example.com/data).",
+            "timestamp": 1795337700
+          }
+        ]
+      },
+      {
+        "id": "local-0302",
+        "title": "Notes",
+        "last_active": 1795250700,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Start a notes file for the report.",
+            "timestamp": 1795250400
+          },
+          {
+            "role": "tool",
+            "name": "patch",
+            "args": {
+              "path": "/tmp/highwing-library/notes.md"
+            },
+            "content": "{\"success\": true, \"diff\": \"+# Weekly report\\n\", \"files_modified\": [\"/tmp/highwing-library/notes.md\"], \"resolved_path\": \"/tmp/highwing-library/notes.md\"}"
+          },
+          {
+            "role": "tool",
+            "name": "patch",
+            "args": {
+              "path": "/tmp/highwing-library/archive/week-01.md"
+            },
+            "content": "{\"success\": true, \"diff\": \"+# Week\\n\", \"files_modified\": [\"/tmp/highwing-library/archive/week-01.md\", \"/tmp/highwing-library/archive/week-02.md\", \"/tmp/highwing-library/archive/week-03.md\", \"/tmp/highwing-library/archive/week-04.md\", \"/tmp/highwing-library/archive/week-05.md\", \"/tmp/highwing-library/archive/week-06.md\", \"/tmp/highwing-library/archive/week-07.md\", \"/tmp/highwing-library/archive/week-08.md\", \"/tmp/highwing-library/archive/week-09.md\", \"/tmp/highwing-library/archive/week-10.md\", \"/tmp/highwing-library/archive/week-11.md\", \"/tmp/highwing-library/archive/week-12.md\", \"/tmp/highwing-library/archive/week-13.md\", \"/tmp/highwing-library/archive/week-14.md\", \"/tmp/highwing-library/archive/week-15.md\", \"/tmp/highwing-library/archive/week-16.md\", \"/tmp/highwing-library/archive/week-17.md\", \"/tmp/highwing-library/archive/week-18.md\", \"/tmp/highwing-library/archive/week-19.md\", \"/tmp/highwing-library/archive/week-20.md\", \"/tmp/highwing-library/archive/week-21.md\", \"/tmp/highwing-library/archive/week-22.md\"], \"resolved_path\": \"/tmp/highwing-library/archive/week-01.md\"}"
+          },
+          {
+            "role": "assistant",
+            "text": "Started notes.md. I follow the style guide at https://hermes-agent.nousresearch.com/docs.",
+            "timestamp": 1795250700
+          }
+        ]
+      },
+      {
+        "id": "local-0303",
+        "title": "Launch page",
+        "last_active": 1795078500,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Make a launch page with the pricing and a team photo.",
+            "timestamp": 1795078200
+          },
+          {
+            "role": "tool",
+            "name": "write_file",
+            "args": {
+              "path": "/tmp/highwing-library/launch.html"
+            },
+            "content": "{\"bytes_written\": 10, \"dirs_created\": false, \"resolved_path\": \"/tmp/highwing-library/launch.html\", \"files_modified\": [\"/tmp/highwing-library/launch.html\"]}"
+          },
+          {
+            "role": "assistant",
+            "text": "The page is in launch.html. It links the [pricing](https://example.com/pricing) and shows ![Team photo](https://example.com/team.jpg).",
+            "timestamp": 1795078500
+          }
+        ]
+      },
+      {
+        "id": "local-0311",
+        "title": "Check-in 1",
+        "last_active": 1794473700,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Check-in 1.",
+            "timestamp": 1794473640
+          },
+          {
+            "role": "assistant",
+            "text": "Notes for this check-in are at [check-in 1](https://example.com/check-in/1).",
+            "timestamp": 1794473700
+          }
+        ]
+      },
+      {
+        "id": "local-0312",
+        "title": "Check-in 2",
+        "last_active": 1794387300,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Check-in 2.",
+            "timestamp": 1794387240
+          },
+          {
+            "role": "assistant",
+            "text": "Notes for this check-in are at [check-in 2](https://example.com/check-in/2).",
+            "timestamp": 1794387300
+          }
+        ]
+      },
+      {
+        "id": "local-0313",
+        "title": "Check-in 3",
+        "last_active": 1794300900,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Check-in 3.",
+            "timestamp": 1794300840
+          },
+          {
+            "role": "assistant",
+            "text": "Notes for this check-in are at [check-in 3](https://example.com/check-in/3).",
+            "timestamp": 1794300900
+          }
+        ]
+      },
+      {
+        "id": "local-0314",
+        "title": "Check-in 4",
+        "last_active": 1794214500,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Check-in 4.",
+            "timestamp": 1794214440
+          },
+          {
+            "role": "assistant",
+            "text": "Notes for this check-in are at [check-in 4](https://example.com/check-in/4).",
+            "timestamp": 1794214500
+          }
+        ]
+      },
+      {
+        "id": "local-0315",
+        "title": "Check-in 5",
+        "last_active": 1794128100,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Check-in 5.",
+            "timestamp": 1794128040
+          },
+          {
+            "role": "assistant",
+            "text": "Notes for this check-in are at [check-in 5](https://example.com/check-in/5).",
+            "timestamp": 1794128100
+          }
+        ]
+      },
+      {
+        "id": "local-0316",
+        "title": "Check-in 6",
+        "last_active": 1794041700,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Check-in 6.",
+            "timestamp": 1794041640
+          },
+          {
+            "role": "assistant",
+            "text": "Notes for this check-in are at [check-in 6](https://example.com/check-in/6).",
+            "timestamp": 1794041700
+          }
+        ]
+      },
+      {
+        "id": "local-0317",
+        "title": "Check-in 7",
+        "last_active": 1793955300,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Check-in 7.",
+            "timestamp": 1793955240
+          },
+          {
+            "role": "assistant",
+            "text": "Notes for this check-in are at [check-in 7](https://example.com/check-in/7).",
+            "timestamp": 1793955300
+          }
+        ]
+      },
+      {
+        "id": "local-0318",
+        "title": "Check-in 8",
+        "last_active": 1793868900,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Check-in 8.",
+            "timestamp": 1793868840
+          },
+          {
+            "role": "assistant",
+            "text": "Notes for this check-in are at [check-in 8](https://example.com/check-in/8).",
+            "timestamp": 1793868900
+          }
+        ]
+      },
+      {
+        "id": "local-0304",
+        "title": "Old budget",
+        "last_active": 1793609700,
+        "rows": [
+          {
+            "role": "user",
+            "text": "Write last month's budget.",
+            "timestamp": 1793609400
+          },
+          {
+            "role": "tool",
+            "name": "write_file",
+            "args": {
+              "path": "/tmp/highwing-library/budget.csv"
+            },
+            "content": "{\"bytes_written\": 10, \"dirs_created\": false, \"resolved_path\": \"/tmp/highwing-library/budget.csv\", \"files_modified\": [\"/tmp/highwing-library/budget.csv\"]}"
+          },
+          {
+            "role": "assistant",
+            "text": "The budget is in budget.csv, set out as the [budget guide](https://example.com/budget-guide) says.",
+            "timestamp": 1793609700
+          }
+        ]
+      }
+    ]
+  },
+  "files": {
+    "/tmp/highwing-library/notes.md": "# Weekly report\n\nSent by the Hermes machine.\n",
+    "/tmp/highwing-library/chart.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"60\"><rect width=\"120\" height=\"60\" fill=\"#0ea5e9\"/></svg>\n"
+  }
+}

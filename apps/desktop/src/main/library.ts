@@ -87,11 +87,11 @@ export function ownLibrary({ owner, pane, saver, book }: LibraryDeps): LibraryOw
   const pin = (bot: BotId, id: LibraryItemId, pinned: boolean, live: () => boolean): CommandOutcome<LibraryMarks> => {
     const place = placeOf(owner.setup.get())
     if (place === null || !live()) return OTHER_CONNECTION
-    const item = itemOf(bot, id)
+    const item = pinned ? itemOf(bot, id) : undefined
     if (pinned && item === undefined) return STALE_LIST
     const value = mark(place, bot, held => {
       const others = held.pins.filter(kept => kept.id !== id)
-      return { ...held, pins: pinned && item !== undefined ? [item, ...others] : others }
+      return { ...held, pins: item === undefined ? others : [item, ...others] }
     })
     return { ok: true, value }
   }

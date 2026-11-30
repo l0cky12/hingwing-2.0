@@ -748,9 +748,9 @@ describe('validators', () => {
       'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkUpdate', 'checkpointDiff',
       'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
       'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
-      'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
+      'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'pinLibraryItem', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'shelveLibrary', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
       'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'toolsetSetup', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
@@ -2006,16 +2006,21 @@ describe('a bot\'s Library', () => {
   it('goes to the Library owner and never to Hermes, which a window reaches by id alone', async () => {
     const rig = harness()
     const run = rig.handlers.get(CHANNEL.run)!
-    const sent = [{ do: 'readLibrary', bot: 'rae', step: 0 }, { do: 'previewLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' }, { do: 'saveLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' }]
+    const sent = [
+      { do: 'readLibrary', bot: 'rae', step: 0 }, { do: 'previewLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' }, { do: 'saveLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' },
+      { do: 'pinLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md', pin: true }, { do: 'shelveLibrary', bot: 'rae', shelf: 'pages' }
+    ]
     for (const command of sent) await expect(run(rig.event(), command, 0)).resolves.toEqual({ ok: true, value: null })
     expect(rig.toLibrary.map(held => held.command)).toEqual(sent)
     expect(rig.commands).toEqual([])
   })
 
-  it('refuses a step that is not a whole number, an item with no id, and a path or an address in place of one', () => {
+  it('refuses a step that is not a whole number, an item with no id, a path or an address in place of one, a pin that is no yes or no, and an unknown chip', () => {
     for (const raw of [
       { do: 'readLibrary', bot: 'rae', step: -1 }, { do: 'readLibrary', bot: 'rae', step: 1.5 }, { do: 'readLibrary', bot: ' ', step: 0 },
-      { do: 'previewLibraryItem', bot: 'rae', id: ' ' }, { do: 'saveLibraryItem', bot: 'rae', path: '/home/rae/notes.md' }, { do: 'previewLibraryItem', bot: 'rae', url: 'https://example.com/' }
+      { do: 'previewLibraryItem', bot: 'rae', id: ' ' }, { do: 'saveLibraryItem', bot: 'rae', path: '/home/rae/notes.md' }, { do: 'previewLibraryItem', bot: 'rae', url: 'https://example.com/' },
+      { do: 'pinLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' }, { do: 'pinLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md', pin: 'yes' },
+      { do: 'pinLibraryItem', bot: 'rae', path: '/home/rae/notes.md', pin: true }, { do: 'shelveLibrary', bot: 'rae', shelf: 'videos' }, { do: 'shelveLibrary', bot: 'rae' }
     ]) expect(parseCommand(raw), JSON.stringify(raw)).toBeNull()
   })
 
