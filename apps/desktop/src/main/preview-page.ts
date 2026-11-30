@@ -4,7 +4,7 @@ import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isWebPage, type PageLoad, type PaneLayout, type Preview, type Setup, type Table } from '../ipc-contract'
-import { isDrivePath, isPosixPath, isWholePathHere, openablePath } from './files'
+import { isDrivePath, isPosixPath, openablePath } from './files'
 import { MISSING } from './preview-file'
 
 /** `ssh`: an HTML file on the machine Hermes runs on, read over ssh. */
@@ -147,7 +147,7 @@ export function pageFor(request: string, source: Source | undefined, { local, ma
   const named = path === null || source === undefined ? null : source.named(path)
   if (named === null) return null
   // A path of another kind of machine names no file here, and would be read from the folder Highwing started in.
-  if (local) return isWholePathHere(named) ? { address: named, page: { kind: 'file', path: named } } : null
+  if (local) return isAbsolute(named) ? { address: named, page: { kind: 'file', path: named } } : null
   if (host !== null && PAGE_FILE.test(named)) return { address: named, page: { kind: 'ssh', host, path: named } }
   return { address: named, failed: source?.elsewhere === undefined ? `This file is on ${machine}.` : `This file is on ${machine}. ${source.elsewhere}` }
 }

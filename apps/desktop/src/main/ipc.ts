@@ -6,7 +6,7 @@ import {
   type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
 import { writeFile } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import type { Appearance } from '../appearance'
 import { HERMES_LIMITS, type AttachmentStore, type AttachSources, type StageSource } from './attachments'
 import type { ChatWindows } from './chat-windows'
@@ -18,7 +18,7 @@ import type { LibraryOwner } from './library'
 import type { LinkCards } from './link-cards'
 import type { PluginCatalog } from './plugin-catalog'
 import type { DraftStore } from './drafts'
-import { isWholePathHere, openablePath, type Opener } from './files'
+import { openablePath, type Opener } from './files'
 import type { ToastShelf } from './notify'
 import { stepsOf } from './preview-page'
 import { CLIPBOARD_CAP, keptImage, type Host, type ImageClipboard, type ImageLoader } from './images'
@@ -193,7 +193,7 @@ function fileActions(opener: Opener, pane: PreviewOwner): FileActions {
   // Hermes runs on this computer for these two, so a path of another kind of machine names no file here.
   const named = (act: (path: string) => Promise<FileOutcome>) => async (session: Session, path: string) => {
     const target = openablePath(session, path)
-    return target === null || !isWholePathHere(target) ? FILE_REFUSED : act(target)
+    return target === null || !isAbsolute(target) ? FILE_REFUSED : act(target)
   }
   return {
     open: named(path => opener.open(path)),

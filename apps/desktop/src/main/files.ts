@@ -1,6 +1,6 @@
 import type { Item, Session } from '@highwing/hermes/domain'
 import { appendFile, stat } from 'node:fs/promises'
-import { isAbsolute, posix, win32, type PlatformPath } from 'node:path'
+import { posix, win32, type PlatformPath } from 'node:path'
 import type { FileAction, FileOutcome } from '../ipc-contract'
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
@@ -13,9 +13,6 @@ export const isPosixPath = (path: string): boolean => path.startsWith('/')
 
 /** A Windows path that names its drive or share. `\reports\a.html` is absolute to Windows too, but on whatever drive is current. */
 const isWholeWindowsPath = (path: string): boolean => /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(path)
-
-/** Whether `path` names one file on this computer, whatever folder or drive Highwing started in. */
-export const isWholePathHere = (path: string): boolean => (process.platform === 'win32' ? isWholeWindowsPath(path) : isAbsolute(path))
 
 export function* itemsOf(session: Session): Iterable<Item> {
   for (const turn of session.history) yield* turn.items
