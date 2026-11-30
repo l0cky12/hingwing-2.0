@@ -8,8 +8,8 @@ const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 /** A path from a Windows drive, such as `C:\notes.md`, which reads as a URL of the scheme `c:`. No URL scheme is one letter. */
 export const isDrivePath = (text: string): boolean => /^[a-z]:[\\/]/i.test(text)
 
-/** Whether a path is written as Windows writes one. The rest are POSIX paths, which start at `/`. */
-export const isWindowsPath = (path: string): boolean => !path.startsWith('/')
+/** Whether a whole path is a POSIX one, which starts at `/`. Any other is Windows's, from a drive or a share. */
+export const isPosixPath = (path: string): boolean => path.startsWith('/')
 
 export function* itemsOf(session: Session): Iterable<Item> {
   for (const turn of session.history) yield* turn.items
@@ -27,7 +27,7 @@ const stepNamed = (session: Session, path: string) => {
  * The path rules of the machine a session's files are on, which may be Windows when this computer is not, and the
  * other way round. Its working folder says which. With none, a path says it of itself.
  */
-const rulesOf = (session: Session, path: string): PlatformPath => (isWindowsPath(session.cwd ?? path) ? win32 : posix)
+const rulesOf = (session: Session, path: string): PlatformPath => (isPosixPath(session.cwd ?? path) ? posix : win32)
 
 /** The whole path on the Hermes machine of a file a finished step named, as that machine writes it. null: no step named it, or nothing says where it is. */
 export function openablePath(session: Session, path: string): string | null {

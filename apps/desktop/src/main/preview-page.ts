@@ -4,7 +4,7 @@ import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isWebPage, type PageLoad, type PaneLayout, type Preview, type Setup, type Table } from '../ipc-contract'
-import { isDrivePath, isWindowsPath, openablePath } from './files'
+import { isDrivePath, isPosixPath, openablePath } from './files'
 import { MISSING } from './preview-file'
 
 /** `ssh`: an HTML file on the machine Hermes runs on, read over ssh. */
@@ -20,7 +20,7 @@ export const PAGE_SCHEME = 'highwing-page'
  * The path part of a page URL for `path`. A page may be on a far machine, so the path goes by the rules its own
  * shape names, and `/home/rae/a.html` reads the same on a Windows computer as on the machine that holds it.
  */
-export const urlPathOf = (path: string): string => pathToFileURL(path, { windows: isWindowsPath(path) }).pathname
+export const urlPathOf = (path: string): string => pathToFileURL(path, { windows: !isPosixPath(path) }).pathname
 
 export const pageUrlOf = (path: string): string => `${PAGE_SCHEME}://file${urlPathOf(path)}`
 

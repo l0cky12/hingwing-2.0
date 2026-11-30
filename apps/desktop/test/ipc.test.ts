@@ -1326,10 +1326,10 @@ describe('the file call', () => {
   const diffMoment = () => moments.find(session => itemsOf(session).some(item => item.kind === 'tool' && item.status.s === 'done' && item.status.diffs.some(diff => diff.path === NOTES)))!
   const asked = (action: 'open' | 'show', path: string, sessionId: string = fixture.header.sessionId) => ({ action, sessionId, path })
 
-  function watching(senderId = 1) {
+  function watching(senderId = 1, session = diffMoment()) {
     const rig = harness()
     rig.listeners.get(CHANNEL.watch)!(rig.event(undefined, senderId), 1, topic)
-    rig.emit(diffMoment())
+    rig.emit(session)
     const file = rig.handlers.get(CHANNEL.file)!
     return { ...rig, file: (raw: unknown, event = rig.event(undefined, senderId)) => file(event, raw) as Promise<FileOutcome> }
   }
@@ -1353,6 +1353,14 @@ describe('the file call', () => {
     const { file, opened } = watching()
     await expect(file(asked('open', path))).resolves.toEqual({ ok: false, reason: 'refused' })
     await expect(file(asked('show', path))).resolves.toEqual({ ok: false, reason: 'refused' })
+    expect(opened).toEqual([])
+  })
+
+  // On Windows a path written this way is one of this computer's.
+  it.skipIf(process.platform === 'win32')('refuses a path written as Windows writes one, which names no file of this computer', async () => {
+    const { file, opened } = watching(1, { ...diffMoment(), cwd: 'C:\\work' })
+    await expect(file(asked('open', NOTES))).resolves.toEqual({ ok: false, reason: 'refused' })
+    await expect(file(asked('show', NOTES))).resolves.toEqual({ ok: false, reason: 'refused' })
     expect(opened).toEqual([])
   })
 
