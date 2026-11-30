@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { LinkPreview } from '../src/ipc-contract'
-import { askPreview, AT_REST, cardStep, drawnOf, HIDE_AFTER_MS, SHOW_AFTER_MS, waitOf, type CardEvent, type CardIntent } from '../src/renderer/chat/link-card'
+import { askPreview, AT_REST, cardStep, drawnOf, HIDE_AFTER_MS, linkInView, SHOW_AFTER_MS, waitOf, type CardEvent, type CardIntent } from '../src/renderer/chat/link-card'
 import { LinkCardView } from '../src/renderer/chat/LinkHoverCard'
 
 const PAGE: LinkPreview = { s: 'page', title: 'The guide', site: 'Example Docs', host: 'docs.example.com', icon: null }
@@ -88,6 +88,24 @@ describe('cardStep, when a link card shows', () => {
       }
     }
     expect(new Set([...reached.values()].map(intent => intent.phase))).toEqual(new Set(['rest', 'waiting', 'asking', 'shown', 'leaving', 'dismissed']))
+  })
+})
+
+describe('linkInView, whether a link still shows in the window', () => {
+  const view = { width: 1180, height: 860 }
+  const box = (left: number, top: number) => ({ left, top, right: left + 120, bottom: top + 20 })
+
+  it('holds while any of the link is in the window', () => {
+    expect(linkInView(box(400, 300), view)).toBe(true)
+    expect(linkInView(box(400, -10), view)).toBe(true)
+    expect(linkInView(box(400, 850), view)).toBe(true)
+  })
+
+  it('lets go once the link has scrolled wholly out of any side', () => {
+    expect(linkInView(box(400, -20), view)).toBe(false)
+    expect(linkInView(box(400, 860), view)).toBe(false)
+    expect(linkInView(box(-120, 300), view)).toBe(false)
+    expect(linkInView(box(1180, 300), view)).toBe(false)
   })
 })
 

@@ -48,6 +48,11 @@ export function cardStep(held: CardIntent, event: CardEvent): CardIntent {
 
 export const waitOf = (phase: CardPhase): number | null => (phase === 'waiting' ? SHOW_AFTER_MS : phase === 'leaving' ? HIDE_AFTER_MS : null)
 
+interface Box { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+
+/** Whether any of the link's box is inside the window. A card whose link has scrolled out of it would only sit clamped at the window's edge. */
+export const linkInView = (link: Box, view: { readonly width: number; readonly height: number }): boolean => link.bottom > 0 && link.top < view.height && link.right > 0 && link.left < view.width
+
 export const drawnOf = (intent: CardIntent): Drawn | null => ('drawn' in intent ? intent.drawn : null)
 
 export async function askPreview(href: string, ask: (url: string) => Promise<CommandOutcome<LinkPreview>>): Promise<LinkPreview> {

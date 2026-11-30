@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type R
 import { createPortal } from 'react-dom'
 import { placeMenu } from '../chrome/popup-menu'
 import { run } from '../store'
-import { askPreview, AT_REST, cardStep, drawnOf, waitOf, type CardEvent, type Drawn } from './link-card'
+import { askPreview, AT_REST, cardStep, drawnOf, linkInView, waitOf, type CardEvent, type Drawn } from './link-card'
 
 export interface LinkCardHandle {
   readonly drawn: Drawn | null
@@ -89,6 +89,7 @@ export function LinkHoverCard({ id, href, drawn, anchor, send }: { readonly id: 
     const place = () => {
       const link = anchor.current?.getBoundingClientRect()
       if (link === undefined) return
+      drawnCard.style.visibility = linkInView(link, viewport()) ? '' : 'hidden'
       const { left, top } = placeMenu({ at: 'line', left: link.left, top: link.top, bottom: link.bottom }, drawnCard.getBoundingClientRect(), viewport())
       drawnCard.style.left = `${left}px`
       drawnCard.style.top = `${top}px`
