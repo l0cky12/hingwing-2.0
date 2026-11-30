@@ -1754,8 +1754,8 @@ function withEdits(fixturePath, { dropAfter, models, catalog, connectors, guarde
  * ssh, tailscale and hermes. The app is then launched with that directory as its whole PATH, so it
  * cannot reach the real ones.
  */
-function startFakeHost(scenario, fixture, holdAt, scratch, calls) {
-  const child = spawn(process.execPath, ['--import', tsxLoader() ?? fail('tsx is missing; run doctor'), join(REPO, 'scripts/fake-host.ts'), scenario, fixture, ...(holdAt ? [holdAt] : [])], {
+function startFakeHost(scenario, fixture, holdAt, hermesMs, scratch, calls) {
+  const child = spawn(process.execPath, ['--import', tsxLoader() ?? fail('tsx is missing; run doctor'), join(REPO, 'scripts/fake-host.ts'), scenario, fixture, ...(holdAt ? [holdAt] : []), ...(hermesMs ? ['--hermes-ms', hermesMs] : [])], {
     cwd: REPO, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, HIGHWING_FIXTURE_CALLS: calls }
   })
   writeFileSync(join(scratch, 'host-pid'), String(child.pid))
@@ -1976,7 +1976,7 @@ async function quitApp(ctx) {
 
 async function run(argv) {
   ownDisplay()
-  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
+  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
   const steps = parseSteps(rest)
   const scenario = options['fake-host']
   const webScenario = options['fake-webapp']
@@ -1986,6 +1986,7 @@ async function run(argv) {
   if (!options.fixture && !scenario && !byAddress) fail('pass --fixture <path> to replay a recorded gateway, --fake-host <scenario> to launch against the fake Hermes machine, --fake-webapp <scenario> to launch against the fake Hermes Webapp, or --webapp-url <url> to reach a real one')
   if (!scenario && !byAddress && options.saved) fail('--saved needs --fake-host, --fake-webapp or --webapp-url: without one the app would run the real ssh, tailscale and hermes')
   if (!scenario && options['hold-at']) fail('--hold-at needs --fake-host, because it holds one of the fake machine\'s tools')
+  if (options['hermes-ms'] && (!scenario || !/^\d+$/.test(options['hermes-ms']))) fail('--hermes-ms takes a whole number of ms and needs --fake-host, whose hermes commands it slows')
   if (realUrl && options.fixture) fail('--webapp-url reaches a real gateway, which plays no fixture')
   if (options.launcher && (scenario || byAddress)) fail('--launcher needs --fixture: the fake machine and the Webapp runs give the app a PATH with no systemd-run')
   if (options.launcher && spawnSync('systemctl', ['--user', 'show', '--property=Version'], { stdio: 'ignore' }).status !== 0) fail('--launcher needs a systemd user manager, which starts the scope the app is launched from')
@@ -2063,7 +2064,7 @@ async function run(argv) {
     mkdirSync(userData, { recursive: true })
     writeFileSync(join(userData, THEME_FILE), JSON.stringify({ version: 1, theme: options.theme }))
   }
-  const host = scenario ? await startFakeHost(scenario, fixture, options['hold-at'], scratch, calls) : null
+  const host = scenario ? await startFakeHost(scenario, fixture, options['hold-at'], options['hermes-ms'], scratch, calls) : null
 
   const noTools = byAddress ? join(scratch, 'bin') : null
   if (noTools) {

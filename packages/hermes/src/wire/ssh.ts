@@ -190,6 +190,21 @@ export function probeOf(code: number, stdout: string): Probe {
 /** What `hermes gateway attach --json` printed: where the gateway listens, the ticket's subprotocols, and which gateway process answered. */
 export interface Attached { readonly url: string; readonly protocols: readonly string[]; readonly instanceId: string | null }
 
+/**
+ * What every attach reply names, refused or not: the Hermes build installed on the machine (`client_code_sha`), which
+ * `hermes update` changes, and whether this login is a Windows service session. null in a field: the reply does not say.
+ */
+export interface AttachContext { readonly build: string | null; readonly windowsServiceSession: boolean | null }
+
+/** null: attach printed no reply, as when it was cut off at its deadline. */
+export function attachContextOf(stdout: string): AttachContext | null {
+  const reply = jsonObjectAt(stdout, -1)
+  if (reply === null) return null
+  const build = reply?.client_code_sha
+  const started = isObject(reply?.start_context) ? reply.start_context.windows_service_session : null
+  return { build: typeof build === 'string' && build !== '' ? build : null, windowsServiceSession: typeof started === 'boolean' ? started : null }
+}
+
 export function attachedOf(stdout: string): Attached | null {
   const reply = jsonObjectAt(stdout, -1)
   if (reply === null) return null
@@ -202,7 +217,7 @@ export function attachedOf(stdout: string): Attached | null {
 export type Served =
   | { readonly is: 'ticket'; readonly ticket: string; readonly instanceId: string | null }
   /** `unsupported_purpose`: this Hermes mints no interactive ticket after all. */
-  | { readonly is: 'unsupported' }
+  | { readonly is: 'unsupported'; readonly instanceId: string | null }
   /** The hello was an error, or no ticket came. `kind` is what the link shows. */
   | { readonly is: 'failed'; readonly kind: DialError['kind'] }
 
@@ -216,12 +231,11 @@ export function servedOf(code: number, stdout: string): Served {
   const hello = jsonObjectAt(stdout, 0)
   if (hello?.type !== 'hello') return { is: 'failed', kind: code === 0 ? 'incompatible' : EXIT_KINDS[code] ?? 'inaccessible' }
   const reply = jsonObjectAt(stdout, 1)
-  if (reply?.ok === true && typeof reply.ticket === 'string' && reply.ticket !== '') {
-    const { endpoint } = hello
-    return { is: 'ticket', ticket: reply.ticket, instanceId: isObject(endpoint) && typeof endpoint.instance_id === 'string' ? endpoint.instance_id : null }
-  }
+  const { endpoint } = hello
+  const instanceId = isObject(endpoint) && typeof endpoint.instance_id === 'string' ? endpoint.instance_id : null
+  if (reply?.ok === true && typeof reply.ticket === 'string' && reply.ticket !== '') return { is: 'ticket', ticket: reply.ticket, instanceId }
   const refusal = isObject(reply?.error) ? reply.error.code : null
-  return refusal === 'unsupported_purpose' ? { is: 'unsupported' } : { is: 'failed', kind: 'dropped' }
+  return refusal === 'unsupported_purpose' ? { is: 'unsupported', instanceId } : { is: 'failed', kind: 'dropped' }
 }
 
 /** Where the gateway that answered a `--serve` run takes HTTP, as its hello names it: a loopback origin on its own machine. */

@@ -95,6 +95,8 @@ export interface FakeHost {
   readonly hermes: string
   /** Every hermes command that ran, on either machine, every relay as `relay <port>`, every file read as `read <path>` and every ping as `ping <host>`, in order. */
   readonly calls: readonly string[]
+  /** Each hermes command as the ms of this process's clock when it was asked and when it answered. `answered` is null while it runs. */
+  readonly hermesRuns: readonly HermesRun[]
   /** How many times a tool has finished printing something it was told to print. */
   readonly printed: number
   /** The pids of the fake tools that are still alive. */
@@ -103,8 +105,14 @@ export interface FakeHost {
   release(): void
   /** The gateway restarted. Its next attach names another port. */
   moveTo(gateway: Gateway | null): void
+  /** `hermes update` installed another build, which the next attach names as its `client_code_sha`. */
+  update(build: string): void
   close(): Promise<void>
 }
+
+export interface HermesRun { readonly args: string; readonly asked: number; answered: number | null }
+
+export const FAKE_BUILD = 'f00dfeedf00dfeedf00dfeedf00dfeedf00dfeed'
 
 /** Where the fake machine's Hermes gets its tickets. Without `http` it mints no `native-http` ticket, as a Hermes with no HTTP listener of its own would not. */
 export type Gateway = Pick<Loopback, 'mint' | 'instanceId'> & { readonly http?: Loopback['http'] }
@@ -160,7 +168,6 @@ const probeReply = (purposes: readonly string[]) => `${JSON.stringify({ protocol
 /** The ticket purposes each Hermes mints (hermes_cli/gateway_runtime_tickets.py:26). An older one lists `native-http` alone. */
 const PURPOSES = { current: ['native-http', 'interactive'], bound: ['native-http'] } as const
 const UNKNOWN_COMMAND: Said = { stderr: "hermes gateway: error: argument gateway_command: invalid choice: 'tickets'\n", exit: 2 }
-const ABSENT: Said = { stdout: '{"state":"absent","message":"gateway absent: not ready"}\n', exit: 5 }
 /** The first line of `--serve` with no gateway to use, and its exit code (gateway-ssh-clients.md, "First line"). */
 const SERVE_ABSENT: Said = { stdout: '{"type":"error","error":{"code":"absent","reason_code":null,"message":"gateway absent: not ready"}}\n', exit: 5 }
 /** The far machine as ssh hands it a command: `sh -c '<a script with no quote in it>' hermes <args>`. */
@@ -191,8 +198,9 @@ function sshCall(argv: readonly string[]): { readonly host: string | undefined; 
  * Starts the fake machine. `gateway` is where an attach mints its ticket. null: no gateway runs.
  * `holdAt` keeps every tool that reaches that moment waiting until `release()`, which pins a
  * passing state (a check in flight, a pending attach, a stalled upgrade) without a sleep.
+ * `hermesMs`: how long each hermes command takes to answer, as a real one spends starting Python.
  */
-export async function fakeHost(name: ScenarioName, gateway: Gateway | null, options: { readonly holdAt?: Hold } = {}): Promise<FakeHost> {
+export async function fakeHost(name: ScenarioName, gateway: Gateway | null, options: { readonly holdAt?: Hold; readonly hermesMs?: number } = {}): Promise<FakeHost> {
   const scenario = SCENARIOS[name]
   const calls: string[] = []
   const pids = new Set<number>()
@@ -203,12 +211,15 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
   let holding = options.holdAt ?? null
   let printed = 0
   let serving = gateway
+  let build = FAKE_BUILD
+  const hermesRuns: HermesRun[] = []
 
   /** The ticket attach returns reaches the profile attach ran in (gateway-ssh-clients.md, "The WebSocket ticket"). */
   const attach = (reach: 'direct' | 'tunnel'): Said => {
-    if (serving === null) return ABSENT
+    const named = { client_code_sha: build, start_context: { windows_service_session: false } }
+    if (serving === null) return { stdout: `${JSON.stringify({ state: 'absent', message: 'gateway absent: not ready', ...named })}\n`, exit: 5 }
     const { url, protocols } = serving.mint('profile')
-    const reply = (address: string) => ({ stdout: `${JSON.stringify({ url: address, protocols, endpoint: { instance_id: serving?.instanceId } })}\n`, exit: 0 })
+    const reply = (address: string) => ({ stdout: `${JSON.stringify({ url: address, protocols, endpoint: { instance_id: serving?.instanceId }, ...named })}\n`, exit: 0 })
     return reply(reach === 'direct' ? url : `ws://127.0.0.1:${hide(Number(new URL(url).port), 'socket')}/api/ws`)
   }
 
@@ -247,11 +258,20 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
 
   const hermes = (args: string, reach: 'direct' | 'tunnel'): Answer => {
     calls.push(args)
+    const run: HermesRun = { args, asked: systemClock.now(), answered: null }
+    hermesRuns.push(run)
+    const timed = (at: Hold | null, say: Answer['say']): Answer => ({
+      at, ...(options.hermesMs === undefined ? {} : { afterMs: options.hermesMs }),
+      say: () => {
+        run.answered = systemClock.now()
+        return say()
+      }
+    })
     const purposes = scenario.hermes === 'current' || scenario.hermes === 'bound' ? PURPOSES[scenario.hermes] : null
-    if (args === 'gateway tickets --probe --json') return { at: reach === 'tunnel' ? 'ssh' : null, say: () => (purposes === null ? UNKNOWN_COMMAND : { stdout: probeReply(purposes), exit: 0 }) }
-    if (args === 'gateway tickets --serve --json' && purposes !== null) return { at: null, say: () => serve(purposes, reach) }
-    if (args.startsWith('gateway attach --json ')) return { at: 'attach', say: () => attach(reach) }
-    return { at: null, say: () => UNKNOWN_COMMAND }
+    if (args === 'gateway tickets --probe --json') return timed(reach === 'tunnel' ? 'ssh' : null, () => (purposes === null ? UNKNOWN_COMMAND : { stdout: probeReply(purposes), exit: 0 }))
+    if (args === 'gateway tickets --serve --json' && purposes !== null) return timed(null, () => serve(purposes, reach))
+    if (args.startsWith('gateway attach --json ')) return timed('attach', () => attach(reach))
+    return timed(null, () => UNKNOWN_COMMAND)
   }
 
   /** The fake machine's disk is this one's. */
@@ -339,7 +359,7 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
   for (const tool of TOOLS) if (scenario[tool] !== null) writeFileSync(join(bin, tool), toolScript(tool, port), { mode: 0o755 })
 
   return {
-    bin, calls,
+    bin, calls, hermesRuns,
     get printed() { return printed },
     ssh: join(bin, 'ssh'), tailscale: join(bin, 'tailscale'), hermes: join(bin, 'hermes'),
     running: () => [...pids].filter(alive),
@@ -348,6 +368,7 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
       for (const go of waiting.splice(0)) go()
     },
     moveTo: next => { serving = next },
+    update: next => { build = next },
     close: () => new Promise(resolve => {
       for (const socket of controls) socket.destroy()
       server.close(() => {

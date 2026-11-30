@@ -27,14 +27,26 @@ computer needs `ssh`.
 
 | Step | What Highwing runs | When |
 | --- | --- | --- |
-| Probe | `hermes gateway tickets --probe --json` | In the setup check, and before the first dial of a connection |
+| Probe | `hermes gateway tickets --probe --json` | In the setup check, and before the first dial to a machine whose answer Highwing has not kept for its installed Hermes build |
 | Attach | `hermes gateway attach --json --timeout 20` | Before every dial |
-| Attach and start | `hermes gateway attach --json --start --timeout 75` | Before the first dial after launch, and when you press Start Hermes |
-| Ticket | `hermes gateway tickets --serve --json` | After each attach, when the probe lists `interactive` |
+| Attach and start | `hermes gateway attach --json --start --timeout 75` | Before the first dial after launch, and when you press Start Hermes. When the dial did not run the probe itself, only once an attach without `--start` has named this login's session as not a Windows service session and refused |
+| Ticket | `hermes gateway tickets --serve --json` | With each attach, at the same time, when the probe lists `interactive` |
 | Forward | `ssh -W 127.0.0.1:<port>` to the port that attach named | For each dial |
 
 Highwing runs the same probe, attach and ticket commands for the Hermes on this
 computer, with no ssh and no forward. See `packages/hermes/src/wire/tickets.ts`.
+
+Highwing keeps each machine's probe answer in `probes.json` in its settings
+folder, with the build that attach names as `client_code_sha`. It keeps only an
+answer that lists `interactive`. A later launch skips the probe while attach
+names the same build. When attach names another
+build, or a different `start_context.windows_service_session`, Highwing forgets
+the answer and probes again before it dials. An answer the dial did not probe
+itself may be another login's, so its first attach never passes `--start`
+(client rule 2). When that attach is refused and names a normal login, the dial
+runs `attach --start`. When it names no session, the dial probes again first. A Hermes
+whose attach names no build is probed once per launch, as before, and again
+once its attach starts to name one.
 
 A server saved with several ways in adds no Hermes command and no Hermes route.
 Before each dial Highwing times every way: one `ssh <destination> exit` for a way
@@ -59,14 +71,16 @@ socket Hermes refuses every call that names another profile with
 `profile_mismatch`. A bot is a profile, so Highwing asks for the ticket that
 reaches every profile the gateway serves:
 
-- After attach, Highwing runs `hermes gateway tickets --serve --json`, writes the
+- With attach, at the same time, Highwing runs `hermes gateway tickets --serve --json`, writes the
   one line `{"id":1,"purpose":"interactive"}` to it and closes its input. The
   command prints a hello line and one reply, then ends. Highwing keeps no
   `--serve` channel open between dials.
 - Highwing dials the address attach named with the ticket from that reply.
-- The hello names the gateway process. If it is not the one attach found, the
-  gateway was replaced in between. The dial fails as a dropped link and the
-  retry attaches again.
+- The hello names the gateway process. `--serve` never starts a gateway, so
+  when attach had to start one, or the hello names another process than the
+  one attach found, Highwing runs `--serve` once more after attach. If the
+  hello still names another process, the gateway was replaced in between. The
+  dial fails as a dropped link and the retry attaches again.
 
 What Highwing does when it can't get that ticket:
 

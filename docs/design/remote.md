@@ -82,7 +82,7 @@ On disk, `connection.json` in Electron's `userData` directory, mode 0600. That i
 
 One dial:
 
-1. **Probe (first dial only, memoised).** `ssh <host> <locate> gateway tickets --probe --json`. This honours client rule 1. If it reports `windows_service_session: true`, Highwing never passes `--start` (client rule 2).
+1. **Probe (first dial only, memoised).** `ssh <host> <locate> gateway tickets --probe --json`. This honours client rule 1. If it reports `windows_service_session: true`, Highwing never passes `--start` (client rule 2). Since #360 the answer is also kept across launches, with the Hermes build attach names, and a later launch skips the probe while attach names that build (`docs/compatibility.md`).
 2. **Attach.** `ssh <host> <locate> gateway attach --json`, with `--start --timeout 75` when the dial asks to start the gateway and `--timeout 20` otherwise. This gives a fresh ticket and the gateway's current loopback port.
 3. **Relay.** Highwing listens on `127.0.0.1:0`, accepts one connection, closes the listener and pipes the connection through `ssh <host> -W 127.0.0.1:<port>`. The mint returns `ws://127.0.0.1:<relay port>/api/ws` with attach's `protocols`. If no byte comes back from the far side within `UPGRADE_MS` (10 s, the same as `HANDSHAKE_MS`), the relay destroys the socket and kills the ssh. `dialWith` then sees a close before open and rejects with `dropped`, so a stalled upgrade cannot hold a dial open.
 4. **Dial.** `dialWith` dials it with Node's `WebSocket`, which sends no `Origin`. The ticket travels from attach's stdout to `protocols` to the upgrade and nowhere else.
