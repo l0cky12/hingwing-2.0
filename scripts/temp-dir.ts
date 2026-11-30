@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, onTestFinished } from 'vitest'
 
-const remove = (dir: string) => () => rmSync(dir, { recursive: true, force: true })
+// Windows lets go of a file a moment after the program that ran or held it ends.
+const remove = (dir: string) => () => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
 
 /** A new empty folder that is removed when the running test finishes. Call it inside a test. */
 export function tempDir(prefix: string): string {

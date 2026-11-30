@@ -175,6 +175,9 @@ const own = process.execPath
 createRequire(own)(join(dirname(own), basename(own, extname(own)) + '.cjs'))
 `
 
+/** Windows lets go of a program's file a moment after the program ends. */
+const PATIENT = { maxRetries: 20, retryDelay: 50 } as const
+
 let dispatcher: string | null = null
 
 /**
@@ -195,7 +198,7 @@ function dispatcherExe(): string {
     } catch (error) {
       if (!existsSync(kept)) throw error
     } finally {
-      rmSync(work, { recursive: true, force: true })
+      rmSync(work, { recursive: true, force: true, ...PATIENT })
     }
   }
   return (dispatcher = kept)
@@ -233,6 +236,14 @@ const alive = (pid: number): boolean => {
   }
 }
 
+const end = (pid: number): void => {
+  try {
+    process.kill(pid)
+  } catch {
+    // It ended on its own.
+  }
+}
+
 function sshCall(argv: readonly string[]): { readonly host: string | undefined; readonly forward: string | null; readonly command: string } {
   const rest: string[] = []
   let forward: string | null = null
@@ -255,7 +266,8 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
   const scenario = SCENARIOS[name]
   const calls: string[] = []
   const pids = new Set<number>()
-  const controls = new Set<Socket>()
+  /** Each tool's line to this process, with its pid once it has said it. A tool holds its line open for as long as it runs. */
+  const controls = new Map<Socket, number | null>()
   const tunnels = new Map<number, number>()
   const hiddenLast = { socket: 0, http: 50_000 }
   const waiting: (() => void)[] = []
@@ -379,6 +391,7 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
 
   const run = async (socket: Socket, asked: Asked) => {
     pids.add(asked.pid)
+    controls.set(socket, asked.pid)
     const answer = answers[asked.tool](asked.argv)
     if (answer.at !== null && answer.at === holding) await new Promise<void>(resolve => waiting.push(resolve))
     if (answer.afterMs !== undefined) await new Promise<void>(resolve => void systemClock.setTimeout(resolve, answer.afterMs as number))
@@ -386,7 +399,7 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
   }
 
   const server = createServer(socket => {
-    controls.add(socket)
+    controls.set(socket, null)
     let text = ''
     let running: Promise<Asks['then'] | null> | null = null
     socket.setEncoding('utf8')
@@ -432,9 +445,13 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
       install(path, toolScript(tool, port))
     },
     close: () => new Promise(resolve => {
-      for (const socket of controls) socket.destroy()
+      // Windows removes no program that is running, so a tool that outlived its machine would keep the bin folder.
+      for (const [socket, pid] of controls) {
+        if (pid !== null) end(pid)
+        socket.destroy()
+      }
       server.close(() => {
-        rmSync(bin, { recursive: true, force: true })
+        rmSync(bin, { recursive: true, force: true, ...PATIENT })
         resolve()
       })
     })
