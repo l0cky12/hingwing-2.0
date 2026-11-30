@@ -12,6 +12,11 @@ export interface LinkCardHandle {
 
 export function useLinkCard(href: string): LinkCardHandle {
   const [intent, send] = useReducer(cardStep, AT_REST)
+  const [target, setTarget] = useState(href)
+  if (target !== href) {
+    setTarget(href)
+    send('retarget')
+  }
   const id = useId()
   useEffect(() => {
     const ms = waitOf(intent.phase)
