@@ -44,6 +44,26 @@ To update, pull the new commits, repeat steps 3 and 4, and add `-f` to `makepkg`
 
 To remove Highwing, run `sudo pacman -Rns highwing`. Your saved connection and Electron's cache stay in `~/.config/Highwing`. Delete that directory to remove them.
 
+## Install on Windows
+
+Highwing has an installer for 64-bit Windows 10 and 11. It installs Highwing for your user only, so it does not ask for administrator rights.
+
+1. Download `Highwing-Setup-<version>.exe` from the latest release on the repository's [Releases](https://github.com/l0cky12/hingwing-2.0/releases) page.
+
+2. Run the installer. The installer is not code signed yet, so Windows SmartScreen shows **Windows protected your PC**. Select **More info**, then **Run anyway**.
+
+3. The installer puts Highwing in `%LOCALAPPDATA%\Programs\highwing` and adds **Highwing** to the Start menu. It also makes `highwing://` links open in Highwing.
+
+4. Start Highwing from the Start menu.
+
+To connect to Hermes on another machine, Highwing needs `ssh` and, for a tailnet, `tailscale`. Windows 11 includes the OpenSSH Client. On Windows 10, add it in **Settings**, then **Apps**, then **Optional features**. Install Tailscale for Windows from [tailscale.com](https://tailscale.com/download/windows), then see [Connect over Tailscale](#connect-over-tailscale).
+
+### Updates and removal
+
+Highwing checks the repository's releases when it starts and every 4 hours. It downloads a new version in the background and installs it the next time you quit Highwing. The new version runs the next time you start Highwing.
+
+To remove Highwing, open **Settings**, then **Apps**, then **Installed apps**. Select **Highwing**, then **Uninstall**. Your saved connection stays in `%APPDATA%\Highwing`. Delete that folder to remove it.
+
 ## Connect over Tailscale
 
 Highwing can use a Hermes gateway on another machine of your tailnet. Highwing reaches that machine over SSH. On that machine, it runs `hermes gateway attach` for a new single-use ticket each time it connects, and it carries the connection through an SSH tunnel to the gateway. The gateway keeps listening only on that machine's loopback address, so you do not open any port.
