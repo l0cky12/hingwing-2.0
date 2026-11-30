@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { openHermes, type Hermes } from '@highwing/hermes'
-import { shownChat, type BotId, type Command, type PromptId, type Session, type SessionId } from '@highwing/hermes/domain'
+import { shownChat, statusIn, type BotId, type Command, type PromptId, type Session, type SessionId } from '@highwing/hermes/domain'
 import { loadFixture, noCall, scriptedDialer, type Fixture, type FixtureStep } from '@highwing/hermes/testing'
 import { outline, threadView } from '@highwing/thread'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -8,6 +8,7 @@ import { OFF, type Intro } from '../src/intro'
 import type { Notices, Setup } from '../src/ipc-contract'
 import type { ConnectionOwner } from '../src/main/connection'
 import { notify, type Notice, type NoticeButton } from '../src/main/notify'
+import { trayView } from '../src/main/tray-view'
 
 const ERRAND = loadFixture('fixtures/errand.jsonl')
 const STORY = ERRAND.header.sessionId
@@ -16,6 +17,7 @@ const TEXT = String(paramsOf('prompt.submit').text)
 const PROMPT = paramsOf('approval.respond').prompt_id as PromptId
 const RESEARCH = 'research' as BotId
 const RESEARCH_CHAT = 'local-0001' as SessionId
+const HOME = 'default' as BotId
 
 const ROSTER: unknown = JSON.parse(readFileSync('fixtures/profiles/roster.json', 'utf8'))
 const CRON: NonNullable<Fixture['header']['cron']> = {
@@ -23,6 +25,7 @@ const CRON: NonNullable<Fixture['header']['cron']> = {
   runs: [{ after_ms: 0, job_id: 'digest', last_run_at: '2026-11-26T08:00:00', last_status: 'ok' }]
 }
 const FIXTURE: Fixture = { ...ERRAND, header: { ...ERRAND.header, profiles: ROSTER, cron: CRON } }
+const NO_JOBS: Fixture = { ...ERRAND, header: { ...ERRAND.header, profiles: ROSTER } }
 const ON: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
 
 const closers: (() => unknown)[] = []
@@ -35,6 +38,7 @@ function served(fixture: Fixture, notices: Notices = ON) {
   const dial = scriptedDialer(fixture, { transport: 'loopback' })
   const hermes = openHermes({ call: noCall, dial, client: { name: 'highwing-test', version: '0.0.0' } })
   const shown: { notice: Notice; click: () => void; press: (button: NoticeButton) => void }[] = []
+  const cues: string[] = []
   let raised = 0
   let story: Session | null = null
   const setup = { get: (): Setup => ({ at: 'pinned' }), subscribe: () => () => {} }
@@ -42,7 +46,7 @@ function served(fixture: Fixture, notices: Notices = ON) {
   const intro = { get: (): Intro => OFF, subscribe: () => () => {} }
   const stop = notify(owner, intro, {
     notifier: { show: (notice, { click, press }) => shown.push({ notice, click, press }) }, toasts: { add: () => {}, clear: () => {} },
-    focused: () => false, chatCovered: () => false, focusedChat: () => null, raise: () => void raised++, notices: () => notices, sounds: () => ({ muted: false, cue: 'chime' }), cue: () => {}
+    focused: () => false, chatCovered: () => false, focusedChat: () => null, raise: () => void raised++, notices: () => notices, sounds: () => ({ muted: false, cue: 'chime' }), cue: cue => void cues.push(cue)
   })
   const unwatch = hermes.changes(session => {
     if (session.id === STORY) story = session
@@ -50,7 +54,7 @@ function served(fixture: Fixture, notices: Notices = ON) {
   closers.push(() => hermes.close(), stop, unwatch)
   const card = () => (story === null ? '' : outline(threadView(story, { now: 0, timeZone: 'UTC' })))
   const approvalCalls = () => dial.received.filter(frame => (frame as { method?: unknown }).method === 'approval.respond').map(frame => (frame as { params: unknown }).params)
-  return { hermes, shown, raised: () => raised, card, approvalCalls }
+  return { hermes, shown, cues, raised: () => raised, card, approvalCalls }
 }
 
 const titles = (shown: readonly { notice: Notice }[]) => shown.map(({ notice }) => notice.title)
@@ -134,6 +138,35 @@ describe('notifications from a Hermes on the scripted gateway', { timeout: 30_00
     await hermes.run({ do: 'answer', sessionId: STORY, promptId: PROMPT, reply: { kind: 'choice', value: 'once' } })
     await expect.poll(() => hermes.jobs.get()?.[0]?.ranAt).toBe('2026-11-26T08:00:00')
     expect(shown).toEqual([])
+  })
+
+  async function errandMuting(muted: BotId) {
+    const opened = served(NO_JOBS)
+    const { hermes } = opened
+    await expect.poll(() => hermes.bots.get().state, CONNECTING).toBe('listed')
+    expect(await hermes.run({ do: 'setBotMuted', bot: muted, muted: true })).toEqual({ ok: true, value: undefined })
+    let story: Session | null = null
+    hermes.watch(STORY, session => void (story = session))
+    await expect.poll(() => story?.sync.state).toBe('live')
+    const turns = story!.history.length
+    await hermes.run({ do: 'send', sessionId: STORY, text: TEXT })
+    await expect.poll(() => trayView(hermes.sidebar.get().rows).count).toBe(1)
+    await hermes.run({ do: 'answer', sessionId: STORY, promptId: PROMPT, reply: { kind: 'choice', value: 'once' } })
+    await expect.poll(() => story!.run.state === 'idle' && story!.history.length > turns).toBe(true)
+    return opened
+  }
+
+  it('shows nothing and plays nothing for a muted bot that asks for approval and finishes its turn, while the tray still counts the approval', async () => {
+    const { hermes, shown, cues } = await errandMuting(HOME)
+    expect(shown).toEqual([])
+    expect(cues).toEqual([])
+    expect(statusIn(hermes.activity.get(), HOME).muted).toBe(true)
+  })
+
+  it('notifies every notice of the story while another bot is muted', async () => {
+    const { shown, cues } = await errandMuting(RESEARCH)
+    await expect.poll(() => shown.map(({ notice }) => notice.title).sort()).toEqual(['Approval needed', 'Hermes finished'])
+    expect(cues).toEqual(['chime'])
   })
 
   it('lists no jobs from a Hermes that does not serve cron.manage', async () => {

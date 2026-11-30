@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { BotId, SessionId } from '@highwing/hermes/domain'
-import { ACCENT, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import { ACCENT, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 
 const text = (value: unknown) => JSON.stringify(value)
@@ -298,6 +298,24 @@ describe('the last-bots.json preference', () => {
     store.set({ local: 'research' as BotId })
     await store.settled()
     expect((await preferenceStore(dir, LAST_BOTS)).get()).toEqual({ local: 'research' })
+  })
+})
+
+describe('the muted-bots.json preference', () => {
+  it('reads the bots this build kept muted for each connection, and none from a file holding a list it cannot read', () => {
+    expect(readPreference(MUTED_BOTS, text({ version: 1, bots: { local: ['research', 'timothy'], 'ssh:box': [] } }))).toEqual({ local: ['research', 'timothy'], 'ssh:box': [] })
+    for (const bots of [{ local: 'research' }, { local: [''] }, { local: [7] }, { local: null }, ['research'], null]) {
+      expect(readPreference(MUTED_BOTS, text({ version: 1, bots })), JSON.stringify(bots)).toEqual({})
+    }
+  })
+
+  it('starts with none, and the next launch starts with the bots kept', async () => {
+    const dir = emptyDir()
+    const store = await preferenceStore(dir, MUTED_BOTS)
+    expect(store.get()).toEqual({})
+    store.set({ local: ['research' as BotId] })
+    await store.settled()
+    expect((await preferenceStore(dir, MUTED_BOTS)).get()).toEqual({ local: ['research'] })
   })
 })
 

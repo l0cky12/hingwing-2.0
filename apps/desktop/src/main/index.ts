@@ -23,7 +23,7 @@ import { desktopCatalogDeps, fixtureCatalogDeps, pluginCatalog } from './plugin-
 import { serveScreen } from './screen'
 import { dbusSend, hasSecretService } from './keyring'
 import { chatLinks } from './links'
-import { ACCENT, APPEARANCE, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME } from './preferences'
+import { ACCENT, APPEARANCE, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME } from './preferences'
 import { desktopNotifier, NOTICE_PRESS, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
 import { installTray } from './tray'
 import { choosePicture, pickPicture, readHead } from './picture'
@@ -163,10 +163,12 @@ app.whenReady().then(async () => {
   const unread = unreadStore(join(settingsDir, UNREAD_DIR))
   const probes = await preferenceStore(settingsDir, PROBES)
   const lastBots = await preferenceStore(settingsDir, LAST_BOTS)
+  const mutedBots = await preferenceStore(settingsDir, MUTED_BOTS)
   // Unpackaged Electron reports its own version. The desktop package is the app version.
   const open = ({ dial, call }: Pick<Route, 'dial' | 'call'>, place: string) => openHermes({
     dial, call, client: { name: 'highwing', version }, onPane: pane.ask, uploads: attachments,
     unread: { kept: unread.load(place), keep: next => unread.keep(place, next) },
+    muted: { bots: Object.hasOwn(mutedBots.get(), place) ? mutedBots.get()[place] ?? [] : [], keep: bots => mutedBots.set({ ...mutedBots.get(), [place]: bots }) },
     lastBot: { bot: Object.hasOwn(lastBots.get(), place) ? lastBots.get()[place] ?? null : null, keep: bot => lastBots.set({ ...lastBots.get(), [place]: bot }) }
   })
   const pinned = (held: NonNullable<typeof fixture>) => {
@@ -229,7 +231,7 @@ app.whenReady().then(async () => {
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled()]).then(() => {})))
+  const close = () => (closed ??= (stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.
