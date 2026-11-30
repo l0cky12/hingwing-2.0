@@ -44,8 +44,8 @@ async function copyOf(path: string): Promise<CommandOutcome<Write>> {
  * named, per connection and bot. A preview or a save acts only on an item the live connection's read named, by the id the window
  * hands back, so no path or address a window makes up goes anywhere, and a new connection starts with nothing. Whether a file is on
  * this computer is asked of the connection at the moment of the act. A file of a Hermes elsewhere is never opened here, whatever
- * this computer holds at its path. A pinned item counts as named by a read of the server it was pinned on, so a pin from an older
- * chat opens before a read reaches that chat again.
+ * this computer holds at its path. An item pinned on the live connection's server counts as named while it stays pinned, so a pin
+ * from an older chat opens before a read reaches that chat again.
  */
 export function ownLibrary({ owner, pane, saver, book }: LibraryDeps): LibraryOwner {
   const named = new WeakMap<Hermes, Map<BotId, Map<LibraryItemId, LibraryItem>>>()
@@ -60,7 +60,6 @@ export function ownLibrary({ owner, pane, saver, book }: LibraryDeps): LibraryOw
       if (seen === undefined || (item.at ?? -Infinity) > (seen.at ?? -Infinity)) held.set(item.id, item)
     }
   }
-  const itemOf = (bot: BotId, id: LibraryItemId): LibraryItem | undefined => (owner.hermes === null ? undefined : named.get(owner.hermes)?.get(bot)?.get(id))
   const marksOf = (place: string, bot: BotId): LibraryMarks => {
     const bots = Object.hasOwn(book.get(), place) ? book.get()[place] : undefined
     return (bots !== undefined && Object.hasOwn(bots, bot) ? bots[bot] : undefined) ?? NO_LIBRARY_MARKS
@@ -71,6 +70,11 @@ export function ownLibrary({ owner, pane, saver, book }: LibraryDeps): LibraryOw
     book.set({ ...held, [place]: { ...(Object.hasOwn(held, place) ? held[place] : {}), [bot]: next } })
     return next
   }
+  const itemOf = (bot: BotId, id: LibraryItemId): LibraryItem | undefined => {
+    const place = placeOf(owner.setup.get())
+    if (owner.hermes === null || place === null) return undefined
+    return named.get(owner.hermes)?.get(bot)?.get(id) ?? marksOf(place, bot).pins.find(pin => pin.id === id)
+  }
 
   const read = async (bot: BotId, step: number, live: () => boolean): Promise<CommandOutcome<LibraryStep>> => {
     const [hermes, place] = [owner.hermes, placeOf(owner.setup.get())]
@@ -79,7 +83,7 @@ export function ownLibrary({ owner, pane, saver, book }: LibraryDeps): LibraryOw
     if (hermes === null || place === null || owner.hermes !== hermes || !live()) return OTHER_CONNECTION
     const items = libraryOf(made.value.chats, isWebPage)
     const marks = marksOf(place, bot)
-    keep(hermes, bot, [...marks.pins, ...items])
+    keep(hermes, bot, items)
     const { chats, reach, unread } = made.value
     return { ok: true, value: { items, chats: chats.length + unread, reach, unread, marks } }
   }

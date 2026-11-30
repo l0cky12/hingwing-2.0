@@ -22,7 +22,7 @@ export interface LibraryChip { readonly shelf: LibraryShelf; readonly label: str
 
 /**
  * `groups`: the pinned items, then the rest shown so far by age, leaving out empty groups. `empty`: what the tab says when no group is left.
- * `more`: items of the chosen shelf are held back for Show more. `reached`: how far back the list goes, when it is not every chat or
+ * `shown`: how many unpinned items show. `more`: items of the chosen shelf are held back for Show more. `reached`: how far back the list goes, when it is not every chat or
  * a chat went unread. `older`: there are older chats to look in, offered once Show more has nothing left to show.
  */
 export type LibraryView =
@@ -30,7 +30,7 @@ export type LibraryView =
   | { readonly state: 'refused'; readonly message: string }
   | {
     readonly state: 'read'; readonly shelf: LibraryShelf; readonly chips: readonly LibraryChip[]; readonly groups: readonly LibraryGroup[]
-    readonly empty: string | null; readonly more: boolean; readonly reached: string | null; readonly older: boolean
+    readonly empty: string | null; readonly shown: number; readonly more: boolean; readonly reached: string | null; readonly older: boolean
   }
 
 export const SHOW_PAGE_SIZE = 20
@@ -38,7 +38,7 @@ export const SHOW_PAGE_SIZE = 20
 const TYPES: { readonly [K in LibraryItem['kind']]: LibraryRow['type'] } = { file: 'File', page: 'Page', image: 'Image', link: 'Link' }
 const SHELF_OF: { readonly [K in LibraryItem['kind']]: Exclude<LibraryShelf, 'all'> } = { file: 'files', page: 'pages', image: 'media', link: 'links' }
 const SHELVES: { readonly [S in LibraryShelf]: { readonly label: string; readonly emptyNoun: string } } = {
-  all: { label: 'All', emptyNoun: 'a file, an image or a link' },
+  all: { label: 'All', emptyNoun: 'a file, a page, an image or a link' },
   pages: { label: 'Pages', emptyNoun: 'a page' },
   media: { label: 'Media', emptyNoun: 'an image' },
   links: { label: 'Links', emptyNoun: 'a link' },
@@ -74,7 +74,7 @@ export function libraryViewOf(read: CommandOutcome<LibraryPages> | null, { shelf
   if (!read.ok) return { state: 'refused', message: read.refusal.message }
   const pages = read.value
   const pinnedIds = new Set(pins.map(pin => pin.id))
-  const pinned = pins.map(pin => pages.items.find(item => item.id === pin.id) ?? pin)
+  const pinned = pins.map(pin => joinLibrary([pin], pages.items.filter(item => item.id === pin.id))[0] ?? pin)
   const rest = pages.items.filter(item => !pinnedIds.has(item.id))
   const every = [...pinned, ...rest]
   const on = (item: LibraryItem) => shelf === 'all' || SHELF_OF[item.kind] === shelf
@@ -91,5 +91,5 @@ export function libraryViewOf(read: CommandOutcome<LibraryPages> | null, { shelf
   const nothing = `${bot}'s chats haven't made ${SHELVES[shelf].emptyNoun} yet.`
   const empty = groups.length > 0 ? null : shelf === 'all' ? nothing : `Nothing in ${SHELVES[shelf].label}. ${nothing}`
   const more = listed.length > shown
-  return { state: 'read', shelf, chips, groups, empty, more, reached: reachedWords(pages, bot), older: pages.reach === 'more' && !more }
+  return { state: 'read', shelf, chips, groups, empty, shown: showing.length, more, reached: reachedWords(pages, bot), older: pages.reach === 'more' && !more }
 }

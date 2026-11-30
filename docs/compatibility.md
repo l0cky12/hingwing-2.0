@@ -1560,6 +1560,11 @@ One item stands for one file or address across all the bot's chats, from its
 newest mention. A picture a tool showed while it ran (`image_path`) is not in
 the stored rows, so it is not in the Library.
 
+Pins and the chosen filter chip stay on this computer, in `library-marks.json`,
+for each server and bot. A pin keeps its item as it was when pinned, so after a
+restart it shows, and opens, before a read reaches the chat that made it. Hermes
+is never asked about them.
+
 An item opens in the preview pane: a link or a web image as any web page, a
 file of this computer as the pane shows a file a step named. A file of a Hermes
 on another machine shows as an HTML page read over ssh, and anything else says
@@ -1586,7 +1591,7 @@ What Highwing never does:
   another machine, whatever this computer holds at that path.
 - It never acts on a path or an address the window sends. The window names an
   item by an id that main gave it when it read that bot's Library on the live
-  connection.
+  connection, or by the id of an item pinned on the live connection's server.
 - It never follows a redirect, so a ticket or a bearer goes only to the
   address Hermes or the user gave.
 - It never writes a file that came short.

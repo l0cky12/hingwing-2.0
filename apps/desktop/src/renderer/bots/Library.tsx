@@ -38,6 +38,9 @@ export function Library({ bot, name, onRead, onPreview, onSave, onPin, onShelve,
     return () => { current = false }
   }, [bot, onRead])
 
+  const view = libraryViewOf(read, marks, name, { now: Date.now(), timeZone: TIME_ZONE }, shown)
+  const showing = view.state === 'read' ? view.shown : 0
+
   const older = async () => {
     setSaid(null)
     if (read?.ok !== true) return
@@ -50,7 +53,7 @@ export function Library({ bot, name, onRead, onPreview, onSave, onPin, onShelve,
       return
     }
     setRead(held => (held?.ok === true ? { ok: true, value: afterStep(held.value, step, outcome.value) } : held))
-    setShown(count => count + SHOW_PAGE_SIZE)
+    setShown(showing + SHOW_PAGE_SIZE)
   }
   const open = async (row: LibraryRow) => {
     setSaid(null)
@@ -71,7 +74,7 @@ export function Library({ bot, name, onRead, onPreview, onSave, onPin, onShelve,
     setBusy(row.id)
     const outcome = await onPin(bot, row.id, !row.pinned)
     setBusy(null)
-    if (outcome.ok) setMarks(outcome.value)
+    if (outcome.ok) setMarks(held => ({ ...held, pins: outcome.value.pins }))
     else setSaid({ words: outcome.refusal.message, tone: 'alert' })
   }
   const shelve = (shelf: LibraryShelf) => {
@@ -85,7 +88,7 @@ export function Library({ bot, name, onRead, onPreview, onSave, onPin, onShelve,
     <>
       {said === null ? null : <p className={said.tone === 'alert' ? 'library-note library-refused' : 'library-note'} role={said.tone}>{said.words}</p>}
       <LibraryList
-        view={libraryViewOf(read, marks, name, { now: Date.now(), timeZone: TIME_ZONE }, shown)} busy={busy}
+        view={view} busy={busy}
         onOpen={row => void open(row)} onSave={row => void save(row)} onPin={row => void pin(row)} onShelf={shelve}
         onMore={() => setShown(count => count + SHOW_PAGE_SIZE)} onOlder={() => void older()}
       />

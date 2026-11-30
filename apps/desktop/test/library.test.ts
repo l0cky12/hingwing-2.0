@@ -177,6 +177,9 @@ describe("a bot's Library marks in main", () => {
     expect(await later.read(), 'a read that reaches no chat').toMatchObject({ ok: true, value: { items: [], marks: { shelf: 'files', pins: [{ id: first.fileId }] } } })
     expect(await later.preview(first.fileId)).toEqual({ ok: true, value: undefined })
     expect(later.shown).toEqual([{ request: first.path, named: first.path, elsewhere: 'Save it to open it on this computer.', session: CHAT }])
+    await later.pin(first.fileId, false)
+    expect(await later.preview(first.fileId), 'unpinned, and no read on this connection named it').toMatchObject({ ok: false, refusal: { kind: 'stale' } })
+    expect(await later.pin(first.fileId)).toMatchObject({ ok: false, refusal: { kind: 'stale' } })
   })
 
   it('puts the newest pin first, unpins an item no read named, and refuses to pin one no read named', async () => {

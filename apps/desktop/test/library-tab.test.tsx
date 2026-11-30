@@ -66,9 +66,9 @@ describe('the Library tab', () => {
     expect(read(viewOf({ items: [CHART] }, { shelf: 'files', pins: [] })).empty).toBe("Nothing in Files. Rae's chats haven't made a file yet.")
   })
 
-  it('puts pinned items in a group of their own at the top, newest pin first, as the newest read names them', () => {
+  it('puts pinned items in a group of their own at the top, newest pin first, each from its newest mention', () => {
     const OLD_PAGE: LibraryItem = { ...REPORT, id: 'hermes:/home/rae/old.html' as LibraryItemId, name: 'old.html', at: 1000 }
-    const pinnedChart = { ...CHART, name: 'chart (as pinned).svg' }
+    const pinnedChart = { ...CHART, name: 'chart (as pinned).svg', at: 1000 }
     const view = viewOf({}, { shelf: 'all', pins: [OLD_PAGE, pinnedChart] })
     expect(grouped(view), 'a pin no read reached yet shows as it was pinned').toEqual([
       ['Pinned', ['old.html', 'chart.svg']], ['Today', ['notes.md']], ['This week', ['report.html']], ['Earlier', ['Sales by week', 'the docs']]
@@ -76,6 +76,9 @@ describe('the Library tab', () => {
     expect(read(view).groups[0]!.rows.every(row => row.pinned)).toBe(true)
     expect(read(view).chips.map(chip => chip.count)).toEqual([6, 2, 2, 1, 1])
     expect(grouped(viewOf({}, { shelf: 'media', pins: [OLD_PAGE, CHART] })), 'a chip filters the pins too').toEqual([['Pinned', ['chart.svg']], ['Earlier', ['Sales by week']]])
+    const pinnedPhoto: LibraryItem = { ...SALES, name: 'Sales (as pinned)' }
+    const olderLink: LibraryItem = { ...SALES, kind: 'link', name: 'an older link to it', at: 1000, where: { on: 'web', url: 'https://example.com/sales.png' } }
+    expect(grouped(viewOf({ items: [olderLink] }, { shelf: 'media', pins: [pinnedPhoto] })), 'an older mention leaves the pin as it was').toEqual([['Pinned', ['Sales (as pinned)']]])
     const html = renderToStaticMarkup(<LibraryList view={view} {...NONE} />)
     expect(html.indexOf('<h3 class="library-heading">Pinned</h3>')).toBeLessThan(html.indexOf('<h3 class="library-heading">Today</h3>'))
   })
@@ -84,12 +87,12 @@ describe('the Library tab', () => {
     const many = Array.from({ length: 25 }, (_, at): LibraryItem => ({ ...NOTES, id: `hermes:/home/rae/${at}.md` as LibraryItemId, name: `${at}.md`, at: CLOCK.now - at * 60_000 }))
     const first = read(viewOf({ items: many }, { shelf: 'all', pins: [many[3]!] }))
     expect(first.groups.map(group => group.rows.length), 'a pin is not one of the twenty').toEqual([1, SHOW_PAGE_SIZE])
-    expect(first).toMatchObject({ more: true, older: false })
+    expect(first).toMatchObject({ shown: SHOW_PAGE_SIZE, more: true, older: false })
     const html = renderToStaticMarkup(<LibraryList view={first} {...NONE} />)
     expect(html).toMatch(/<\/section><button type="button" class="library-older">Show more<\/button><p class="library-note">From Rae&#x27;s 10 newest chats.<\/p>$/)
     const all = read(viewOf({ items: many }, NO_LIBRARY_MARKS, 2 * SHOW_PAGE_SIZE))
     expect(all.groups[0]!.rows).toHaveLength(25)
-    expect(all).toMatchObject({ more: false, older: true })
+    expect(all).toMatchObject({ shown: 25, more: false, older: true })
     expect(renderToStaticMarkup(<LibraryList view={all} {...NONE} />)).toMatch(/<\/section><p class="library-note">From Rae&#x27;s 10 newest chats.<\/p><button type="button" class="library-older" aria-busy="false">Look in older chats<\/button>$/)
   })
 
@@ -109,7 +112,7 @@ describe('the Library tab', () => {
 
   it("says the bot's chats made nothing yet, with how far back it looked", () => {
     expect(viewOf({ items: [] })).toMatchObject({
-      state: 'read', groups: [], empty: "Rae's chats haven't made a file, an image or a link yet.", reached: "From Rae's 10 newest chats.", older: true
+      state: 'read', groups: [], empty: "Rae's chats haven't made a file, a page, an image or a link yet.", reached: "From Rae's 10 newest chats.", older: true
     })
   })
 
