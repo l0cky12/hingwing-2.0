@@ -25,7 +25,6 @@ const { _electron } = createRequire(MANIFEST)('playwright-core')
 const { LOCALAPPDATA, APPDATA, ProgramFiles } = process.env
 const PROGRAMS = join(LOCALAPPDATA, 'Programs')
 const SHORTCUT = join(APPDATA, 'Microsoft/Windows/Start Menu/Programs/Highwing.lnk')
-const PENDING = join(LOCALAPPDATA, 'highwing-updater/pending')
 
 function run(command, args) {
   console.log(`> ${command} ${args.join(' ')}`)
@@ -70,9 +69,21 @@ function build(version, name) {
   return { setup, output }
 }
 
-function serve(dir, log) {
+const RELEASE_FEED = `${FEED}releases/latest`
+const releaseOf = version => ({
+  tag_name: `v${version}`, html_url: `https://github.com/l0cky12/hingwing-2.0/releases/tag/v${version}`, draft: false, prerelease: false, body: `Highwing ${version} from the e2e feed.`
+})
+
+/** Serves the release check's `releases/latest` and electron-updater's generic feed, both naming `offered()`'s build. */
+function serve(offered, log) {
   const server = createServer((request, response) => {
-    const file = join(dir, basename(decodeURIComponent(new URL(request.url, FEED).pathname)))
+    const { version, output } = offered()
+    const path = new URL(request.url, FEED).pathname
+    if (path === '/releases/latest') {
+      log.push(`${request.method} ${request.url} 200 v${version}`)
+      return void response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(releaseOf(version)))
+    }
+    const file = join(output, basename(decodeURIComponent(path)))
     const found = existsSync(file) && statSync(file).isFile()
     log.push(`${request.method} ${request.url} ${found ? 200 : 404}`)
     if (!found) return void response.writeHead(404).end()
@@ -110,12 +121,16 @@ mkdirSync(OUT, { recursive: true })
 const manifestText = readFileSync(MANIFEST, 'utf8')
 const A = JSON.parse(manifestText).version
 const B = nextPatch(A)
+const C = nextPatch(B)
 let a
 let b
+let c
 try {
   a = build(A, 'a')
   writeFileSync(MANIFEST, manifestText.replace(`"version": "${A}"`, `"version": "${B}"`))
   b = build(B, 'b')
+  writeFileSync(MANIFEST, manifestText.replace(`"version": "${A}"`, `"version": "${C}"`))
+  c = build(C, 'c')
 } finally {
   writeFileSync(MANIFEST, manifestText)
 }
@@ -162,28 +177,55 @@ await proveConnections({
   out: OUT
 })
 
-const requests = []
-const server = await serve(b.output, requests)
-try {
-  const updating = await launch(exe, 'windows-update.log')
-  const info = await until(() => existsSync(join(PENDING, 'update-info.json')) && JSON.parse(readFileSync(join(PENDING, 'update-info.json'), 'utf8')), 'the update downloaded')
-  provedEqual(info.fileName, `Highwing-Setup-${B}.exe`, `the app downloaded the ${B} installer from ${FEED} into ${PENDING}`)
-  proved(requests.some(line => line.startsWith(`GET /Highwing-Setup-${B}.exe `) && line.endsWith(' 200')), 'the download came from the local feed')
-  await new Promise(resolve => setTimeout(resolve, 2000))
-  await quitByClosingWindow(updating)
-  await until(() => uninstallEntry()?.DisplayVersion === B, `the update to ${B} installed after the app quit`)
-  provedEqual(uninstallEntry().DisplayVersion, B, 'after quitting, the HKCU uninstall entry has the updated version')
-  provedEqual(exeVersion(exe), B, 'after quitting, the installed exe reports the updated version')
+const keptAfterUpdate = version => {
+  provedEqual(uninstallEntry().DisplayVersion, version, `after the update, the HKCU uninstall entry has ${version}`)
+  provedEqual(exeVersion(exe), version, `after the update, the installed exe reports ${version}`)
   provedEqual(scheme()?.command, `"${exe}" "%1"`, 'the update kept the highwing:// link registered')
   proved(existsSync(SHORTCUT), 'the update kept the Start menu shortcut')
+}
+const checkingFeed = { env: { ...process.env, HIGHWING_RELEASE_FEED: RELEASE_FEED } }
+const readyNotice = async ({ page }, version) => {
+  const notice = page.getByRole('status', { name: 'Update' })
+  await notice.getByText(`Highwing ${version} is ready.`).waitFor({ timeout: 180_000 })
+  return notice
+}
+
+const requests = []
+let offered = { version: B, output: b.output }
+const server = await serve(() => offered, requests)
+try {
+  const restarting = await launch(exe, 'windows-update-restart.log', checkingFeed)
+  const notice = await readyNotice(restarting, B)
+  console.log(`ok: the release check found ${B}, Highwing downloaded it and the notice says it is ready`)
+  proved(requests.some(line => line.startsWith(`GET /Highwing-Setup-${B}.exe `) && line.endsWith(' 200')), `the ${B} installer came from the local feed`)
+  await restarting.page.screenshot({ path: join(OUT, 'windows-update-ready.png') })
+  const exited = new Promise(resolve => restarting.app.process().once('exit', resolve))
+  await notice.getByRole('button', { name: 'Restart to update' }).click()
+  await within(exited, 60_000, 'Restart to update quit the app')
+  restarting.save()
+  await until(() => uninstallEntry()?.DisplayVersion === B, `Restart to update installed ${B}`)
+  keptAfterUpdate(B)
+  const [restarted] = await until(() => { const found = mainProcesses(); return found.length === 1 && found }, `Restart to update started Highwing ${B} again by itself`, 60_000)
+  console.log(`ok: Restart to update started Highwing again by itself (process ${restarted.ProcessId})`)
+  ps(`Stop-Process -Id ${restarted.ProcessId} -Force`)
+  await until(() => mainProcesses().length === 0, 'the restarted Highwing stopped', 30_000)
+
+  offered = { version: C, output: c.output }
+  const quitting = await launch(exe, 'windows-update-quit.log', checkingFeed)
+  provedEqual(await quitting.app.evaluate(({ app }) => app.getVersion()), B, 'the restarted app runs the version Restart to update installed')
+  await readyNotice(quitting, C)
+  console.log(`ok: the release check found ${C} and the notice says it is ready`)
+  await quitByClosingWindow(quitting)
+  await until(() => uninstallEntry()?.DisplayVersion === C, `the update to ${C} installed after the app quit`)
+  keptAfterUpdate(C)
 } finally {
   writeFileSync(join(OUT, 'feed-requests.log'), `${requests.join('\n')}\n`)
   server.close()
 }
 
-provedEqual(mainProcesses().length, 0, 'the update did not start the app by itself')
+provedEqual(mainProcesses().length, 0, 'an update installed on quit does not start the app by itself')
 const updated = await launch(exe, 'windows-updated.log')
-provedEqual(await updated.app.evaluate(({ app }) => app.getVersion()), B, 'the updated app runs and reports the updated version')
+provedEqual(await updated.app.evaluate(({ app }) => app.getVersion()), C, 'the updated app runs and reports the updated version')
 await updated.page.screenshot({ path: join(OUT, 'windows-updated.png') })
 await quitByClosingWindow(updated)
 
