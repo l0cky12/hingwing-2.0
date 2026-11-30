@@ -33,7 +33,7 @@ The first time Highwing starts, it asks where Hermes runs. To use the Hermes on 
 
 ### Update or remove
 
-To update, run `sudo pacman -Syu`, then restart Highwing. Highwing checks for a new release when it starts and every 6 hours after that. When a release is newer than the version you run, a banner shows its version and what changed. To turn the check off, open **Settings** and turn off **Check for updates**. The check only reads the release list on GitHub. It never changes the installed version.
+To update, run `sudo pacman -Syu`, then restart Highwing. Highwing checks for a new release when it starts and every 6 hours after that. When a release is newer than the version you run, a banner shows its version and what changed. To turn the check off, open **Settings**, choose **About**, and turn off **Check for updates**. The check only reads the release list on GitHub. It never changes the installed version.
 
 To remove Highwing, run `sudo pacman -Rns highwing`, and remove the `[highwing]` section from `/etc/pacman.conf`. Your saved connection and Electron's cache stay in `~/.config/Highwing`. Delete that directory to remove them.
 
