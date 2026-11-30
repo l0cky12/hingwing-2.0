@@ -166,7 +166,7 @@ app.whenReady().then(async () => {
   // Unpackaged Electron reports its own version. The desktop package is the app version.
   const open = ({ dial, call }: Pick<Route, 'dial' | 'call'>, place: string) => openHermes({
     dial, call, client: { name: 'highwing', version }, onPane: pane.ask, uploads: attachments,
-    unread: { chats: unread.load(place), keep: chats => unread.keep(place, chats) },
+    unread: { kept: unread.load(place), keep: next => unread.keep(place, next) },
     lastBot: { bot: Object.hasOwn(lastBots.get(), place) ? lastBots.get()[place] ?? null : null, keep: bot => lastBots.set({ ...lastBots.get(), [place]: bot }) }
   })
   const pinned = (held: NonNullable<typeof fixture>) => {

@@ -271,6 +271,13 @@ export type Command =
   | { readonly do: 'markBot'; readonly bot: BotId; readonly mark: BotMark }
   /** Reads the roster again. Hermes sends no event when a profile changes. */
   | { readonly do: 'refreshBots' }
+  /** Mutes or unmutes the bot's notifications on this computer. Hermes is not told, so it works while the link is down. */
+  | { readonly do: 'setBotMuted'; readonly bot: BotId; readonly muted: boolean }
+  /**
+   * true: marks the bot unread until the user opens it or marks it read. A window that already shows the bot's chat
+   * does not read the mark. false: forgets the mark and every unread chat of the bot. Hermes is not told.
+   */
+  | { readonly do: 'setBotUnread'; readonly bot: BotId; readonly unread: boolean }
   /**
    * Says `text` to the group. `@handle` asks only those members, and no mention asks them all. A newer message keeps a
    * member's late reply out of the thread. Answers once Hermes has the message or refuses it, and the replies arrive in

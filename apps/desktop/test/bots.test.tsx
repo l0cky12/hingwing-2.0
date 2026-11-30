@@ -1,4 +1,4 @@
-import { BOT_TONES, botsIn, type BotActivities, type BotId, type Bots, type GroupId, type Groups, type Link, type MemberId, type OpenChat, type SessionId } from '@highwing/hermes/domain'
+import { BOT_TONES, botsIn, type BotActivity, type BotId, type BotStatus, type BotStatuses, type Bots, type GroupId, type Groups, type Link, type MemberId, type OpenChat, type SessionId } from '@highwing/hermes/domain'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -17,7 +17,7 @@ const NO_LOOKS: LookCalls = {
   pets: async () => ({ ok: true, value: [] }), petPicture: async () => ({ ok: true, value: null })
 }
 const showing = (
-  bots: Bots | undefined, open: OpenChat | undefined, link: Link | undefined = ONLINE, groups: Groups | undefined = NO_GROUPS, activity: BotActivities | undefined = {},
+  bots: Bots | undefined, open: OpenChat | undefined, link: Link | undefined = ONLINE, groups: Groups | undefined = NO_GROUPS, activity: BotStatuses | undefined = {},
   drafts: ReadonlyMap<BotId, string> = new Map(), compact = false
 ) =>
   renderToStaticMarkup(
@@ -271,7 +271,8 @@ describe('deleting a bot from its menu', () => {
 })
 
 describe('bot activity in the sidebar', () => {
-  const busy = (activity: BotActivities) => showing(APPROVED, AT_LAUNCH, ONLINE, NO_GROUPS, activity)
+  const busy = (activity: BotStatuses) => showing(APPROVED, AT_LAUNCH, ONLINE, NO_GROUPS, activity)
+  const showingFace = (face: BotActivity, muted = false): BotStatus => ({ busy: face === 'unread' ? null : face, unread: face === 'unread', muted })
   const rowOf = (html: string, bot: string) => new RegExp(`<div class="bot-row[^"]*"[^>]*>(?:(?!<div class="bot-row).)*data-bot="${bot}"(?:(?!<div class="bot-row).)*`, 's').exec(html)?.[0] ?? ''
   const markOf = (row: string) => /<span class="bot-activity" data-activity="(\w+)" aria-hidden="true">(.*?)<\/span>(?=<span class="bot-badge"|<\/span>)/s.exec(row)
   const described = (html: string, label: string) =>
@@ -280,7 +281,7 @@ describe('bot activity in the sidebar', () => {
   it.each([
     ['working', 'Working', 3], ['waiting', 'Waiting for you', 0], ['unread', 'New reply', 0]
   ] as const)('draws a %s mark on a row, hidden from a screen reader, which hears %j before the preview', (state, words, dots) => {
-    const html = busy({ timothy: state } as BotActivities)
+    const html = busy({ timothy: showingFace(state) } as BotStatuses)
     const row = rowOf(html, 'timothy')
     expect(row).toContain(`data-activity="${state}"`)
     expect(markOf(row)?.[1]).toBe(state)
@@ -290,7 +291,7 @@ describe('bot activity in the sidebar', () => {
   })
 
   it('draws the mark on the default bot\'s card beside its star, described by the words alone', () => {
-    const html = busy({ default: 'waiting' } as BotActivities)
+    const html = busy({ default: showingFace('waiting') } as BotStatuses)
     const card = rowOf(html, 'default')
     expect(card).toMatch(/class="bot-row bot-row-feature"[^>]*data-activity="waiting"/)
     expect(card).toMatch(/<span class="bot-activity" data-activity="waiting" aria-hidden="true">.*<\/span><span class="bot-badge"/s)
@@ -298,7 +299,7 @@ describe('bot activity in the sidebar', () => {
   })
 
   it('draws nothing on a bot with nothing to show, and only on the bots that have something', () => {
-    const html = busy({ research: 'unread' } as BotActivities)
+    const html = busy({ research: showingFace('unread') } as BotStatuses)
     expect(html.match(/class="bot-activity"/g)).toHaveLength(1)
     expect(rowOf(html, 'timothy')).not.toContain('data-activity')
     expect(described(html, 'Timothy · CEO')).toEqual(['Should I start building Launch'])

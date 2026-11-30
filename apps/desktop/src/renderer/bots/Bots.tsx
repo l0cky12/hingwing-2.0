@@ -1,7 +1,7 @@
-import type { Bot, BotActivities, BotActivity, BotCreated, BotDeleted, BotDetails, BotDraft, BotId, BotMark, Bots, CommandOutcome, GroupDraft, GroupId, Groups, Link, Marked, ModelMenu, OpenChat } from '@highwing/hermes/domain'
+import type { Bot, BotActivity, BotStatuses, BotCreated, BotDeleted, BotDetails, BotDraft, BotId, BotMark, Bots, CommandOutcome, GroupDraft, GroupId, Groups, Link, Marked, ModelMenu, OpenChat } from '@highwing/hermes/domain'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { activityIn } from '@highwing/hermes/domain'
+import { faceOf, statusIn } from '@highwing/hermes/domain'
 import { GroupEditor } from '../groups/GroupEditor'
 import { GroupForm } from '../groups/GroupForm'
 import { groupRowsOf, type GroupRowView } from '../groups/group-rows'
@@ -71,7 +71,7 @@ interface BotsPanelProps extends BotEditCalls {
   readonly open: OpenChat | undefined
   readonly link: Link | undefined
   readonly groups: Groups | undefined
-  readonly activity: BotActivities | undefined
+  readonly activity: BotStatuses | undefined
   readonly drafts: ReadonlyMap<BotId, string>
   readonly onOpen: (bot: BotId) => Promise<CommandOutcome<unknown>>
   readonly onNewChat: () => void
@@ -479,7 +479,7 @@ export function BotsPanel({
     const owner: MenuOwner = { kind: 'bot', bot: row.bot.id }
     return (
       <BotRow
-        key={row.bot.id} row={row} compact={compact} line={lineOf(row.bot, drafts, selected)} current={selected === row.bot.id} busy={opening === row.bot.id || marks.busy.has(row.bot.id) || (deletingBot?.phase === 'deleting' && deletingBot.bot.id === row.bot.id)} activity={activityIn(activity, row.bot.id)}
+        key={row.bot.id} row={row} compact={compact} line={lineOf(row.bot, drafts, selected)} current={selected === row.bot.id} busy={opening === row.bot.id || marks.busy.has(row.bot.id) || (deletingBot?.phase === 'deleting' && deletingBot.bot.id === row.bot.id)} activity={faceOf(statusIn(activity, row.bot.id))}
         menuBy={menuBy(owner)} onPick={() => void pick(row.bot.id)} onMenu={opener => openMenu(owner, opener)}
       />
     )
