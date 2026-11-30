@@ -1,11 +1,13 @@
 import type { CallHermes } from '@highwing/hermes'
 import type { BotId, Session } from '@highwing/hermes/domain'
+import { EventEmitter } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parseImageRequest } from '../src/ipc-contract'
-import { fixtureImageDeps, imageLoader, keptImage, readLocalFile, type ImageContext, type ImageDeps } from '../src/main/images'
+import { desktopImageDeps, fixtureImageDeps, imageLoader, keptImage, readLocalFile, type ImageContext, type ImageDeps } from '../src/main/images'
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])
@@ -146,6 +148,43 @@ describe('loading a web image', () => {
     const response = new Response(PNG)
     Object.defineProperty(response, 'url', { value: 'file:///tmp/shot.png' })
     await expect(load({ fetchWeb: async () => response })).resolves.toEqual({ ok: false })
+  })
+})
+
+/** Electron 45's `net` as a probe measured it: `fetch` follows a redirect into the app's own scheme and answers with url '', `request` reports each hop first. */
+function electronNet(hops: readonly string[]) {
+  const followed: string[] = []
+  const request = () => {
+    const emitter = new EventEmitter() as EventEmitter & Record<string, unknown>
+    let follow = false
+    emitter.setHeader = () => {}
+    emitter.followRedirect = () => void (follow = true)
+    emitter.abort = () => {}
+    emitter.end = () => queueMicrotask(() => {
+      for (const to of hops) {
+        follow = false
+        emitter.emit('redirect', 302, 'GET', to, {})
+        if (!follow) return void emitter.emit('error', new Error('Redirect was cancelled'))
+        followed.push(to)
+      }
+      emitter.emit('response', Object.assign(Readable.from([Buffer.from(PNG)]), { statusCode: 200, headers: { 'content-type': 'image/png' } }))
+    })
+    return emitter
+  }
+  const fetch = async () => (followed.push(...hops), new Response(PNG))
+  return { net: { fetch, request } as unknown as Electron.Net, followed }
+}
+
+describe("loading a web image through Electron's net", () => {
+  it("refuses a redirect into the app's own scheme before it is followed", async () => {
+    const { net, followed } = electronNet(['https://example.com/next', 'highwing-inline://page/x.png'])
+    await expect(imageLoader(desktopImageDeps(net)).load(WEB, LOCAL)).resolves.toEqual({ ok: false })
+    expect(followed).toEqual(['https://example.com/next'])
+  })
+
+  it('loads an image a web redirect leads to', async () => {
+    const { net } = electronNet(['https://example.com/next'])
+    await expect(imageLoader(desktopImageDeps(net)).load(WEB, LOCAL)).resolves.toEqual({ ok: true, type: 'image/png', bytes: PNG })
   })
 })
 
