@@ -143,7 +143,7 @@ function observe(hermes: Hermes, focused = false, notices: Notices = ON, at: Int
   const stop = notify(owner, intro, {
     notifier: { show: (notice, click) => shown.push({ notice, click }) },
     toasts: { add: toast => void toasts.push(toast), clear: () => void toasts.splice(0) },
-    focused: () => focused, covered: () => covered, raise, notices: () => notices, sounds: () => sounds, cue: cue => void cues.push(cue)
+    focused: () => focused, chatCovered: () => covered, raise, notices: () => notices, sounds: () => sounds, cue: cue => void cues.push(cue)
   })
   return { shown, toasts, cues, raise, stop, owner, setup, ran, cover: (next: boolean) => { covered = next } }
 }
@@ -324,7 +324,7 @@ describe('notify', () => {
     const shown: Notice[] = []
     notify({ setup: changing<Setup>({ at: 'pinned' }), hermes: stub.hermes, run: (async () => ({ ok: true, value: undefined })) as ConnectionOwner['run'] }, changing<Intro>(OFF), {
       notifier: { show: notice => void shown.push(notice) }, toasts: { add: () => {}, clear: () => {} },
-      focused: () => false, raise: () => {}, notices: () => notices, sounds: () => LOUD, cue: () => {}
+      focused: () => false, chatCovered: () => false, raise: () => {}, notices: () => notices, sounds: () => LOUD, cue: () => {}
     })
     stub.publish(asking)
     notices = ON

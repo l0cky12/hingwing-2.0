@@ -175,12 +175,34 @@ function useAside(pane: string | null, keys: boolean) {
   return { aside, openTasks: useCallback(() => setAside({ at: 'tasks' }), []), openConnectors, close }
 }
 
+function useReportCoveredChat() {
+  const screen = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const element = screen.current
+    if (element === null) return
+    let reported: boolean | null = null
+    const report = () => {
+      const covered = !element.checkVisibility()
+      if (covered === reported) return
+      reported = covered
+      void run({ do: 'coverChat', covered })
+    }
+    // A box that is never drawn may get no first callback.
+    report()
+    const observer = new ResizeObserver(report)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return screen
+}
+
 function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSearch }: ChatWindowProps) {
   const preview = useTopic('preview')
   const screen = useTopic('screen')
   useAccentOnRoot(accentTone(accent, toneOfBot(useTopic('bots'), shownChat(useTopic('open'))?.bot ?? null)))
   useSettingsChord(target, settings !== null)
   const { root, pick } = useSwitchModeKeepingFocus(mode)
+  const chat = useReportCoveredChat()
   const { settingsButton, close } = useCloseSettings(settings !== null)
   const [sheet, setSheet] = useState<{ readonly back: Element | null } | null>(null)
   const openSheet = useCallback(() => setSheet(held => held ?? { back: document.activeElement }), [])
@@ -206,7 +228,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
       <div ref={root} className="window" hidden={hidden} inert={settings !== null} data-preview={paned ? (computer === null && preview?.state === 'open' ? preview.layout : 'beside') : undefined} data-compact={compact || undefined}>
         {mode === 'bots' && <BotsSidebar head={<NewChatButton />} compact={compact} foot={foot} />}
         {mode === 'chats' && <ChatsSidebar head={<><SearchField onSearch={onSearch} /><NewChatButton /><BotPicker /></>} foot={foot} />}
-        <div key="screen" className="screen" hidden={aside !== null && settings === null}>
+        <div key="screen" ref={chat} className="screen" hidden={aside !== null && settings === null}>
           <ChatScreen target={target} />
         </div>
         {aside?.at === 'tasks' && settings === null && <Tasks onClose={closeAside} />}

@@ -188,18 +188,20 @@ app.whenReady().then(async () => {
   const notifier = HIGHWING_NOTIFY_LOG ? recordingNotifier(HIGHWING_NOTIFY_LOG) : desktopNotifier(Notification, () => sounds.get().muted)
   const toasts = toastShelf()
   const cues = feed(0)
+  const chatCovered = feed(false)
   const recordCue = HIGHWING_NOTIFY_LOG ? recordingCue(HIGHWING_NOTIFY_LOG) : null
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
     { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, snoozes, notices, sounds, onClose, appearance }, intro,
     pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
-    { toasts, cue: cues, test: () => testNotice({ notifier, raise }) }
+    { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }
   )
   const stopScreen = serveScreen(owner, ipcMain, isAppUrl)
   const stopNotices = notify(owner, intro.intro, {
     notifier,
     toasts,
     focused: () => BrowserWindow.getFocusedWindow() !== null,
+    chatCovered: () => chatCovered.get(),
     raise,
     notices: () => notices.get(),
     sounds: () => sounds.get(),
