@@ -1,7 +1,7 @@
 import type { Relay, TurnId } from '@highwing/hermes/domain'
 import type { ThreadView } from '@highwing/thread'
 import { startTransition, useEffect, useMemo, useState } from 'react'
-import type { SideRow } from './sides'
+import type { SideRow } from './sides-model'
 
 /** A turn is at least its 44 px gap, a request line and a line of reply, about 130 px, or 80 px with no request, so 24 overfill a window 2160 px tall. */
 export const TAIL = 24

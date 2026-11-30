@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTopic } from '../store'
-import { followScreen } from './computer'
+import { followScreen } from './computer-model'
 
 /**
  * Opens the screen view when the bot starts using its screen, if the user turned that on. Main counts only live starts, so the

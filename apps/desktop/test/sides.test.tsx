@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MessageActions, type MessageActs } from '../src/renderer/chat/MessageActions'
 import { Sides, SideTurn } from '../src/renderer/chat/Sides'
-import { sortSides, type SideRow } from '../src/renderer/chat/sides'
+import { sortSides, type SideRow } from '../src/renderer/chat/sides-model'
 
 const side = (id: string, state: SideTask['state'], more: Partial<SideTask> = {}): SideTask =>
   ({ id: id as SideId, kind: 'btw', asked: `question ${id}`, state, ...more })
