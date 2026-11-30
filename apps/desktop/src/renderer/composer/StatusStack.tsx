@@ -1,6 +1,6 @@
 import type { BackgroundProcess, CommandOutcome, ControlAction, ProcessId, SessionControl } from '@highwing/hermes/domain'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ICON } from '../chrome/PopupMenu'
+import { ICON } from '../chrome/icons'
 import { CopyButton } from '../chat/Copy'
 import { countsDown, goalParts, heartbeatParts, lastLines, loopParts, pressesOf, processChip, processesParts, processesWords, ranWords, tookWords, VERDICT_WORDS, type Card, type Press, type ProcessChip } from './stack'
 

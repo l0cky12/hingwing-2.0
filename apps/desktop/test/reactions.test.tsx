@@ -29,7 +29,7 @@ function press(node: ReactNode, name: string): void {
 
 describe('reactions on a reply', () => {
   it('offers a React button that opens a picker on a turn whose answer is stored, and none on one whose answer is not', () => {
-    expect(draw({})).toMatch(/<div class="turn-actions"><span class="acts"><div class="react"><button[^>]*aria-label="React"[^>]*aria-haspopup="dialog" aria-expanded="false">/)
+    expect(draw({})).toMatch(/<div class="turn-actions"><span class="acts"><span class="tipped"><div class="react"><button[^>]*aria-label="React"[^>]*aria-haspopup="dialog" aria-expanded="false">/)
     expect(draw({ turn: turn(null) })).not.toContain('React')
   })
 
