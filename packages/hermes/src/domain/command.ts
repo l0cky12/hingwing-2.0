@@ -2,7 +2,7 @@ import type { AppSignIn, AppsBoard } from './apps'
 import type { BotTemplateId, TemplateAnswers } from './bot-templates'
 import type { BotCreated, BotDeleted, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch } from './bots'
 import type { GroupDraft, GroupId } from './groups'
-import type { MadeRead } from './library'
+import type { ChatMade, MadeRead } from './library'
 import type { MessagesRead } from './messages'
 import type { ChatRef, Unstarted } from './open'
 import type { BotManagers, ManagerName } from './passwords'
@@ -194,6 +194,8 @@ export type Command =
   | { readonly do: 'controlRoutine'; readonly bot: BotId; readonly routine: RoutineId; readonly action: RoutineAction }
   /** One step back through the bot's chats for what they made. Main reads it for a bot's Library, and keeps the items it names. */
   | { readonly do: 'readMade'; readonly bot: BotId; readonly step: number }
+  /** What one of the bot's chats made, from that chat's own stored rows. Main reads it for the side panel's In this chat tab. */
+  | { readonly do: 'readChatMade'; readonly bot: BotId; readonly chat: SessionId }
   /**
    * One save of the details dialog, then the roster is asked for again. `revision` is the one `describeBot` answered:
    * a rename refused because the name changed elsewhere since is a `conflict`.
@@ -373,6 +375,7 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'listRoutines' } ? readonly Routine[]
   : C extends { do: 'controlRoutine' } ? Routine | null
   : C extends { do: 'readMade' } ? MadeRead
+  : C extends { do: 'readChatMade' } ? ChatMade
   : C extends { do: 'botPicture' | 'petPicture' } ? string | null
   : C extends { do: 'canGeneratePicture' | 'canDeleteBots' } ? boolean
   : C extends { do: 'speechToText' } ? SpeechToText

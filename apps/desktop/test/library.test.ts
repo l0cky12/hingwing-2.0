@@ -1,5 +1,5 @@
 import type { Hermes } from '@highwing/hermes'
-import type { BotId, CommandOutcome, FarFile, LibraryItemId, MadeRead, SessionId, SshHost, Target } from '@highwing/hermes/domain'
+import type { BotId, ChatMade, CommandOutcome, FarFile, LibraryItemId, MadeRead, SessionId, SshHost, Target } from '@highwing/hermes/domain'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import * as disk from 'node:fs/promises'
 import { join } from 'node:path'
@@ -72,7 +72,7 @@ describe("a bot's Library in main", () => {
   })
 
   it('acts on no item this connection did not read for that bot: an unknown id, another bot\'s, or one read before a switch', async () => {
-    const STALE = { ok: false, refusal: { kind: 'stale', message: 'This list is out of date. Open the Library tab again.' } }
+    const STALE = { ok: false, refusal: { kind: 'stale', message: 'This list is out of date. Open it again.' } }
     const { read, save, preview, owner, fileId, shown, downloads } = rig(HERE)
     expect(await save(fileId), 'nothing read yet').toEqual(STALE)
     await read()
@@ -157,5 +157,28 @@ describe("a bot's Library in main", () => {
     }
     expect(await save(fileId, RAE, () => !switched)).toEqual({ ok: false, refusal: { kind: 'stale', message: "Highwing switched to another Hermes, so it didn't send that." } })
     expect(() => readdirSync(saves)).toThrow()
+  })
+})
+
+describe("one chat's items in main", () => {
+  it('reads that chat through the hub and previews an item it named', async () => {
+    const path = '/home/rae/notes.md'
+    const asked: unknown[] = []
+    const shown: string[] = []
+    const chat: ChatMade = { sessionId: CHAT, title: null, rows: [{ at: 2000, wrote: [path] }] }
+    const owner = {
+      hermes: {} as Hermes,
+      setup: feed<Setup>({ at: 'chat', live: live(HERE, 1) }),
+      run: async (command: unknown) => (asked.push(command), { ok: true, value: chat }) as never,
+      download: async () => ({ ok: false, refusal: { kind: 'rejected', message: 'none' } }) as const
+    }
+    const library = ownLibrary({ owner, pane: { show: request => (shown.push(request), true) }, saver: folderSaver(tempDir('highwing-chat-library-')) })
+    const always = () => true
+    expect(await library.run({ do: 'readChatLibrary', bot: RAE, chat: CHAT }, always)).toEqual({
+      ok: true, value: [{ id: `hermes:${path}`, kind: 'file', name: 'notes.md', at: 2000, chat: { sessionId: CHAT, title: null }, where: { on: 'hermes', path } }]
+    })
+    expect(asked).toEqual([{ do: 'readChatMade', bot: 'rae', chat: CHAT }])
+    expect(await library.run({ do: 'previewLibraryItem', bot: RAE, id: `hermes:${path}` as LibraryItemId }, always)).toEqual({ ok: true, value: undefined })
+    expect(shown).toEqual([path])
   })
 })

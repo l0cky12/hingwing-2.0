@@ -5,7 +5,7 @@ import type { BotId } from '../src/domain/bots'
 import type { StoredTranscriptResult } from '../src/wire/contract.generated'
 import type { SessionId } from '../src/domain/session'
 import { openHermes } from '../src/hub'
-import { readMade } from '../src/library'
+import { readChatMade, readMade } from '../src/library'
 import { manualClock } from '../src/testing/clock'
 import { noCall, scriptedDialer, type Fixture } from '../src/testing/fixture'
 import { RpcRefusal, type Calls } from '../src/wire/link'
@@ -117,6 +117,25 @@ describe('readMade', () => {
   it("is the refusal itself when Hermes won't list the bot's chats", async () => {
     const { via } = hermes(() => { throw new RpcRefusal(-32601, 'unknown_method', 'unknown method: session.list') })
     expect(await readMade({ bot: RAE, via }, 0, () => {})).toMatchObject({ ok: false })
+  })
+})
+
+describe('readChatMade', () => {
+  it("reads that chat's stored rows alone, with no list of the bot's chats", async () => {
+    const { via, calls } = hermes(() => page([
+      { role: 'tool', name: 'write_file', content: wrote(['/a.md']), timestamp: 3000, row_kind: 'message' },
+      { role: 'assistant', text: 'See [docs](https://example.com/docs)', row_kind: 'message' }
+    ]))
+    expect(await readChatMade({ via }, 'chat-7' as SessionId)).toEqual({
+      ok: true,
+      value: { sessionId: 'chat-7', title: null, rows: [{ at: 3_000_000, wrote: ['/a.md'] }, { at: 3_000_000, said: 'See [docs](https://example.com/docs)' }] }
+    })
+    expect(calls.map(call => [call.method, call.params.session_id])).toEqual([['session.transcript', 'chat-7']])
+  })
+
+  it('is a refusal when Hermes refuses the chat', async () => {
+    const { via } = hermes(() => { throw new RpcRefusal(4003, 'permission_denied', 'no') })
+    expect(await readChatMade({ via }, 'chat-7' as SessionId)).toEqual({ ok: false, refusal: { kind: 'rejected', message: "Highwing couldn't read this chat." } })
   })
 })
 

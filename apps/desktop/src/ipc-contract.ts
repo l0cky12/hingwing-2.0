@@ -2,7 +2,7 @@ import {
   APPROVAL_MODES, BOT_MARKS, BOT_TEMPLATES, BOT_TONES, EFFORTS, EXPORT_FORMATS, GROUP_NAME_MAX, GROUP_SIZE, isGroupId, isManagerName, isPetSlug, onThisComputer, PICK_MODES, PICTURE_MAX_BYTES, pictureDataUrlOf, PLAIN_CONTROLS, ROUTINE_ACTIONS, SCHEDULE_MAX, targetOf,
   type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
   type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
-  type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
+  type BotStatuses, type CatalogPlugin, type LibraryItem, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
   type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenUse, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
 import { isAppearance, type Appearance } from './appearance'
@@ -274,11 +274,13 @@ export type LinkPreviewCommand = { readonly do: 'linkPreview'; readonly url: str
  */
 export type LibraryCommand =
   | { readonly do: 'readLibrary'; readonly bot: BotId; readonly step: number }
+  /** What one chat of the bot made, newest first, from that chat's own rows. */
+  | { readonly do: 'readChatLibrary'; readonly bot: BotId; readonly chat: SessionId }
   | { readonly do: 'previewLibraryItem'; readonly bot: BotId; readonly id: LibraryItemId }
   /** Saves a file of the Hermes machine on this computer. Answers where it went, or null when the user cancelled. */
   | { readonly do: 'saveLibraryItem'; readonly bot: BotId; readonly id: LibraryItemId }
 
-const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibrary: true, previewLibraryItem: true, saveLibraryItem: true }
+const LIBRARY_VERBS: { readonly [K in LibraryCommand['do']]: true } = { readLibrary: true, readChatLibrary: true, previewLibraryItem: true, saveLibraryItem: true }
 export const isLibraryCommand = (command: AppCommand): command is LibraryCommand => Object.hasOwn(LIBRARY_VERBS, command.do)
 
 /** A chat shown in a window of its own, beside the main window. It stays that chat whatever the main window opens. */
@@ -287,13 +289,14 @@ export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
 
 export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
-export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
+export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' | 'readChatMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
   C extends { do: 'export' | 'saveLibraryItem' } ? string | null
   : C extends PluginCatalogCommand ? readonly CatalogPlugin[]
   : C extends LinkPreviewCommand ? LinkPreview
   : C extends { do: 'readLibrary' } ? LibraryRead
+  : C extends { do: 'readChatLibrary' } ? readonly LibraryItem[]
   : HubResult<C>
 
 /** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
@@ -909,6 +912,10 @@ export const validators: Validators = {
   readLibrary: raw => {
     const bot = botIdOf(raw.bot)
     return bot && Number.isSafeInteger(raw.step) && (raw.step as number) >= 0 ? { do: 'readLibrary', bot, step: raw.step as number } : null
+  },
+  readChatLibrary: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && filled(raw.chat) ? { do: 'readChatLibrary', bot, chat: raw.chat as SessionId } : null
   },
   previewLibraryItem: raw => {
     const bot = botIdOf(raw.bot)

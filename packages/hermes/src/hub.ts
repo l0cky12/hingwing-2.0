@@ -26,7 +26,7 @@ import { runsProcesses, type AttachmentId, type BranchId, type Link, type Sessio
 import { slashLineOf, type SlashCatalog } from './domain/slash'
 import { groupBook } from './groups'
 import { jobList } from './jobs'
-import { readMade } from './library'
+import { readChatMade, readMade } from './library'
 import { readMessages, type Place } from './messages'
 import { chatDesk } from './open'
 import { relayBook } from './relay'
@@ -778,6 +778,7 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'toolsetSetup') return readToolsetSetup(options.call, command.bot)
     if (command.do === 'listRoutines') return listRoutines(conn, command.bot)
     if (command.do === 'readMade') return readMade({ bot: command.bot, via: conn.as(command.bot) }, command.step, desk.listed)
+    if (command.do === 'readChatMade') return readChatMade({ via: conn.as(command.bot) }, command.chat)
     if (command.do === 'controlRoutine') return controlRoutine(conn, command.bot, command.routine, command.action)
     if (command.do === 'botPicture') return botPicture(conn, command.bot)
     if (command.do === 'canGeneratePicture') return canGeneratePicture(conn)
