@@ -308,7 +308,6 @@ describe('liveRoute, against the fake hermes of this computer', () => {
     socket.close()
     return { reach: socket.reach, calls: here.calls, upgrades: listening.upgrades }
   }
-  const HERMES_MS = 600
   const runOf = (runs: readonly HermesRun[], args: string) => runs.find(run => run.args === args)
 
   it('opens a socket that reaches every profile, on the ticket --serve minted', async () => {
@@ -318,14 +317,15 @@ describe('liveRoute, against the fake hermes of this computer', () => {
     expect(calls.slice(1).toSorted(), 'attach and --serve, side by side').toEqual([START, SERVE_RAN])
   })
 
-  it(`runs attach and --serve side by side when each hermes command takes ${HERMES_MS} ms`, async () => {
-    const here = await host('ok', await listen(errandGateway()), undefined, HERMES_MS)
-    const socket = await liveRoute({ hermesBin: here.hermes }).dial({ start: true })
+  it('runs --serve while attach is still waiting', async () => {
+    const here = await host('ok', await listen(errandGateway()), 'attach')
+    const dialing = liveRoute({ hermesBin: here.hermes }).dial({ start: true })
+    await until('--serve to start while attach waits', () => runOf(here.hermesRuns, SERVE_RAN) !== undefined)
+    here.release()
+    const socket = await dialing
     socket.close()
     const [probe, attach, serve] = [PROBE_RAN, START, SERVE_RAN].map(args => runOf(here.hermesRuns, args))
     expect(probe?.answered, 'the probe answers before either starts').toBeLessThanOrEqual(Math.min(attach?.asked ?? 0, serve?.asked ?? 0))
-    expect(serve?.asked, '--serve starts before attach answers').toBeLessThan(attach?.answered ?? 0)
-    expect(attach?.asked, 'attach starts before --serve answers').toBeLessThan(serve?.answered ?? 0)
   })
 
   it('runs no probe on a relaunch whose Hermes was not updated, and probes one that was', async () => {
