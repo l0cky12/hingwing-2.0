@@ -1,5 +1,5 @@
 import { shownChat, type AvatarTone, type Shown, type ShownGroup, type Target } from '@highwing/hermes/domain'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { appearanceStyle, type Appearance } from '../appearance'
 import { introInFront } from '../intro'
 import { isSettingsChord, isShortcut } from './keys'
@@ -47,9 +47,14 @@ function samePaneOnFirstMessage(shown: Shown | ShownGroup): string {
 }
 
 function OpenPane() {
-  const shown = useTopic('open')?.shown ?? null
-  if (shown === null) return <><main id="scroll" /><Composer slot={null} canSend={false} canAttach={false} showStop={false} onSend={NO_CHAT} onStop={() => {}} onInput={() => {}} /></>
-  return shown.kind === 'group' ? <GroupPane key={samePaneOnFirstMessage(shown)} shown={shown} /> : <Chat key={samePaneOnFirstMessage(shown)} chat={shown} />
+  const open = useTopic('open')
+  const shown = open?.shown ?? null
+  const missing = open?.missing != null
+  const screen = useTopic('screen')?.screen ?? null
+  const main = useMemo(() => ({ screen }), [screen])
+  if (shown === null) return <><main id="scroll" /><Composer slot={null} missing={missing} canSend={false} canAttach={false} showStop={false} onSend={NO_CHAT} onStop={() => {}} onInput={() => {}} /></>
+  const key = samePaneOnFirstMessage(shown)
+  return shown.kind === 'group' ? <GroupPane key={key} shown={shown} missing={missing} /> : <Chat key={key} chat={shown} missing={missing} main={main} />
 }
 
 function ChatScreen({ target }: { readonly target: Target | null }) {
@@ -248,7 +253,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
 }
 
 /** On the root, so the palette, dialogs portaled to the body and the diagrams' palette all take the accent. */
-function useAccentOnRoot(tone: AvatarTone | null) {
+export function useAccentOnRoot(tone: AvatarTone | null) {
   useLayoutEffect(() => {
     if (tone === null) return
     document.documentElement.dataset.accent = tone
@@ -256,7 +261,7 @@ function useAccentOnRoot(tone: AvatarTone | null) {
   }, [tone])
 }
 
-function useAppearance(appearance: Appearance | undefined) {
+export function useAppearance(appearance: Appearance | undefined) {
   useLayoutEffect(() => {
     if (appearance === undefined) return
     const { style } = document.documentElement

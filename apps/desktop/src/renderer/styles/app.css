@@ -181,7 +181,7 @@ code, pre { font-family: var(--mono); }
 /* The chat's bar floats over the top of the thread, under the connection banner, so messages scroll beneath it. */
 .top .bar { position: absolute; top: 100%; left: 0; right: 0; border-bottom: 0; pointer-events: none; }
 .top .bar > * { pointer-events: auto; }
-.top .bar :is(h1, .members, .pencil) { border: 1px solid var(--rule); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--accent, var(--sheet)) 10%, var(--sheet)); box-shadow: var(--shadow-1); }
+.top .bar :is(h1, .members, .pencil, .pop-out) { border: 1px solid var(--rule); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--accent, var(--sheet)) 10%, var(--sheet)); box-shadow: var(--shadow-1); }
 .top .bar h1 { padding: 4px 14px; }
 .top .bar h1 .brand:only-child { margin-right: 0; }
 .top .bar h1:has(.bot-pill) { padding: 2px 12px 2px 2px; }
@@ -191,6 +191,9 @@ code, pre { font-family: var(--mono); }
 .bar button { flex: none; margin-left: auto; padding: 4px 14px; border-radius: var(--radius-sm); border: 1px solid var(--ink); background: transparent; }
 .bar button ~ button { margin-left: 0; }
 .bar .pencil { display: none; margin-left: auto; padding: 0; border: 0; }
+.bar .pop-out { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; color: var(--graphite); }
+.bar .pop-out:hover { color: var(--ink); }
+.bar .pop-out ~ .pencil { margin-left: 0; }
 .bar button:hover { background: var(--sheet); }
 .bar h1:has(.bot-pill) { display: flex; align-items: center; gap: 8px; }
 .bar h1:has(.bot-pill) .brand { display: none; }
@@ -1483,7 +1486,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
   /* Forced colors ignore scrollbar-color, so the covered stack drops its scrollbar and keeps the room it took. */
   .composer:has(> .slash-anchor, > .box [aria-expanded="true"]) .status-stack { overflow: hidden; scrollbar-gutter: stable; }
   .composer { border-top: 1px solid CanvasText; }
-  .composer .pill, .top .bar :is(h1, .members, .pencil) { border-color: CanvasText; }
+  .composer .pill, .top .bar :is(h1, .members, .pencil, .pop-out) { border-color: CanvasText; }
   .composer button { border: 1px solid ButtonText; }
   .pill .send.ready { background: ButtonText; color: ButtonFace; }
   .chip, .quote-chip, .sent .file, .chip .mark, .sent .mark { border: 1px solid CanvasText; }
@@ -1503,6 +1506,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 
 .window { --side: 288px; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
 .window[hidden] { display: none; }
+.window[data-popped] { grid-template-columns: minmax(0, 1fr); }
 .bots { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--rule); background: var(--rail); }
 .bots button { border: 0; background: none; text-align: left; color: inherit; }
 .bots-head { position: relative; display: flex; align-items: center; gap: 4px; min-height: 56px; padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5); border-bottom: 1px solid var(--rule); }

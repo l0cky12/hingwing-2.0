@@ -9,6 +9,7 @@ import { writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type { Appearance } from '../appearance'
 import type { AttachmentStore, AttachSources, StageSource } from './attachments'
+import type { ChatWindows } from './chat-windows'
 import type { ConnectionOwner } from './connection'
 import type { IntroOwner } from './intro'
 import type { LibraryOwner } from './library'
@@ -199,7 +200,8 @@ export interface Pictures {
 export function serveWindows(
   owner: ConnectionOwner, ipc: IpcMainLike, isAppUrl: (url: string) => boolean, opener: Opener, images: ImageLoader, drafts: Pick<DraftStore, 'keep' | 'load'>,
   pane: PreviewOwner, pictures: Pictures, attaching: Attaching,
-  saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts
+  saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts,
+  chats: Pick<ChatWindows, 'open'>
 ): { dispose(): void } {
   const windows = new Map<number, Map<number, Served>>()
   const owners: Owners = { owner, pane, preferences, intro, alerts }
@@ -319,6 +321,10 @@ export function serveWindows(
     if (command.do === 'pluginCatalog') return catalog.read()
     if (!isSetupCommand(command) && epoch !== epochOf(owner.setup.get())) return OTHER_CONNECTION
     if (isLibraryCommand(command)) return library.run(command, () => epoch === epochOf(owner.setup.get()))
+    if (command.do === 'popOut') {
+      chats.open({ sessionId: command.sessionId, bot: command.bot })
+      return DONE
+    }
     if (command.do !== 'export') return owner.run(command)
     const rendered = await owner.run(command)
     if (!rendered.ok) return rendered

@@ -1,4 +1,4 @@
-import { activityOf, modelViewOf, sendPlan, type Attachment, type AttachmentId, type BackgroundProcess, type BranchId, type BusyMode, type ChatVersions, type CommandOutcome, type HelperId, type ModelMenu, type PromptId, type PromptReply, type QueuedAction, type Quote, type Relay, type SessionId, type Shown, type SideId, type TurnId, type Version } from '@highwing/hermes/domain'
+import { activityOf, modelViewOf, sendPlan, type Attachment, type AttachmentId, type BackgroundProcess, type BranchId, type BusyMode, type ChatVersions, type CommandOutcome, type HelperId, type ModelMenu, type PromptId, type PromptReply, type QueuedAction, type Quote, type Relay, type Screen, type SessionId, type Shown, type SideId, type TurnId, type Version } from '@highwing/hermes/domain'
 import { threadView } from '@highwing/thread'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { isLocal } from '../../ipc-contract'
@@ -50,8 +50,14 @@ function RunNote() {
   return <p className="run-note" role="note">This is a routine's past run. Highwing shows it to read, and it takes no messages.</p>
 }
 
-/** `chat.sessionId` null: the chat is not started. The thread is empty, and the first message makes the session. */
-export function Chat({ chat }: { readonly chat: Shown }) {
+/**
+ * What the main window keeps beside its chat: the computer of the bot it shows, the preview pane, and the drafts a new chat
+ * opens with. A chat in its own window has none of them, so it draws no computer card, reloads no pane, and starts no new chat or branch.
+ */
+export interface MainPane { readonly screen: Screen | null }
+
+/** `chat.sessionId` null: the chat is not started. The thread is empty, and the first message makes the session. `missing`: as the composer takes it. */
+export function Chat({ chat, missing = false, main }: { readonly chat: Shown; readonly missing?: boolean; readonly main: MainPane | null }) {
   const id = chat.sessionId
   const readOnly = chat.kind === 'run'
   const session = useTopic(id === null ? null : `session:${id}`)
@@ -77,7 +83,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
   following.current = place.kind === 'following'
 
   useWakeAt(view?.changesAt ?? null, tick, wake)
-  usePaneReload(id, view?.newestPages ?? null)
+  usePaneReload(id, main === null ? null : view?.newestPages ?? null)
 
   const [read, setRead] = useState<{ readonly id: SessionId; readonly versions: ChatVersions } | null>(null)
   useEffect(() => {
@@ -352,7 +358,6 @@ export function Chat({ chat }: { readonly chat: Shown }) {
   const planFor = (held: readonly Attachment[], busy?: BusyMode) => (session !== undefined && live && session.run.state === 'running' ? sendPlan(session, held, busy).by : 'idle')
   const tuning = session !== undefined && thinkingShown(session.tuning) ? session.tuning : null
   const cwd = session?.cwd ?? null
-  const screen = useTopic('screen')?.screen
   const setup = useTopic('setup')
   const target = setup === undefined || setup.at === 'pinned' ? null : (setup.live?.target ?? null)
   const hermes = useHermesName(target)
@@ -385,7 +390,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
                     <Thread
                       view={drawn.view} relays={drawn.relays} sides={drawn.sides} onAnswer={onAnswer} onAskAgain={live && !readOnly ? onAskAgain : null} onAnswerRequest={onAnswerRequest} onLoadEarlier={onLoadEarlier} onFindClosed={onFindClosed} onFindScrolled={onScroll}
                       canEdit={canEdit} regenerateTurnKey={regenerateTurnKey} canRegenerate={canEdit && editing === null} onEdit={onEdit} onRegenerate={onRegenerate} onReply={onReply}
-                      canBranch={canBranch} onBranch={onBranch} onNewChat={onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
+                      canBranch={main !== null && canBranch} onBranch={onBranch} onNewChat={main === null ? null : onNewChat} versions={versions} onVersion={onVersion} canReact={live === true && !readOnly} onReact={onReact} helpers={helpers} showWork={showWork}
                     />
                   </ReadOnlyContext>
                 </ChatBotContext>
@@ -403,6 +408,8 @@ export function Chat({ chat }: { readonly chat: Shown }) {
       {readOnly ? <RunNote /> : (
         <Composer
           slot={slotOf(chat)}
+          bot={chat.bot}
+          missing={missing}
           sessionId={id}
           cwd={session?.cwd ?? null}
           hermes={hermes}
@@ -419,7 +426,7 @@ export function Chat({ chat }: { readonly chat: Shown }) {
           onCancelEdit={() => setEditing(null)}
           above={(
             <>
-              {screen?.state === 'on' && <ComputerCard control={screen.control} thumbnail={screen.thumbnail} />}
+              {main?.screen?.state === 'on' && <ComputerCard control={main.screen.control} thumbnail={main.screen.thumbnail} />}
               {id !== null && cards.length > 0 && <Sides cards={cards} onClose={onCloseSide} returnFocus={returnFocus} />}
               <ExampleRequests requests={requests} onSend={onExample} />
             </>

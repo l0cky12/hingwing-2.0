@@ -1,4 +1,4 @@
-import type { BotId, OpenChat, SessionId } from '@highwing/hermes/domain'
+import type { BotId } from '@highwing/hermes/domain'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,12 +22,11 @@ const { Composer } = await import('../src/renderer/composer/Composer')
 const { Microphone, unsetWords } = await import('../src/renderer/composer/Dictate')
 
 const CSS = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8')
-const openWith = (bot: string | null): OpenChat => ({ shown: { kind: 'chat', bot: bot as BotId | null, sessionId: 's1' as SessionId }, opening: null, missing: null })
 const CONTROLS = ['Smart approvals', 'Folder: /work', 'Model: fast-small', 'Effort: Default', 'Context about 3% full']
 const control = (name: string) => <button key={name} type="button" aria-label={name} />
-const draw = (group?: ComposerGroup) => renderToStaticMarkup(
+const draw = (group?: ComposerGroup, bot: string | null = 'research') => renderToStaticMarkup(
   <Composer
-    slot={null} {...(group === undefined ? {} : { group })} canSend canAttach showStop onSend={async () => ({ ok: true, value: null })} onStop={() => {}} onInput={() => {}}
+    slot={null} bot={bot as BotId | null} {...(group === undefined ? {} : { group })} canSend canAttach showStop onSend={async () => ({ ok: true, value: null })} onStop={() => {}} onInput={() => {}}
     start={CONTROLS.slice(0, 2).map(control)} end={CONTROLS.slice(2).map(control)}
   />
 )
@@ -39,14 +38,13 @@ const parts = (html: string) => {
 }
 
 beforeEach(() => {
-  topics.values = { open: openWith('research'), bots: APPROVED, slash: [] }
+  topics.values = { bots: APPROVED, slash: [] }
 })
 
 describe('the pill composer', () => {
   it('asks for a message to the open bot by name, and to Hermes when the chat has no bot', () => {
     expect(placeholderOf(draw())).toBe('Message Research')
-    topics.values.open = openWith(null)
-    expect(placeholderOf(draw())).toBe('Message Hermes')
+    expect(placeholderOf(draw(undefined, null))).toBe('Message Hermes')
   })
 
   it('keeps the group chat’s own placeholder', () => {
@@ -64,8 +62,7 @@ describe('the pill composer', () => {
   it('fills Send with the open bot’s tone, or the default bot’s ink in a chat with no bot, whatever accent Settings picks', () => {
     const sendClass = (html: string) => /<button type="submit"[^>]* class="([^"]*)"/.exec(html)?.[1]
     expect(sendClass(draw())).toBe('send tone-umber')
-    topics.values.open = openWith(null)
-    expect(sendClass(draw())).toBe('send tone-ink')
+    expect(sendClass(draw(undefined, null))).toBe('send tone-ink')
     const send = /^\.pill \.send \{([^}]*)\}/m.exec(CSS)?.[1] ?? ''
     expect(send).not.toMatch(/background|--accent/)
     expect(send).toContain('color: var(--sheet);')

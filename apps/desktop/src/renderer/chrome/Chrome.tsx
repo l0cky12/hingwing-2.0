@@ -1,4 +1,4 @@
-import { shownChat, shownGroup, type Bot, type Link, type Target } from '@highwing/hermes/domain'
+import { shownChat, shownGroup, type Bot, type Link, type SessionId, type Shown, type Target } from '@highwing/hermes/domain'
 import { useCallback, useEffect, useRef, type ReactNode, type Ref, type RefObject } from 'react'
 import type { WindowCommand } from '../../ipc-contract'
 import { isShortcut, titled, useChord } from '../keys'
@@ -11,6 +11,7 @@ import { GroupMembers } from '../groups/GroupThread'
 import { faceOf } from '../groups/group-rows'
 import { newChatIn } from '../new-chat'
 import { useHermesName } from './HermesFoot'
+import { Icon } from './icons'
 import { NewChatButton } from './SidebarHead'
 import { run, useTopic } from '../store'
 
@@ -43,8 +44,8 @@ function useNewChatKey(bar: RefObject<HTMLElement | null>) {
   }, [start, bar])
 }
 
-function useOpenChat() {
-  const shown = shownChat(useTopic('open'))
+/** The chat's bot, and the names the bar and the window title give the chat. */
+export function useChatName(shown: Shown | null) {
   const bots = useTopic('bots')
   const bot = shown?.bot == null ? null : botIn(bots, shown.bot)
   const title = useTopic(shown?.sessionId == null ? null : `session:${shown.sessionId}`)?.title ?? null
@@ -72,11 +73,17 @@ function useOpenGroup() {
   return row === undefined ? null : { name: row.name, faces: row.members.map(member => faceOf(member, bots)) }
 }
 
-export function TopBar({ target }: { readonly target: Target | null }) {
-  const bar = useRef<HTMLElement>(null)
-  useNewChatKey(bar)
-  const { bot, name, title } = useOpenChat()
-  const group = useOpenGroup()
+interface ChatBarProps {
+  readonly bar: RefObject<HTMLElement | null>
+  readonly shown: Shown | null
+  readonly group: { readonly name: string } | null
+  readonly target: Target | null
+  readonly children?: ReactNode
+}
+
+/** The bar over a chat: its bot's pill, which opens the bot's details, the chat's title, and the Hermes machine. */
+export function ChatBar({ bar, shown, group, target, children }: ChatBarProps) {
+  const { bot, name, title } = useChatName(shown)
   const { panel, open, close } = useBotPanel()
   const pill = group === null ? bot : null
   useDetailsKey(bar, pill, open)
@@ -85,7 +92,7 @@ export function TopBar({ target }: { readonly target: Target | null }) {
   const where = [group?.name ?? name, machine].filter(part => part !== null).join(' ')
   const keys = useChord('details')
   const rest = [title === null ? null : `· ${title}`, machine].filter(part => part !== null).join(' ')
-  const shown = pill === null ? undefined : (
+  const pilled = pill === null ? undefined : (
     <>
       <button
         type="button" className="bot-pill" aria-label={`Details for ${pill.name}`} aria-haspopup="dialog" aria-keyshortcuts={keys?.aria}
@@ -98,11 +105,31 @@ export function TopBar({ target }: { readonly target: Target | null }) {
   )
   return (
     <>
-      <Bar ref={bar} where={where === '' ? null : where} shown={shown}>
-        {group === null ? <NewChatButton /> : <GroupMembers faces={group.faces} />}
-      </Bar>
+      <Bar ref={bar} where={where === '' ? null : where} shown={pilled}>{children}</Bar>
       <BotPanel panel={panel} current={bot} onClose={close} />
     </>
+  )
+}
+
+const poppable = (shown: Shown | null): shown is Shown & { readonly sessionId: SessionId } => shown !== null && shown.sessionId !== null && shown.kind !== 'run'
+
+function PopOutButton({ shown }: { readonly shown: Shown & { readonly sessionId: SessionId } }) {
+  return (
+    <button type="button" className="pop-out" aria-label="Open in new window" title="Open in new window" onClick={() => void run({ do: 'popOut', sessionId: shown.sessionId, bot: shown.bot })}>
+      <Icon name="popOut" />
+    </button>
+  )
+}
+
+export function TopBar({ target }: { readonly target: Target | null }) {
+  const bar = useRef<HTMLElement>(null)
+  useNewChatKey(bar)
+  const shown = shownChat(useTopic('open'))
+  const group = useOpenGroup()
+  return (
+    <ChatBar bar={bar} shown={shown} group={group} target={target}>
+      {group === null ? <>{poppable(shown) && <PopOutButton shown={shown} />}<NewChatButton /></> : <GroupMembers faces={group.faces} />}
+    </ChatBar>
   )
 }
 

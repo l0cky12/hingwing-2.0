@@ -13,7 +13,7 @@ import { faceOf, namesFrom } from './group-rows'
 
 const NOT_RUNNING = "Hermes isn't running group chats right now."
 
-export function GroupPane({ shown }: { readonly shown: ShownGroup }) {
+export function GroupPane({ shown, missing = false }: { readonly shown: ShownGroup; readonly missing?: boolean }) {
   const { group } = shown
   const chat = useTopic('groupChat')
   const bots = useTopic('bots')
@@ -62,7 +62,7 @@ export function GroupPane({ shown }: { readonly shown: ShownGroup }) {
         </MentionHandles>
       </main>
       <Composer
-        slot={slotOf(shown)} group={composer} canAttach={false}
+        slot={slotOf(shown)} group={composer} missing={missing} canAttach={false}
         canSend={online && thread !== null && !stopped} showStop={thread?.stoppable === true}
         onSend={send} onStop={() => void run({ do: 'stopGroup', group })} onInput={() => {}}
       />

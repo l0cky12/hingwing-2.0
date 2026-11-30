@@ -14,7 +14,8 @@ const GLYPHS = {
   more: <><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></>,
   pin: <><path d={PIN} /><path d="M12 15v6" /></>,
   unpin: <><path d={PIN} /><path d="M12 15v6M3 3l18 18" /></>,
-  delete: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+  delete: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
+  popOut: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>
 } as const satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof GLYPHS

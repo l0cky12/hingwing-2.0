@@ -347,7 +347,8 @@ interface TurnProps {
   readonly onRegenerate: Rewrite
   readonly onReply: ReplyTo
   readonly onBranch: (rowId: number) => void
-  readonly onNewChat: (text: string) => void
+  /** null: this window opens no new chat, so a failed turn offers none. */
+  readonly onNewChat: ((text: string) => void) | null
   readonly versions: readonly Versions[]
   readonly onVersion: (version: Version) => void
   readonly canReact: boolean
@@ -366,7 +367,7 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
   const { end, rowId, request, reactions } = turn
   const writes = readOnly !== true
   const regenerates = showsRegenerate && rowId !== null && request !== null
-  const movesToNewChat = writes && end.kind === 'failed' && end.remedy === 'newChat' && request !== null
+  const movesToNewChat = writes && end.kind === 'failed' && end.remedy === 'newChat' && request !== null && onNewChat !== null
   const live = end.kind === 'tip' || (end.kind === 'at' && end.tone === 'live')
   const requestActs: MessageActs = request === null ? {} : {
     copy: { text: request, name: 'Copy request' },
@@ -475,7 +476,7 @@ interface ThreadProps {
   readonly onRegenerate: Rewrite
   readonly onReply: ReplyTo
   readonly onBranch: (rowId: number) => void
-  readonly onNewChat: (text: string) => void
+  readonly onNewChat: ((text: string) => void) | null
   readonly versions: ChatVersions
   readonly onVersion: (version: Version) => void
   readonly canReact: boolean

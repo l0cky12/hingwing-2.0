@@ -42,6 +42,10 @@ describe('the Start a new chat button', () => {
     expect(draw({ turn: shown })).not.toContain('>Start a new chat</button>')
   })
 
+  it('is not offered in a chat in its own window, which opens no new chat', () => {
+    expect(draw({ onNewChat: null })).not.toContain('>Start a new chat</button>')
+  })
+
   it("hands over the refused message's text", () => {
     const asked: string[] = []
     const rendered = (Turn as unknown as { type: (props: Props) => ReactNode }).type(props({ onNewChat: text => asked.push(text) }))

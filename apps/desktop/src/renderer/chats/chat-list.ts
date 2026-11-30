@@ -22,27 +22,28 @@ export interface ChatRow {
   readonly menu: Menu
 }
 
-export type RowAction = 'pin' | 'unpin' | 'snooze' | 'wake' | 'rename' | 'retitle' | 'export-md' | 'export-json' | 'export-html' | 'link' | 'archive' | 'delete'
+export type RowAction = 'window' | 'pin' | 'unpin' | 'snooze' | 'wake' | 'rename' | 'retitle' | 'export-md' | 'export-json' | 'export-html' | 'link' | 'archive' | 'delete'
 type Menu = readonly (readonly RowAction[])[]
 
 export const ACTION_LABELS: { readonly [A in RowAction]: string } = {
-  pin: 'Pin', unpin: 'Unpin', snooze: 'Snooze', wake: 'Wake', rename: 'Rename…', retitle: 'Rename with AI',
+  window: 'Open in new window', pin: 'Pin', unpin: 'Unpin', snooze: 'Snooze', wake: 'Wake', rename: 'Rename…', retitle: 'Rename with AI',
   'export-md': 'Export as Markdown', 'export-json': 'Export as JSON', 'export-html': 'Export as HTML', link: 'Copy link', archive: 'Archive', delete: 'Delete…'
 }
 
 type RowKind = 'chat' | 'pinned' | 'snoozed' | 'snoozed-pinned' | 'bot-chat'
 
+const OPENING: readonly RowAction[] = ['window']
 const NAMING: readonly RowAction[] = ['rename', 'retitle']
 const SAVES: readonly RowAction[] = ['export-md', 'export-json', 'export-html', 'link']
 const LEAVING: readonly RowAction[] = ['archive', 'delete']
 
 /** A bot's own chat is the one its row opens, and Hermes pins it itself, so the list offers no way to pin, snooze, archive or delete it. */
 export const MENUS: { readonly [K in RowKind]: Menu } = {
-  chat: [['pin', 'snooze'], NAMING, SAVES, LEAVING],
-  pinned: [['unpin', 'snooze'], NAMING, SAVES, LEAVING],
-  snoozed: [['pin', 'wake'], NAMING, SAVES, LEAVING],
-  'snoozed-pinned': [['unpin', 'wake'], NAMING, SAVES, LEAVING],
-  'bot-chat': [NAMING, SAVES]
+  chat: [OPENING, ['pin', 'snooze'], NAMING, SAVES, LEAVING],
+  pinned: [OPENING, ['unpin', 'snooze'], NAMING, SAVES, LEAVING],
+  snoozed: [OPENING, ['pin', 'wake'], NAMING, SAVES, LEAVING],
+  'snoozed-pinned': [OPENING, ['unpin', 'wake'], NAMING, SAVES, LEAVING],
+  'bot-chat': [OPENING, NAMING, SAVES]
 }
 
 const kindOf = (row: Pick<SidebarRow, 'botChat'>, pinned: boolean, snoozed: boolean): RowKind =>

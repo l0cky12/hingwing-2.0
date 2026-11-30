@@ -157,7 +157,7 @@ function stubHermes(shown: SessionId | null = STORY) {
 const ON: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
 const LOUD: Sounds = { muted: false, cue: 'chime' }
 
-function observe(hermes: Hermes, focused = false, notices: Notices = ON, at: Intro = OFF, sounds: Sounds = LOUD) {
+function observe(hermes: Hermes, focused = false, notices: Notices = ON, at: Intro = OFF, sounds: Sounds = LOUD, focusedChat: SessionId | null = null) {
   const shown: { notice: Notice; click: () => void; press: (button: NoticeButton) => void }[] = []
   const toasts: Pick<Toast, 'title' | 'body' | 'opens'>[] = []
   const cues: string[] = []
@@ -170,7 +170,7 @@ function observe(hermes: Hermes, focused = false, notices: Notices = ON, at: Int
   const stop = notify(owner, intro, {
     notifier: { show: (notice, { click, press }) => shown.push({ notice, click, press }) },
     toasts: { add: toast => void toasts.push(toast), clear: () => void toasts.splice(0) },
-    focused: () => focused, chatCovered: () => covered, raise, notices: () => notices, sounds: () => sounds, cue: cue => void cues.push(cue)
+    focused: () => focused, chatCovered: () => covered, focusedChat: () => focusedChat, raise, notices: () => notices, sounds: () => sounds, cue: cue => void cues.push(cue)
   })
   return { shown, toasts, cues, raise, stop, owner, setup, ran, cover: (next: boolean) => { covered = next } }
 }
@@ -259,6 +259,20 @@ describe('notify', () => {
     stub.publish(running)
     stub.publish(ended)
     expect(shown).toEqual([])
+  })
+
+  it('stays quiet for a chat whose own window has focus, and alerts for one the main window shows while another chat\'s window has focus', () => {
+    const watched = stubHermes(OTHER)
+    const quiet = observe(watched.hermes, false, ON, OFF, LOUD, STORY)
+    watched.publish(running)
+    watched.publish(ended)
+    expect(quiet.shown).toEqual([])
+    expect(quiet.toasts).toEqual([])
+    const elsewhere = stubHermes()
+    const told = observe(elsewhere.hermes, false, ON, OFF, LOUD, OTHER)
+    elsewhere.publish(running)
+    elsewhere.publish(ended)
+    expect(titles(told.shown)).toEqual(['Hermes finished'])
   })
 
   it('toasts the shown chat while Settings covers it in a focused window', () => {
@@ -381,7 +395,7 @@ describe('notify', () => {
     const shown: Notice[] = []
     notify({ setup: changing<Setup>({ at: 'pinned' }), hermes: stub.hermes, run: (async () => ({ ok: true, value: undefined })) as ConnectionOwner['run'] }, changing<Intro>(OFF), {
       notifier: { show: notice => void shown.push(notice) }, toasts: { add: () => {}, clear: () => {} },
-      focused: () => false, chatCovered: () => false, raise: () => {}, notices: () => notices, sounds: () => LOUD, cue: () => {}
+      focused: () => false, chatCovered: () => false, focusedChat: () => null, raise: () => {}, notices: () => notices, sounds: () => LOUD, cue: () => {}
     })
     stub.publish(asking)
     notices = ON

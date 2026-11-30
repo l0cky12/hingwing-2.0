@@ -1,4 +1,4 @@
-import type { CommandOutcome, ExportFormat, OpenChat, SessionId, Sidebar } from '@highwing/hermes/domain'
+import { shownBot, type CommandOutcome, type ExportFormat, type OpenChat, type SessionId, type Sidebar } from '@highwing/hermes/domain'
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { chatLink } from '../../chat-link'
@@ -24,6 +24,7 @@ const DELETE_DETAIL = 'Hermes deletes this chat and its messages, and can’t br
 
 const FILE = 'M14 3H6v18h12V7zM14 3v4h4'
 const ICONS: { readonly [A in RowAction]: ReactNode } = {
+  window: <Icon name="popOut" />,
   pin: <Icon name="pin" />,
   unpin: <Icon name="unpin" />,
   snooze: <svg {...ICON}><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3" /></svg>,
@@ -60,10 +61,12 @@ export function DraftSweep() {
 
 export function ChatsSidebar({ head, foot = null }: { readonly head: ReactNode; readonly foot?: ReactNode }) {
   const snoozes = useTopic('snoozes') ?? NO_SNOOZES
+  const open = useTopic('open')
   return (
     <ChatsPanel
-      head={head} sidebar={useTopic('sidebar')} open={useTopic('open')} now={useNow(snoozes)} drafts={useChatDrafts()} snoozes={snoozes} live={useTopic('link')?.state === 'online'}
+      head={head} sidebar={useTopic('sidebar')} open={open} now={useNow(snoozes)} drafts={useChatDrafts()} snoozes={snoozes} live={useTopic('link')?.state === 'online'}
       onOpen={sessionId => void run({ do: 'open', ref: { kind: 'chat', sessionId } })}
+      onPopOut={sessionId => void run({ do: 'popOut', sessionId, bot: shownBot(open) })}
       onRename={(sessionId, title) => run({ do: 'rename', sessionId, title })}
       onRetitle={sessionId => run({ do: 'retitle', sessionId })}
       onExport={(sessionId, format) => run({ do: 'export', sessionId, format })}
@@ -78,6 +81,7 @@ export function ChatsSidebar({ head, foot = null }: { readonly head: ReactNode; 
 
 interface RowActions {
   readonly onOpen: (sessionId: SessionId) => void
+  readonly onPopOut: (sessionId: SessionId) => void
   readonly onRename: (sessionId: SessionId, title: string) => Promise<CommandOutcome<unknown>>
   readonly onRetitle: (sessionId: SessionId) => Promise<CommandOutcome<string>>
   readonly onExport: (sessionId: SessionId, format: ExportFormat) => Promise<CommandOutcome<string | null>>
@@ -192,7 +196,7 @@ interface ChatItemProps extends RowActions {
   readonly onMoved: (to: Moved) => void
 }
 
-function ChatItem({ row, ids, live, menuBy, onMenu, onMenuClose, onOpen, onRename, onRetitle, onExport, onPin, onSnooze, onArchive, onDelete, onSay, onMoved }: ChatItemProps) {
+function ChatItem({ row, ids, live, menuBy, onMenu, onMenuClose, onOpen, onPopOut, onRename, onRetitle, onExport, onPin, onSnooze, onArchive, onDelete, onSay, onMoved }: ChatItemProps) {
   const opener = useRef<HTMLButtonElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   // A menu key the row answers may still make the browser send a `contextmenu`, which must not open a second menu.
@@ -279,6 +283,7 @@ function ChatItem({ row, ids, live, menuBy, onMenu, onMenuClose, onOpen, onRenam
     toggle.current?.focus()
   }
   const acts: Acts = {
+    window: () => { leaveMenu(); onPopOut(row.id) },
     pin: () => void pin(true),
     unpin: () => void pin(false),
     wake: () => void snooze(null),
