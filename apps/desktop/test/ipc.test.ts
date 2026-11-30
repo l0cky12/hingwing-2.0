@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { CallHermes, Hermes, HermesAsk, HttpAnswer, PickedRoute } from '@highwing/hermes'
 import { SCHEDULE_MAX } from '@highwing/hermes/domain'
-import type { AttachmentId, BotActivities, Bots, CatalogPlugin, CommandOutcome, Exported, Groups, Link, OpenChat, Recording, RelayDesk, ServerId, Session, SessionId, Sidebar, SkillLibrary, SlashCatalog, SshHost } from '@highwing/hermes/domain'
+import type { AttachmentId, BotStatuses, Bots, CatalogPlugin, CommandOutcome, Exported, Groups, Link, OpenChat, Recording, RelayDesk, ServerId, Session, SessionId, Sidebar, SkillLibrary, SlashCatalog, SshHost } from '@highwing/hermes/domain'
 import { fixtureCall, loadFixture, play, RuleBook } from '@highwing/hermes/testing'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APPEARANCE, type Appearance } from '../src/appearance'
@@ -263,6 +263,8 @@ describe('validators', () => {
     expect(parseCommand({ do: 'listRoutines', bot: 'rae', extra: 1 })).toEqual({ do: 'listRoutines', bot: 'rae' })
     expect(parseCommand({ do: 'controlRoutine', bot: 'rae', routine: 'a1', action: 'delete', extra: 1 })).toEqual({ do: 'controlRoutine', bot: 'rae', routine: 'a1', action: 'delete' })
     expect(parseCommand({ do: 'markBot', bot: 'rae', mark: 'hide', extra: 1 })).toEqual({ do: 'markBot', bot: 'rae', mark: 'hide' })
+    expect(parseCommand({ do: 'setBotMuted', bot: 'rae', muted: true, extra: 1 })).toEqual({ do: 'setBotMuted', bot: 'rae', muted: true })
+    expect(parseCommand({ do: 'setBotUnread', bot: 'rae', unread: false, extra: 1 })).toEqual({ do: 'setBotUnread', bot: 'rae', unread: false })
     expect(parseCommand({ do: 'open', ref: { kind: 'new', bot: 'rae', draftId: 'd1', upFront: true }, upFront: true }))
       .toEqual({ do: 'open', ref: { kind: 'new', bot: 'rae', draftId: 'd1' }, upFront: true })
     expect(parseCommand({ do: 'editBot', bot: 'rae', edit: { persona: ' Plain.\n', extra: 1 }, revision: 2 })).toEqual({ do: 'editBot', bot: 'rae', edit: { persona: ' Plain.\n' }, revision: 2 })
@@ -460,6 +462,9 @@ describe('validators', () => {
     ['an up-front open of a new chat in no bot', { do: 'open', ref: { kind: 'new', bot: null, draftId: 'd1' }, upFront: true }],
     ['an up-front flag that is not true', { do: 'open', ref: { kind: 'new', bot: 'rae', draftId: 'd1' }, upFront: false }],
     ['a mark for a bot with no name', { do: 'markBot', bot: ' ', mark: 'pin' }],
+    ['a mute that is not on or off', { do: 'setBotMuted', bot: 'rae', muted: 'yes' }],
+    ['an unread mark for a bot with no name', { do: 'setBotUnread', bot: '', unread: true }],
+    ['an unread mark that is not on or off', { do: 'setBotUnread', bot: 'rae' }],
     ['a roster refresh, which only Electron main asks for', { do: 'refreshBots' }],
     ['an edit to a blank name', { do: 'editBot', bot: 'rae', edit: { name: '  ' }, revision: 2 }],
     ['an edit whose persona is not text', { do: 'editBot', bot: 'rae', edit: { persona: 7 }, revision: 2 }],
@@ -718,7 +723,7 @@ describe('validators', () => {
       'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
       'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
@@ -735,7 +740,7 @@ const NO_BOTS: Bots = { state: 'listed', roster: { featured: null, sections: [] 
 const NOTHING_OPEN: OpenChat = { shown: null, opening: null, missing: null }
 const NO_RELAYS: RelayDesk = { supported: false, bySession: {} }
 const NO_GROUPS: Groups = { state: 'unsupported' }
-const RESEARCH_WAITING = { research: 'waiting' } as BotActivities
+const RESEARCH_WAITING = { research: { busy: 'waiting', unread: false, muted: true } } as BotStatuses
 
 const HEARD = async ({ mime, audio }: Recording): Promise<CommandOutcome<string>> => ({ ok: true, value: `${audio.byteLength} bytes of ${mime}` })
 const NO_FILES = async (): Promise<CommandOutcome<Uint8Array>> => ({ ok: false, refusal: { kind: 'unsupported', message: "This Hermes can't send files to Highwing. Update Hermes, then try again." } })

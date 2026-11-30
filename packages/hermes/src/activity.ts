@@ -1,4 +1,4 @@
-import { botActivitiesOf, sameActivities, unreadAfter, type BotActivities, type Busy, type BusyChats, type ChatBusy, type UnreadChat } from './domain/activity'
+import { openedBot, sameStatuses, statusesOf, unreadAfter, withUnread, type BotStatuses, type Busy, type BusyChats, type ChatBusy, type Unread } from './domain/activity'
 import type { BotId } from './domain/bots'
 import { activityOf } from './domain/reduce'
 import type { SessionContent, SessionId, SidebarRow } from './domain/session'
@@ -20,33 +20,41 @@ export const busyOf = (session: SessionContent): ChatBusy | null => BADGE_BUSY[B
 export interface Attached { readonly bot: BotId | undefined; readonly busy: ChatBusy | null }
 
 export interface ActivityDesk {
-  readonly activity: BotActivities
+  readonly statuses: BotStatuses
   /** Reads the attached and the shown chats again. */
   update(): void
   /** Asks each listed bot for its live chats, one at a time. Asked during a sweep, it sweeps once more after it. */
   poll(): void
-  /** The listed bots, or null while there is no roster. A new set is polled, and a bot that left takes its chats with it. */
+  /** The listed bots, or null while there is no roster. A new set is polled, and a bot that left takes its unread chats, its mark and its mute with it. */
   roster(bots: readonly BotId[] | null): void
   /** The chat is gone from its bot, so it can never be opened to be read. */
   forget(chat: SessionId): void
+  mute(bot: BotId, muted: boolean): void
+  /** true: marks the bot unread until the user opens it or marks it read. false: forgets the mark and every unread chat of the bot. */
+  markUnread(bot: BotId, unread: boolean): void
+  /** The user opened this bot, which reads its mark. */
+  opened(bot: BotId): void
 }
 
 export interface ActivityDeps {
-  readonly unread: readonly UnreadChat[]
-  readonly keep: (chats: readonly UnreadChat[]) => void
+  readonly unread: Unread
+  readonly keep: (unread: Unread) => void
+  readonly muted: readonly BotId[]
+  readonly keepMuted: (bots: readonly BotId[]) => void
   readonly local: () => { readonly attached: ReadonlyMap<SessionId, Attached>; readonly shown: ReadonlySet<SessionId> }
   readonly changed: () => void
 }
 
 /**
- * Owns which bots are busy and which chats are unread. Hermes lists a profile's live chats on
+ * Owns which bots are busy, which are unread and which are muted. Hermes lists a profile's live chats on
  * `session.active_list`, so each bot is asked through its own profile, and only on a socket that
  * reaches every profile. A Hermes without the call shows what attached chats say.
  */
 export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: ActivityDeps): ActivityDesk {
   let unread = deps.unread
+  let muted = deps.muted
   let busy: BusyChats = new Map()
-  let activity = botActivitiesOf(busy, unread)
+  let statuses = statusesOf(busy, unread, muted)
   let bots: readonly BotId[] = []
   const polled = new Map<BotId, ReadonlyMap<SessionId, ChatBusy>>()
   /** Each live chat's message count at the last sweep. A turn can start and end between two sweeps, and only its count says so. */
@@ -67,17 +75,29 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
       else after.set(chat, { bot, busy: known.busy })
     }
     const unseen = [...ended].filter(([chat]) => !attached.has(chat))
-    const next = unreadAfter(unread, new Map([...unseen, ...busy]), after, shown)
+    const chats = unreadAfter(unread.chats, new Map([...unseen, ...busy]), after, shown)
     busy = after
     ended = new Map()
-    if (next !== unread) {
-      unread = next
-      deps.keep(unread)
-    }
-    const shows = botActivitiesOf(busy, unread)
-    if (sameActivities(shows, activity)) return
-    activity = shows
+    if (chats !== unread.chats) keep({ ...unread, chats })
+    publish()
+  }
+
+  const publish = () => {
+    const next = statusesOf(busy, unread, muted)
+    if (sameStatuses(next, statuses)) return
+    statuses = next
     deps.changed()
+  }
+
+  const keep = (next: Unread) => {
+    unread = next
+    deps.keep(unread)
+  }
+
+  const apply = (next: Unread) => {
+    if (next === unread) return
+    keep(next)
+    publish()
   }
 
   /** false: stop the sweep. */
@@ -133,7 +153,7 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
   }
 
   return {
-    get activity() { return activity },
+    get statuses() { return statuses },
     update,
     poll,
     roster: next => {
@@ -143,19 +163,27 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
       bots = next
       for (const bot of polled.keys()) if (!listed.has(bot)) polled.delete(bot)
       busy = new Map([...busy].filter(([, { bot }]) => listed.has(bot)))
-      const kept = unread.filter(each => listed.has(each.bot))
-      if (kept.length !== unread.length) {
-        unread = kept
-        deps.keep(unread)
+      const kept = { chats: unread.chats.filter(each => listed.has(each.bot)), marked: unread.marked.filter(bot => listed.has(bot)) }
+      if (kept.chats.length !== unread.chats.length || kept.marked.length !== unread.marked.length) keep(kept)
+      if (muted.some(bot => !listed.has(bot))) {
+        muted = muted.filter(bot => listed.has(bot))
+        deps.keepMuted(muted)
       }
       update()
       poll()
     },
     forget: chat => {
-      if (!unread.some(each => each.chat === chat)) return
-      unread = unread.filter(each => each.chat !== chat)
-      deps.keep(unread)
+      if (!unread.chats.some(each => each.chat === chat)) return
+      keep({ ...unread, chats: unread.chats.filter(each => each.chat !== chat) })
       update()
-    }
+    },
+    mute: (bot, on) => {
+      if (muted.includes(bot) === on) return
+      muted = on ? [...muted, bot] : muted.filter(each => each !== bot)
+      deps.keepMuted(muted)
+      publish()
+    },
+    markUnread: (bot, on) => apply(withUnread(unread, bot, on)),
+    opened: bot => apply(openedBot(unread, bot))
   }
 }

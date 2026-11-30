@@ -248,6 +248,9 @@ export const shownUnasked = (bot: Bot): boolean => !bot.hidden
 /** Every bot of a roster, hidden ones included, in the roster's order. */
 export const botsIn = ({ featured, sections }: Roster): readonly Bot[] => [...(featured === null ? [] : [featured]), ...sections.flatMap(section => section.bots)]
 
+/** The bot of the socket's own profile: the roster's default bot. null while no roster names one. */
+export const homeBotOf = (bots: Bots): BotId | null => (bots.state === 'listed' ? bots.roster.featured?.id ?? null : null)
+
 /** Only the first default bot is featured. */
 export function rosterOf(facts: readonly BotFacts[]): Roster {
   const featured = facts.find(bot => bot.isDefault) ?? null

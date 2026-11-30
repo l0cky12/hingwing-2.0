@@ -43,6 +43,13 @@ export const LAST_BOTS: Preference<LastBots> = {
   is: (raw): raw is LastBots => raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.values(raw).every(bot => typeof bot === 'string' && bot !== ''),
   fallback: {}
 }
+type MutedBots = { readonly [place: string]: readonly BotId[] }
+export const MUTED_BOTS: Preference<MutedBots> = {
+  file: 'muted-bots.json', key: 'bots',
+  is: (raw): raw is MutedBots => raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+    && Object.values(raw).every(bots => Array.isArray(bots) && bots.every(bot => typeof bot === 'string' && bot !== '')),
+  fallback: {}
+}
 export const SOUNDS: Preference<Sounds> = { file: 'sounds.json', key: 'sounds', is: isSounds, fallback: { muted: false, cue: 'chime' } }
 export const KEY_BINDINGS: Preference<KeyBindings> = { file: 'key-bindings.json', key: 'keyBindings', is: isKeyBindings, fallback: {}, migrate: knownKeyBindings }
 

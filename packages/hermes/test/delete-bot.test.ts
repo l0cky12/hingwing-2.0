@@ -21,7 +21,7 @@ async function launched(deleteBots?: 'settled' | 'pending') {
   const sent: string[] = []
   const kept: (readonly UnreadChat[])[] = []
   const call = fixtureCall({ ...fixture.header, registry: script.registry }, null, frame => sent.push((frame as { readonly method: string }).method))
-  const hermes = openHermes({ call, dial: script, clock, client: { name: 'highwing-test', version: '0' }, unread: { chats: UNREAD, keep: chats => kept.push(chats) } })
+  const hermes = openHermes({ call, dial: script, clock, client: { name: 'highwing-test', version: '0' }, unread: { kept: { chats: UNREAD, marked: [] }, keep: unread => kept.push(unread.chats) } })
   await clock.advance(0)
   const run: typeof hermes.run = async command => {
     const reply = hermes.run(command)
@@ -41,7 +41,7 @@ describe('deleting a bot, against the fixture’s Hermes', () => {
     expect(await run({ do: 'canDeleteBots' })).toEqual({ ok: true, value: true })
     await run({ do: 'open', ref: { kind: 'bot', bot: EGGBOT } })
     expect(hermes.open.get().shown).toEqual({ kind: 'bot', bot: EGGBOT, sessionId: EGGBOT_CHAT })
-    expect(hermes.activity.get()).toMatchObject({ [EGGBOT]: 'unread' })
+    expect(hermes.activity.get()).toMatchObject({ [EGGBOT]: { unread: true } })
 
     expect(await run({ do: 'deleteBot', bot: EGGBOT })).toEqual({ ok: true, value: { bot: EGGBOT, retry: null } })
     expect(deletes()).toEqual(['DELETE /api/profiles/dr-eggbot'])

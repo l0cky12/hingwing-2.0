@@ -1,5 +1,5 @@
 import { refusalOf, refused } from './actor'
-import { botsIn, type BotId, type Bots } from './domain/bots'
+import { botsIn, homeBotOf, type BotId, type Bots } from './domain/bots'
 import type { Outcome } from './domain/command'
 import { EMPTY_DESK, chatOf, launchChat, ownerOf, nextDesk, type BotChats, type ChatRef, type DeskEvent, type OpenChat, type Unstarted, type Whereabouts } from './domain/open'
 import type { GroupId } from './domain/groups'
@@ -287,7 +287,7 @@ export function chatDesk(deps: DeskDeps): ChatDesk {
     isBotChat: id => Object.values(desk.chats).includes(id),
     gone: sessionId => void take({ on: 'gone', sessionId }),
     disbanded: group => void take({ on: 'disbanded', group }),
-    deleted: bot => void take({ on: 'deleted', bot, home: bots.state === 'listed' ? bots.roster.featured?.id ?? null : null }),
+    deleted: bot => void take({ on: 'deleted', bot, home: homeBotOf(bots) }),
     listed: (bot, sessions) => void take({ on: 'listed', bot, sessions }),
     branched: made => void take({ on: 'branched', ...made }),
     online: () => {

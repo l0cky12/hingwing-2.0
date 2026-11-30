@@ -1,17 +1,40 @@
-/** What the bots sidebar shows on a bot's face: a turn under way, a turn waiting on the user, or a reply not yet seen. */
 import type { BotId } from './bots'
 import type { SessionId } from './session'
 
 /** What a bot's face shows. One at a time: waiting over working over unread. */
 export type BotActivity = 'waiting' | 'working' | 'unread'
-/** Bots with something to show. A bot not in it shows nothing. Plain JSON: it crosses IPC. */
-export type BotActivities = Readonly<Partial<Record<BotId, BotActivity>>>
 /** A chat whose turn ended while no window showed it. Kept across restarts. */
 export interface UnreadChat { readonly chat: SessionId; readonly bot: BotId }
 /** A chat with a turn under way, and whether it waits on the user. */
 export type ChatBusy = 'working' | 'waiting'
 export interface Busy { readonly bot: BotId; readonly busy: ChatBusy }
 export type BusyChats = ReadonlyMap<SessionId, Busy>
+
+/** What a bot's row shows beyond its roster line. The three are independent: a muted bot still waits, and a working bot can hold an unread reply. */
+export interface BotStatus {
+  /** A turn under way in one of its chats. Waiting over working. */
+  readonly busy: ChatBusy | null
+  /** A reply no window has shown, or the user marked the bot unread. */
+  readonly unread: boolean
+  /** The user muted its notifications on this computer. */
+  readonly muted: boolean
+}
+/** Bots with something set. A bot not in it is `NO_STATUS`. Plain JSON: it crosses IPC. */
+export type BotStatuses = Readonly<Partial<Record<BotId, BotStatus>>>
+export const NO_STATUS: BotStatus = { busy: null, unread: false, muted: false }
+
+/** An own key only: a bot may be named `constructor`. */
+export const statusIn = (statuses: BotStatuses | undefined, bot: BotId): BotStatus =>
+  statuses !== undefined && Object.hasOwn(statuses, bot) ? statuses[bot] ?? NO_STATUS : NO_STATUS
+
+export const faceOf = (status: BotStatus): BotActivity | null => status.busy ?? (status.unread ? 'unread' : null)
+
+/**
+ * What is unread on one connection. `chats`: turns that ended while no window showed them, read once a window shows the
+ * chat. `marked`: bots the user marked unread by hand, read only when the user opens the bot or marks it read.
+ */
+export interface Unread { readonly chats: readonly UnreadChat[]; readonly marked: readonly BotId[] }
+export const NOTHING_UNREAD: Unread = { chats: [], marked: [] }
 
 /**
  * A chat busy `before` and not `after` ended its turn: unread, unless a window shows it. A shown
@@ -25,25 +48,30 @@ export function unreadAfter(unread: readonly UnreadChat[], before: BusyChats, af
   return [...unread.filter(each => !shown.has(each.chat)), ...ended]
 }
 
-/** Lower wins. */
-const PRECEDENCE: { readonly [A in BotActivity]: number } = { waiting: 0, working: 1, unread: 2 }
-
-export function botActivitiesOf(busy: BusyChats, unread: readonly UnreadChat[]): BotActivities {
-  const shown = new Map<BotId, BotActivity>()
-  const offer = (bot: BotId, activity: BotActivity) => {
-    const held = shown.get(bot)
-    if (held === undefined || PRECEDENCE[activity] < PRECEDENCE[held]) shown.set(bot, activity)
-  }
-  for (const { bot, busy: activity } of busy.values()) offer(bot, activity)
-  for (const { bot } of unread) offer(bot, 'unread')
-  return Object.fromEntries(shown)
+/** on: the bot is marked. off: its mark and its unread chats go. The same object when nothing changed. */
+export function withUnread(unread: Unread, bot: BotId, on: boolean): Unread {
+  if (on) return unread.marked.includes(bot) ? unread : { ...unread, marked: [...unread.marked, bot] }
+  if (!unread.marked.includes(bot) && !unread.chats.some(each => each.bot === bot)) return unread
+  return { chats: unread.chats.filter(each => each.bot !== bot), marked: unread.marked.filter(each => each !== bot) }
 }
 
-/** An own key only: a bot may be named `constructor`. */
-export const activityIn = (activities: BotActivities | undefined, bot: BotId): BotActivity | null =>
-  activities !== undefined && Object.hasOwn(activities, bot) ? activities[bot] ?? null : null
+/** The user went to the bot, which reads a mark made by hand. Its unread chats are left to `unreadAfter`. The same object when nothing changed. */
+export const openedBot = (unread: Unread, bot: BotId): Unread =>
+  unread.marked.includes(bot) ? { ...unread, marked: unread.marked.filter(each => each !== bot) } : unread
 
-export function sameActivities(a: BotActivities, b: BotActivities): boolean {
+export function statusesOf(busy: BusyChats, unread: Unread, muted: readonly BotId[]): BotStatuses {
+  const statuses = new Map<BotId, BotStatus>()
+  const set = (bot: BotId, change: (status: BotStatus) => BotStatus) => statuses.set(bot, change(statuses.get(bot) ?? NO_STATUS))
+  for (const { bot, busy: state } of busy.values()) set(bot, status => (status.busy === 'waiting' ? status : { ...status, busy: state }))
+  for (const bot of [...unread.chats.map(each => each.bot), ...unread.marked]) set(bot, status => ({ ...status, unread: true }))
+  for (const bot of muted) set(bot, status => ({ ...status, muted: true }))
+  return Object.fromEntries(statuses)
+}
+
+export function sameStatuses(a: BotStatuses, b: BotStatuses): boolean {
   const keys = Object.keys(a) as BotId[]
-  return keys.length === Object.keys(b).length && keys.every(bot => activityIn(a, bot) === activityIn(b, bot))
+  return keys.length === Object.keys(b).length && keys.every(bot => {
+    const [one, other] = [statusIn(a, bot), statusIn(b, bot)]
+    return one.busy === other.busy && one.unread === other.unread && one.muted === other.muted
+  })
 }

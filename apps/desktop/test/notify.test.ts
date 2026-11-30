@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Feed, Hermes } from '@highwing/hermes'
-import type { Command, GroupId, Job, JobId, OpenChat, Outcome, PromptId, RequestId, Session, SessionId, SettledTurn } from '@highwing/hermes/domain'
+import type { BotId, Bots, BotStatuses, Command, GroupId, Job, JobId, OpenChat, Outcome, PromptId, RequestId, Session, SessionId, SettledTurn } from '@highwing/hermes/domain'
 import { loadFixture, play, type FixtureStep } from '@highwing/hermes/testing'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { tempDir } from '../../../scripts/temp-dir'
@@ -19,6 +19,10 @@ const STORY = fixture.header.sessionId as SessionId
 const PROMPT = ((fixture.steps.find(step => 'await' in step && step.await === 'approval.respond') as Extract<FixtureStep, { await: string }>).params as { prompt_id: PromptId }).prompt_id
 const answer = (value: string): Command => ({ do: 'answer', sessionId: STORY, promptId: PROMPT, reply: { kind: 'choice', value } })
 const OTHER = 'other-chat' as SessionId
+const OTHER_BOT_CHAT = 'other-bot-chat' as SessionId
+const [ADA, SAM] = ['ada', 'sam'] as BotId[] as [BotId, BotId]
+const HOME = 'home' as BotId
+const OWNERS: ReadonlyMap<SessionId, BotId> = new Map([[STORY, ADA], [OTHER_BOT_CHAT, SAM]])
 
 let moments: readonly Session[] = []
 let running: Session
@@ -139,11 +143,16 @@ const showing = (sessionId: SessionId | null): OpenChat => ({ shown: sessionId =
 function stubHermes(shown: SessionId | null = STORY) {
   const open = changing(showing(shown))
   const jobs = changing<readonly Job[] | null>(null)
+  const activity = changing<BotStatuses>({})
+  const bots = changing({ state: 'listed', roster: { featured: { id: HOME }, sections: [] } } as unknown as Bots)
   const listeners = new Set<(session: Session, previous: Session) => void>()
   const held = new Map<SessionId, Session>()
   const hermes = {
     open,
     jobs,
+    activity,
+    bots,
+    botOf: (chat: SessionId) => OWNERS.get(chat) ?? HOME,
     changes: (listener: (session: Session, previous: Session) => void) => (listeners.add(listener), () => void listeners.delete(listener))
   } as unknown as Hermes
   const publish = (session: Session) => {
@@ -151,8 +160,11 @@ function stubHermes(shown: SessionId | null = STORY) {
     held.set(session.id, session)
     for (const listener of [...listeners]) listener(session, previous)
   }
-  return { hermes, open, jobs, publish }
+  const mute = (bot: BotId, muted = true) => activity.set({ ...activity.get(), [bot]: { busy: null, unread: false, muted } })
+  return { hermes, open, jobs, publish, mute }
 }
+
+const inOtherBotChat = (session: Session): Session => ({ ...session, id: OTHER_BOT_CHAT })
 
 const ON: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
 const LOUD: Sounds = { muted: false, cue: 'chime' }
@@ -602,6 +614,78 @@ describe('notify', () => {
     stub.jobs.set([job(null)])
     stub.jobs.set([job('2026-11-26T08:00:00')])
     expect(shown).toEqual([])
+  })
+})
+
+describe('notify, for a muted bot', () => {
+  it('raises no alert and no cue when a muted bot finishes a turn, and still alerts and chimes for another bot', () => {
+    const stub = stubHermes(OTHER)
+    stub.mute(ADA)
+    const { shown, cues } = observe(stub.hermes)
+    for (const session of [running, ended, inOtherBotChat(running), inOtherBotChat(ended)]) stub.publish(session)
+    expect(shown.map(({ notice }) => [notice.title, notice.opens])).toEqual([['Hermes finished', OTHER_BOT_CHAT]])
+    expect(cues).toEqual(['chime'])
+  })
+
+  it('raises no toast and no cue when a muted bot finishes a turn in a focused window, and still toasts and chimes for another bot', () => {
+    const stub = stubHermes(OTHER)
+    stub.mute(ADA)
+    const { shown, toasts, cues } = observe(stub.hermes, true)
+    for (const session of [running, ended, inOtherBotChat(running), inOtherBotChat(ended)]) stub.publish(session)
+    expect(toasts.map(toast => [toast.title, toast.opens])).toEqual([['Hermes finished', OTHER_BOT_CHAT]])
+    expect(cues).toEqual(['chime'])
+    expect(shown).toEqual([])
+  })
+
+  it('raises no alert and no toast when a muted bot asks for approval, and still does for another bot', () => {
+    const stub = stubHermes(OTHER)
+    stub.mute(ADA)
+    const blurred = observe(stub.hermes)
+    stub.publish(asking)
+    stub.publish(inOtherBotChat(asking))
+    expect(blurred.shown.map(({ notice }) => [notice.title, notice.opens])).toEqual([['Approval needed', OTHER_BOT_CHAT]])
+
+    const focusedStub = stubHermes(OTHER)
+    focusedStub.mute(ADA)
+    const focused = observe(focusedStub.hermes, true)
+    focusedStub.publish(asking)
+    focusedStub.publish(inOtherBotChat(asking))
+    expect(focused.toasts.map(toast => [toast.title, toast.opens])).toEqual([['Approval needed', OTHER_BOT_CHAT]])
+  })
+
+  it('keeps a notice first seen while its bot was muted quiet after the bot is unmuted, and shows the next one', () => {
+    const stub = stubHermes(OTHER)
+    stub.mute(ADA)
+    const { shown } = observe(stub.hermes)
+    stub.publish(asking)
+    stub.mute(ADA, false)
+    stub.publish({ ...asking })
+    expect(shown).toEqual([])
+    stub.publish(ended)
+    expect(titles(shown)).toEqual(['Hermes finished'])
+  })
+
+  it.each([
+    ['a background process', 'Background task finished', (session: Session) => processEnded(session, 1)],
+    ['a credit notice', 'Credit alert', (session: Session) => ({ ...session, interlude: [credit('credits.depleted', 5_000)] })]
+  ] as const)('stays quiet for %s of a muted bot, and still alerts it for another bot', (_, title, after) => {
+    const stub = stubHermes(OTHER)
+    stub.mute(ADA)
+    const { shown } = observe(stub.hermes)
+    for (const session of [ended, after(ended), inOtherBotChat(ended), inOtherBotChat(after(ended))]) stub.publish(session)
+    expect(shown.map(({ notice }) => [notice.title, notice.opens])).toEqual([[title, OTHER_BOT_CHAT]])
+  })
+
+  it("keeps the default bot's scheduled jobs quiet while it is muted, and alerts them once it is unmuted", () => {
+    const stub = stubHermes()
+    stub.mute(HOME)
+    const { shown } = observe(stub.hermes)
+    stub.jobs.set([job(null)])
+    stub.jobs.set([job('2026-11-26T08:00:00')])
+    expect(shown).toEqual([])
+    stub.mute(HOME, false)
+    stub.jobs.set([job('2026-11-27T08:00:00')])
+    expect(titles(shown)).toEqual(['Scheduled job finished'])
   })
 })
 

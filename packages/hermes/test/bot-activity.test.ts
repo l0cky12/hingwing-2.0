@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { UnreadChat } from '../src/domain/activity'
+import { faceOf, statusIn, type BotStatuses, type Unread } from '../src/domain/activity'
 import type { BotId } from '../src/domain/bots'
 import type { SessionId } from '../src/domain/session'
 import { openHermes } from '../src/hub'
@@ -15,13 +15,25 @@ const TURN_MS = 6_000
 const SLOW: Fixture = { ...WITH_CHATS, header: { ...WITH_CHATS.header, turnMs: { [EGGBOT]: TURN_MS } } }
 const OLD: Fixture = { ...SLOW, header: { ...SLOW.header, activeList: false } }
 
-function open(fixture: Fixture, kept: readonly UnreadChat[] = []) {
+const HOME = 'default' as BotId
+
+const facesOf = (statuses: BotStatuses) => Object.fromEntries(Object.keys(statuses).map(bot => [bot, faceOf(statusIn(statuses, bot as BotId))]))
+
+interface Kept { readonly unread?: Unread; readonly muted?: readonly BotId[]; readonly lastBot?: BotId }
+
+function open(fixture: Fixture, from: Kept = {}) {
   const clock = manualClock()
   const script = scriptedDialer(fixture, { clock })
-  const writes: (readonly UnreadChat[])[] = []
-  const hermes = openHermes({ call: noCall, dial: script, clock, client: { name: 'highwing-test', version: '0' }, unread: { chats: kept, keep: chats => writes.push(chats) } })
+  const unreads: Unread[] = []
+  const mutes: (readonly BotId[])[] = []
+  const hermes = openHermes({
+    call: noCall, dial: script, clock, client: { name: 'highwing-test', version: '0' },
+    unread: { kept: from.unread ?? { chats: [], marked: [] }, keep: unread => void unreads.push(unread) },
+    muted: { bots: from.muted ?? [], keep: bots => void mutes.push(bots) },
+    lastBot: { bot: from.lastBot ?? null, keep: () => {} }
+  })
   const asked = () => callsIn(script.received).filter(call => call.method === 'session.active_list')
-  return { clock, hermes, writes, asked }
+  return { clock, hermes, unreads, mutes, asked, writes: () => unreads.map(unread => unread.chats), faces: () => facesOf(hermes.activity.get()), status: (bot: BotId) => statusIn(hermes.activity.get(), bot) }
 }
 
 /** Opens dr eggbot, sends in its Bot Chat, and moves the window to the default bot's chat while the turn runs. */
@@ -41,25 +53,25 @@ async function leaveTurnRunning(opened: ReturnType<typeof open>) {
 describe('bot activity', () => {
   it("shows a chat Hermes lists as waiting in a bot no window shows, with nothing attached", async () => {
     const opened = open(WITH_CHATS)
-    expect(opened.hermes.activity.get()).toEqual({})
+    expect(opened.faces()).toEqual({})
     await opened.clock.advance(0)
-    expect(opened.hermes.activity.get()).toEqual({ research: 'waiting' })
+    expect(opened.faces()).toEqual({ research: 'waiting' })
     expect(opened.asked().map(call => call.params?.profile), 'each bot through its own profile').toEqual(['default', 'dr-eggbot', 'research', 'timothy', 'hermes-dev', 'highwing'])
   })
 
   it('shows a bot working while its turn runs off screen, then unread once it ends, until its chat is shown again', async () => {
     const opened = open(SLOW)
     await leaveTurnRunning(opened)
-    expect(opened.hermes.activity.get()).toEqual({ [EGGBOT]: 'working', research: 'waiting' })
-    expect(opened.writes).toEqual([])
+    expect(opened.faces()).toEqual({ [EGGBOT]: 'working', research: 'waiting' })
+    expect(opened.writes()).toEqual([])
 
     await opened.clock.advance(TURN_MS)
-    expect(opened.hermes.activity.get()).toEqual({ [EGGBOT]: 'unread', research: 'waiting' })
-    expect(opened.writes, 'kept once').toEqual([[{ chat: EGGBOT_CHAT, bot: EGGBOT }]])
+    expect(opened.faces()).toEqual({ [EGGBOT]: 'unread', research: 'waiting' })
+    expect(opened.writes(), 'kept once').toEqual([[{ chat: EGGBOT_CHAT, bot: EGGBOT }]])
 
     opened.hermes.watch(EGGBOT_CHAT, () => {})
-    expect(opened.hermes.activity.get()).toEqual({ research: 'waiting' })
-    expect(opened.writes.at(-1)).toEqual([])
+    expect(opened.faces()).toEqual({ research: 'waiting' })
+    expect(opened.writes().at(-1)).toEqual([])
   })
 
   it('marks nothing unread for a turn that ends while a window shows it', async () => {
@@ -70,30 +82,30 @@ describe('bot activity', () => {
     await opened.clock.advance(0)
     await opened.hermes.run({ do: 'send', sessionId: EGGBOT_CHAT, text: 'hello' })
     await opened.clock.advance(0)
-    expect(opened.hermes.activity.get()[EGGBOT]).toBe('working')
+    expect(opened.faces()[EGGBOT]).toBe('working')
     await opened.clock.advance(TURN_MS)
-    expect(opened.hermes.activity.get()[EGGBOT]).toBeUndefined()
-    expect(opened.writes).toEqual([])
+    expect(opened.faces()[EGGBOT]).toBeUndefined()
+    expect(opened.writes()).toEqual([])
   })
 
   it('shows the unread chats kept from the last run at once', () => {
-    const opened = open(WITH_CHATS, [{ chat: EGGBOT_CHAT, bot: EGGBOT }])
-    expect(opened.hermes.activity.get()).toEqual({ [EGGBOT]: 'unread' })
+    const opened = open(WITH_CHATS, { unread: { chats: [{ chat: EGGBOT_CHAT, bot: EGGBOT }], marked: [] } })
+    expect(opened.faces()).toEqual({ [EGGBOT]: 'unread' })
   })
 
   it('drops a kept chat whose bot is no longer listed', async () => {
-    const opened = open(WITH_CHATS, [{ chat: 'local-9999' as SessionId, bot: 'gone' as BotId }])
+    const opened = open(WITH_CHATS, { unread: { chats: [{ chat: 'local-9999' as SessionId, bot: 'gone' as BotId }], marked: [] } })
     await opened.clock.advance(0)
-    expect(opened.hermes.activity.get()).toEqual({ research: 'waiting' })
-    expect(opened.writes).toEqual([[]])
+    expect(opened.faces()).toEqual({ research: 'waiting' })
+    expect(opened.writes()).toEqual([[]])
   })
 
   it('shows what attached chats say on a Hermes without the call, which is asked once', async () => {
     const opened = open(OLD)
     await leaveTurnRunning(opened)
-    expect(opened.hermes.activity.get(), 'the waiting chat is attached by nothing').toEqual({ [EGGBOT]: 'working' })
+    expect(opened.faces(), 'the waiting chat is attached by nothing').toEqual({ [EGGBOT]: 'working' })
     await opened.clock.advance(TURN_MS)
-    expect(opened.hermes.activity.get()).toEqual({ [EGGBOT]: 'unread' })
+    expect(opened.faces()).toEqual({ [EGGBOT]: 'unread' })
     expect(opened.asked()).toHaveLength(1)
   })
 
@@ -101,6 +113,75 @@ describe('bot activity', () => {
     const opened = open(BOUND)
     await opened.clock.advance(1_000)
     expect(opened.asked()).toEqual([])
+  })
+})
+
+describe('marks and mutes', () => {
+  it('keeps a bot marked unread while a window shows its chat, and reads it when the user opens the bot', async () => {
+    const opened = open(WITH_CHATS)
+    await opened.clock.advance(0)
+    await opened.hermes.run({ do: 'open', ref: { kind: 'bot', bot: EGGBOT } })
+    opened.hermes.watch(EGGBOT_CHAT, () => {})
+    await opened.clock.advance(0)
+    expect(await opened.hermes.run({ do: 'setBotUnread', bot: EGGBOT, unread: true })).toEqual({ ok: true, value: undefined })
+    await opened.clock.advance(1_000)
+    expect(opened.faces()[EGGBOT]).toBe('unread')
+    await opened.hermes.run({ do: 'open', ref: { kind: 'bot', bot: EGGBOT } })
+    expect(opened.faces()[EGGBOT]).toBeUndefined()
+    expect(opened.unreads.at(-1)).toEqual({ chats: [], marked: [] })
+  })
+
+  it('keeps the mark on the bot on screen when a link names a chat Hermes no longer has', async () => {
+    const opened = open(WITH_CHATS)
+    await opened.clock.advance(0)
+    await opened.hermes.run({ do: 'open', ref: { kind: 'bot', bot: EGGBOT } })
+    await opened.hermes.run({ do: 'setBotUnread', bot: EGGBOT, unread: true })
+    expect(await opened.hermes.run({ do: 'open', ref: { kind: 'link', sessionId: 'gone-chat' as SessionId } })).toEqual({ ok: true, value: null })
+    expect(opened.hermes.open.get().shown).toMatchObject({ bot: EGGBOT })
+    expect(opened.status(EGGBOT).unread).toBe(true)
+  })
+
+  it('reads the mark on the default bot when the user opens a chat of the socket’s own profile', async () => {
+    const opened = open(WITH_CHATS, { unread: { chats: [], marked: [HOME] } })
+    await opened.clock.advance(0)
+    expect(opened.status(HOME).unread).toBe(true)
+    await opened.hermes.run({ do: 'open', ref: { kind: 'chat', sessionId: SESSION } })
+    expect(opened.status(HOME).unread).toBe(false)
+  })
+
+  it('keeps the mark on the bot launch reopens', async () => {
+    const opened = open(WITH_CHATS, { unread: { chats: [], marked: [EGGBOT] }, lastBot: EGGBOT })
+    await opened.clock.advance(0)
+    expect(opened.hermes.open.get().shown).toMatchObject({ bot: EGGBOT })
+    expect(opened.faces()[EGGBOT]).toBe('unread')
+  })
+
+  it('forgets the mark and the unread chats of a bot marked read', async () => {
+    const opened = open(WITH_CHATS, { unread: { chats: [{ chat: EGGBOT_CHAT, bot: EGGBOT }], marked: [EGGBOT] } })
+    await opened.hermes.run({ do: 'setBotUnread', bot: EGGBOT, unread: false })
+    expect(opened.status(EGGBOT).unread).toBe(false)
+    expect(opened.unreads).toEqual([{ chats: [], marked: [] }])
+  })
+
+  it('shows a muted bot still waiting, and keeps each change of the mutes', async () => {
+    const opened = open(WITH_CHATS)
+    expect(await opened.hermes.run({ do: 'setBotMuted', bot: 'research' as BotId, muted: true })).toEqual({ ok: true, value: undefined })
+    await opened.clock.advance(0)
+    expect(opened.status('research' as BotId)).toEqual({ busy: 'waiting', unread: false, muted: true })
+    await opened.hermes.run({ do: 'setBotMuted', bot: 'research' as BotId, muted: true })
+    await opened.hermes.run({ do: 'setBotMuted', bot: 'research' as BotId, muted: false })
+    expect(opened.mutes).toEqual([['research'], []])
+  })
+
+  it('brings back the mutes and marks it kept, after a restart', async () => {
+    const first = open(WITH_CHATS)
+    await first.clock.advance(0)
+    await first.hermes.run({ do: 'setBotMuted', bot: EGGBOT, muted: true })
+    await first.hermes.run({ do: 'setBotUnread', bot: 'timothy' as BotId, unread: true })
+    await first.hermes.close()
+    const again = open(WITH_CHATS, { unread: first.unreads.at(-1)!, muted: first.mutes.at(-1)! })
+    expect(again.status(EGGBOT)).toEqual({ busy: null, unread: false, muted: true })
+    expect(again.status('timothy' as BotId)).toEqual({ busy: null, unread: true, muted: false })
   })
 })
 

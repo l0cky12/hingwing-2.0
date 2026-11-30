@@ -15,11 +15,13 @@ const GLYPHS = {
   pin: <><path d={PIN} /><path d="M12 15v6" /></>,
   unpin: <><path d={PIN} /><path d="M12 15v6M3 3l18 18" /></>,
   delete: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
-  popOut: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>
+  popOut: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>,
+  bell: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a2 2 0 0 0 3.4 0" /></>,
+  bellOff: <><path d="M8.7 3A6 6 0 0 1 18 8c0 2 .3 3.7.6 5M17 17H3s3-2 3-9c0-.6.1-1.2.3-1.7" /><path d="M10.3 21a2 2 0 0 0 3.4 0M2 2l20 20" /></>
 } as const satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof GLYPHS
 
-export function Icon({ name }: { readonly name: IconName }) {
-  return <svg {...ICON}>{GLYPHS[name]}</svg>
+export function Icon({ name, size = 16 }: { readonly name: IconName; readonly size?: number }) {
+  return <svg {...ICON} width={size} height={size}>{GLYPHS[name]}</svg>
 }

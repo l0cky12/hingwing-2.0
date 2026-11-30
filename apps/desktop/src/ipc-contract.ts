@@ -2,7 +2,7 @@ import {
   APPROVAL_MODES, BOT_MARKS, BOT_TEMPLATES, BOT_TONES, EFFORTS, EXPORT_FORMATS, GROUP_NAME_MAX, GROUP_SIZE, isGroupId, isManagerName, isPetSlug, onThisComputer, PICK_MODES, PICTURE_MAX_BYTES, pictureDataUrlOf, PLAIN_CONTROLS, ROUTINE_ACTIONS, SCHEDULE_MAX, targetOf,
   type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
   type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
-  type BotActivities, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
+  type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
   type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
 import { isAppearance, type Appearance } from './appearance'
@@ -286,8 +286,8 @@ export interface AppTopics {
   readonly groups: Groups
   /** The group chat `open` shows, or null while it shows anything else. */
   readonly groupChat: GroupChat | null
-  /** Which bots are working, waiting on the user, or hold a reply not yet seen. */
-  readonly activity: BotActivities
+  /** Per bot: whether it is working or waiting on the user, whether it holds a reply not yet seen, and whether it is muted. */
+  readonly activity: BotStatuses
   /** The screen of the open chat's bot, or null while a group chat is open. */
   readonly screen: ScreenView | null
   /** The skills of the bot `open` shows. Hermes is asked only while a window watches it. */
@@ -940,6 +940,14 @@ export const validators: Validators = {
   markBot: raw => {
     const bot = botIdOf(raw.bot)
     return bot && isBotMark(raw.mark) ? { do: 'markBot', bot, mark: raw.mark } : null
+  },
+  setBotMuted: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && typeof raw.muted === 'boolean' ? { do: 'setBotMuted', bot, muted: raw.muted } : null
+  },
+  setBotUnread: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && typeof raw.unread === 'boolean' ? { do: 'setBotUnread', bot, unread: raw.unread } : null
   },
   passwordManagers: raw => {
     const bot = botIdOf(raw.bot)

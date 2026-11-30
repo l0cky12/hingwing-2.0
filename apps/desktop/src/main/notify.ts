@@ -1,5 +1,5 @@
 import type { Feed, Hermes } from '@highwing/hermes'
-import { shownChat, type Command, type HermesRequest, type Job, type PromptId, type PromptItem, type Session, type SessionId, type SettledTurn } from '@highwing/hermes/domain'
+import { homeBotOf, shownChat, statusIn, type BotId, type Command, type HermesRequest, type Job, type PromptId, type PromptItem, type Session, type SessionId, type SettledTurn } from '@highwing/hermes/domain'
 import { failureWords } from '@highwing/thread'
 import { appendFile } from 'node:fs/promises'
 import type { Cue, NoticeKind, Notices, Sounds, Toast } from '../ipc-contract'
@@ -165,8 +165,9 @@ export function jobNotices(before: readonly Job[] | null, after: readonly Job[])
  * Shows each notice once, at its first sight, where `routeOf` sends it. A chat is on screen when its own window has focus, or when the
  * focused main window shows it with no Settings, setup screen, first-run intro or view the window draws over it. A notice first seen on
  * screen is not shown later, and one of a kind switched off is not shown when it is switched on. Every finished reply plays the completion
- * cue, wherever it is. A button press answers on the Hermes that raised the notice and leaves the window alone. A press Hermes refuses, or
- * one from a connection that was replaced, does what a click does.
+ * cue, wherever it is. A muted bot's notices show nowhere and play nothing, and one first seen while it was muted stays quiet after it is
+ * unmuted. A button press answers on the Hermes that raised the notice and leaves the window alone. A press Hermes refuses, or one from a
+ * connection that was replaced, does what a click does.
  */
 export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>, intro: Feed<Intro>, deps: NotifyDeps): () => void {
   const told = new Set<string>()
@@ -178,9 +179,12 @@ export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>,
       return deps.focused() && (setup.at === 'chat' || setup.at === 'pinned') && !introInFront(setup, intro.get()) && shownChat(hermes.open.get())?.sessionId === id && !deps.chatCovered()
     }
 
-    const tell = (notice: News) => {
+    const muted = (bot: BotId | null) => bot !== null && statusIn(hermes.activity.get(), bot).muted
+
+    const tell = (notice: News, bot: BotId | null) => {
       if (told.has(notice.key)) return
       told.add(notice.key)
+      if (muted(bot)) return
       const sounds = deps.sounds()
       if (notice.kind === 'reply' && !sounds.muted) deps.cue(sounds.cue)
       const route = routeOf(notice.kind, { onScreen: notice.opens !== null && onScreen(notice.opens), focused: deps.focused(), notices: deps.notices() })
@@ -212,13 +216,14 @@ export function notify(owner: Pick<ConnectionOwner, 'setup' | 'hermes' | 'run'>,
     }
 
     const stopChanges = hermes.changes((session, previous) => {
-      for (const notice of [...asksOf(session), ...creditsOf(session)]) tell(notice)
-      for (const notice of [noticeOf(previous, session), processNotice(previous, session)]) if (notice !== null) tell(notice)
+      const bot = hermes.botOf(session.id)
+      for (const notice of [...asksOf(session), ...creditsOf(session)]) tell(notice, bot)
+      for (const notice of [noticeOf(previous, session), processNotice(previous, session)]) if (notice !== null) tell(notice, bot)
     })
     let jobs = hermes.jobs.get()
     const stopJobs = hermes.jobs.subscribe(next => {
       if (next === null) return
-      for (const notice of jobNotices(jobs, next)) tell(notice)
+      for (const notice of jobNotices(jobs, next)) tell(notice, homeBotOf(hermes.bots.get()))
       jobs = next
     })
     return () => {

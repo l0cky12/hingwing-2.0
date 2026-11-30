@@ -6,10 +6,10 @@ import {
   addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
   installPlugin, listPlugins, listToolsets, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, setSkill, setToolset, skillText, toolServers
 } from './bot-admin'
-import type { BotActivities, UnreadChat } from './domain/activity'
+import { NOTHING_UNREAD, type BotStatuses, type Unread } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
 import { BOT_TEMPLATES, templatePlan } from './domain/bot-templates'
-import { botsIn, MARK_SETS, type Bot, type BotId, type Bots } from './domain/bots'
+import { botsIn, homeBotOf, MARK_SETS, type Bot, type BotId, type Bots } from './domain/bots'
 import type { Command, Outcome, ResultOf } from './domain/command'
 import type { GroupChat, Groups } from './domain/groups'
 import type { Job } from './domain/jobs'
@@ -102,11 +102,14 @@ export interface Hermes {
   /** The scheduled jobs of the socket's own profile. null until Hermes lists them, and on a Hermes without `cron.manage`. Listed on every new socket and on `cron.changed`. */
   readonly jobs: Feed<readonly Job[] | null>
   /**
-   * Which bots are working, waiting on the user, or hold a reply no window has shown. Read from the
-   * attached chats, and on a socket that reaches every profile from each bot's live chats, asked
-   * once online, when sessions change and when the roster does. A chat is read once a window watches it.
+   * Per bot: whether it is working or waiting on the user, whether it holds a reply no window has shown or a mark
+   * made by hand, and whether the user muted it. Busy is read from the attached chats, and on a socket that reaches
+   * every profile from each bot's live chats, asked once online, when sessions change and when the roster does. A
+   * chat is read once a window watches it. A mark is read once the user opens the bot.
    */
-  readonly activity: Feed<BotActivities>
+  readonly activity: Feed<BotStatuses>
+  /** The bot a chat lives in. A chat of the socket's own profile is the default bot's. null while no roster names one. */
+  botOf(chat: SessionId): BotId | null
   /**
    * The screen of the open chat's bot: whether this Hermes can show it, whether the agent is using it, who has control,
    * and its latest frame, asked for every 2 s while the agent uses it. null while a group chat is open.
@@ -165,8 +168,10 @@ export interface HermesOptions {
   readonly client: { readonly name: string; readonly version: string }
   /** Where a message's attachments are read from when it is sent. null: Highwing no longer holds it. Default: holds none. */
   readonly uploads?: { read(id: AttachmentId): Promise<Upload | null> }
-  /** The unread chats kept from the last run, and where each change to them goes. Default: none kept. */
-  readonly unread?: { readonly chats: readonly UnreadChat[]; keep(chats: readonly UnreadChat[]): void }
+  /** What was unread when this connection was last used, and where each change to it goes. Default: none kept. */
+  readonly unread?: { readonly kept: Unread; keep(unread: Unread): void }
+  /** The bots this connection had muted last run, and where each change goes. Default: none kept. */
+  readonly muted?: { readonly bots: readonly BotId[]; keep(bots: readonly BotId[]): void }
   /** The bot this connection showed last run, which launch opens again, and where each bot shown since goes. Default: none kept. */
   readonly lastBot?: { readonly bot: BotId | null; keep(bot: BotId): void }
 }
@@ -465,12 +470,14 @@ export function openHermes(options: HermesOptions): Hermes {
     return held
   }
   const activities = activityDesk(conn, {
-    unread: options.unread?.chats ?? [],
-    keep: chats => options.unread?.keep(chats),
+    unread: options.unread?.kept ?? NOTHING_UNREAD,
+    keep: unread => options.unread?.keep(unread),
+    muted: options.muted?.bots ?? [],
+    keepMuted: bots => options.muted?.keep(bots),
     local: () => ({ attached: attachedChats(), shown: new Set(windows.keys()) }),
-    changed: () => activity.set(activities.activity)
+    changed: () => activity.set(activities.statuses)
   })
-  const activity = feed<BotActivities>(activities.activity)
+  const activity = feed<BotStatuses>(activities.statuses)
 
   const book = groupBook(conn, {
     clock, mintId,
@@ -652,7 +659,23 @@ export function openHermes(options: HermesOptions): Hermes {
       const opened = await typedNew(command)
       if (opened !== null) return opened
     }
-    if (command.do === 'open') return 'upFront' in command ? desk.askUpFront(command.ref) : desk.ask(command.ref)
+    if (command.do === 'open') {
+      const opened = await ('upFront' in command ? desk.askUpFront(command.ref) : desk.ask(command.ref))
+      // A link to a chat Hermes no longer has opens nothing and leaves the shown chat in place.
+      const landed = opened.ok && !(command.ref.kind === 'link' && opened.value === null)
+      const shown = landed ? shownChat(desk.open) : null
+      const bot = shown === null ? null : shown.bot ?? homeBotOf(bots.get())
+      if (bot !== null) activities.opened(bot)
+      return opened
+    }
+    if (command.do === 'setBotMuted') {
+      activities.mute(command.bot, command.muted)
+      return DONE
+    }
+    if (command.do === 'setBotUnread') {
+      activities.markUnread(command.bot, command.unread)
+      return DONE
+    }
     if (command.do === 'start') {
       const started = await desk.start(command.chat)
       return started.ok ? run({ do: 'send', sessionId: started.value, text: command.text, attachments: command.attachments ?? [] }) : started
@@ -794,6 +817,7 @@ export function openHermes(options: HermesOptions): Hermes {
     groupChat,
     jobs,
     activity,
+    botOf: chat => desk.botOf(chat) ?? homeBotOf(bots.get()),
     screen,
     screenSocket: screens.socket,
     routines,

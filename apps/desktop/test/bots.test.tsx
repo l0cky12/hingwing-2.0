@@ -1,4 +1,4 @@
-import { BOT_TONES, botsIn, type BotActivities, type BotId, type Bots, type GroupId, type Groups, type Link, type MemberId, type OpenChat, type SessionId } from '@highwing/hermes/domain'
+import { BOT_TONES, botsIn, NO_STATUS, type BotActivity, type BotId, type BotStatus, type BotStatuses, type Bots, type GroupId, type Groups, type Link, type MemberId, type OpenChat, type SessionId } from '@highwing/hermes/domain'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -17,13 +17,13 @@ const NO_LOOKS: LookCalls = {
   pets: async () => ({ ok: true, value: [] }), petPicture: async () => ({ ok: true, value: null })
 }
 const showing = (
-  bots: Bots | undefined, open: OpenChat | undefined, link: Link | undefined = ONLINE, groups: Groups | undefined = NO_GROUPS, activity: BotActivities | undefined = {},
+  bots: Bots | undefined, open: OpenChat | undefined, link: Link | undefined = ONLINE, groups: Groups | undefined = NO_GROUPS, activity: BotStatuses | undefined = {},
   drafts: ReadonlyMap<BotId, string> = new Map(), compact = false
 ) =>
   renderToStaticMarkup(
     <BotsPanel
       compact={compact} onCompact={() => {}} bots={bots} open={open} link={link} groups={groups} activity={activity} drafts={drafts} onOpen={async () => ({ ok: true, value: null })} onNewChat={() => {}} onNew={async () => ({ ok: true, value: null })}
-      onMark={async () => ({ ok: true, value: { edition: 2 } })}
+      onMark={async () => ({ ok: true, value: { edition: 2 } })} onSwitch={async () => ({ ok: true, value: undefined })}
       onCreate={async () => ({ ok: true, value: { bot: 'rae' as BotId, warnings: [] } })} onCreateGroup={async () => ({ ok: true, value: undefined })} onOpenGroup={() => {}}
       onRenameGroup={async () => ({ ok: true, value: undefined })} onDeleteGroup={async () => ({ ok: true, value: undefined })}
       onCanDeleteBots={async () => ({ ok: true, value: true })} onDeleteBot={async bot => ({ ok: true, value: { bot, retry: null } })}
@@ -219,7 +219,7 @@ describe('deleting a bot from its menu', () => {
   if (editor === undefined) throw new Error('expected Editor in the roster')
   const HOW = 'This Hermes can&#x27;t delete bots from Highwing. To delete Editor, run hermes profile delete editor on the Hermes machine.'
   const menu = (deletes: boolean) => renderToStaticMarkup(
-    <RowMenu name="Editor" items={botMenuOf(editor, 'section', false, deletes)} more={{ to: 'more', bot: editor.id }} anchor={() => ({ at: 'point', x: 0, y: 0 })} onChoose={() => {}} onBlocked={() => {}} onClose={() => {}} />
+    <RowMenu name="Editor" items={botMenuOf(editor, 'section', false, deletes, NO_STATUS)} more={{ to: 'more', bot: editor.id }} anchor={() => ({ at: 'point', x: 0, y: 0 })} onChoose={() => {}} onBlocked={() => {}} onClose={() => {}} />
   )
   const dialog = (state: BotDelete | null) => {
     if (state === null) throw new Error('expected the dialog to stay open')
@@ -271,7 +271,8 @@ describe('deleting a bot from its menu', () => {
 })
 
 describe('bot activity in the sidebar', () => {
-  const busy = (activity: BotActivities) => showing(APPROVED, AT_LAUNCH, ONLINE, NO_GROUPS, activity)
+  const busy = (activity: BotStatuses) => showing(APPROVED, AT_LAUNCH, ONLINE, NO_GROUPS, activity)
+  const showingFace = (face: BotActivity, muted = false): BotStatus => ({ busy: face === 'unread' ? null : face, unread: face === 'unread', muted })
   const rowOf = (html: string, bot: string) => new RegExp(`<div class="bot-row[^"]*"[^>]*>(?:(?!<div class="bot-row).)*data-bot="${bot}"(?:(?!<div class="bot-row).)*`, 's').exec(html)?.[0] ?? ''
   const markOf = (row: string) => /<span class="bot-activity" data-activity="(\w+)" aria-hidden="true">(.*?)<\/span>(?=<span class="bot-badge"|<\/span>)/s.exec(row)
   const described = (html: string, label: string) =>
@@ -280,7 +281,7 @@ describe('bot activity in the sidebar', () => {
   it.each([
     ['working', 'Working', 3], ['waiting', 'Waiting for you', 0], ['unread', 'New reply', 0]
   ] as const)('draws a %s mark on a row, hidden from a screen reader, which hears %j before the preview', (state, words, dots) => {
-    const html = busy({ timothy: state } as BotActivities)
+    const html = busy({ timothy: showingFace(state) } as BotStatuses)
     const row = rowOf(html, 'timothy')
     expect(row).toContain(`data-activity="${state}"`)
     expect(markOf(row)?.[1]).toBe(state)
@@ -290,7 +291,7 @@ describe('bot activity in the sidebar', () => {
   })
 
   it('draws the mark on the default bot\'s card beside its star, described by the words alone', () => {
-    const html = busy({ default: 'waiting' } as BotActivities)
+    const html = busy({ default: showingFace('waiting') } as BotStatuses)
     const card = rowOf(html, 'default')
     expect(card).toMatch(/class="bot-row bot-row-feature"[^>]*data-activity="waiting"/)
     expect(card).toMatch(/<span class="bot-activity" data-activity="waiting" aria-hidden="true">.*<\/span><span class="bot-badge"/s)
@@ -298,12 +299,30 @@ describe('bot activity in the sidebar', () => {
   })
 
   it('draws nothing on a bot with nothing to show, and only on the bots that have something', () => {
-    const html = busy({ research: 'unread' } as BotActivities)
+    const html = busy({ research: showingFace('unread') } as BotStatuses)
     expect(html.match(/class="bot-activity"/g)).toHaveLength(1)
     expect(rowOf(html, 'timothy')).not.toContain('data-activity')
     expect(described(html, 'Timothy · CEO')).toEqual(['Should I start building Launch'])
     expect(attr(named(html, 'Emu, default bot')!, 'aria-describedby')).toBeUndefined()
     expect(showing(APPROVED, AT_LAUNCH, ONLINE, NO_GROUPS, undefined)).not.toContain('bot-activity')
+  })
+
+  it('draws a muted mark beside a waiting mark and an unread mark, and a screen reader hears that the bot is muted', () => {
+    const html = busy({ timothy: showingFace('waiting', true), research: showingFace('unread', true), default: showingFace('unread', true) } as BotStatuses)
+    for (const bot of ['timothy', 'research', 'default']) {
+      expect(rowOf(html, bot), bot).toMatch(/data-muted="true"/)
+      expect(rowOf(html, bot), bot).toMatch(/<span class="bot-activity"[^>]*>.*<\/span><span class="bot-muted" aria-hidden="true"><svg/s)
+    }
+    expect(described(html, 'Timothy · CEO')).toEqual(['Waiting for you, muted', 'Should I start building Launch'])
+    expect(described(html, 'Emu, default bot')).toEqual(['New reply, muted'])
+  })
+
+  it('draws a muted mark alone on a muted bot with nothing else to show, and none on a bot that is not muted', () => {
+    const html = busy({ timothy: { busy: null, unread: false, muted: true } } as BotStatuses)
+    expect(rowOf(html, 'timothy')).not.toContain('data-activity')
+    expect(html.match(/class="bot-muted"/g)).toHaveLength(1)
+    expect(described(html, 'Timothy · CEO')).toEqual(['Muted', 'Should I start building Launch'])
+    expect(rowOf(html, 'research')).not.toContain('data-muted')
   })
 })
 

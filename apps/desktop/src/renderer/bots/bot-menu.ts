@@ -1,16 +1,37 @@
-import type { Bot, BotDeleted, BotId, BotMark, CommandOutcome, GroupId, Link } from '@highwing/hermes/domain'
+import type { Bot, BotDeleted, BotId, BotMark, BotStatus, Command, CommandOutcome, GroupId, Link } from '@highwing/hermes/domain'
 import { anchorAt, type Anchor, type Box, type Opener } from '../chrome/popup-menu'
 import { NEW_GROUP_BLOCKS } from './plus-menu'
 import type { BotPlace } from './sidebar-view'
 
-export type MenuAction = 'open' | 'new' | 'edit' | 'memory' | BotMark | 'delete'
+/** Set on this computer alone, at once, with no call to Hermes. */
+export type SwitchAction = 'read' | 'unread' | 'mute' | 'unmute'
+export type MenuAction = 'open' | 'new' | 'edit' | 'memory' | BotMark | SwitchAction | 'delete'
 export type GroupAction = Extract<MenuAction, 'open' | 'edit' | 'delete'>
+type OffSide = Exclude<MenuAction, 'memory' | 'read' | 'unmute'>
 
-export const MENUS: { readonly [P in BotPlace]: readonly (readonly MenuAction[])[] } = {
-  section: [['open', 'new'], ['edit'], ['pin', 'hide'], ['delete']],
-  pinned: [['open', 'new'], ['edit'], ['unpin', 'hide'], ['delete']],
-  card: [['open', 'new'], ['edit'], ['hide']],
-  hidden: [['open', 'new'], ['edit'], ['show'], ['delete']]
+export const MENUS: { readonly [P in BotPlace]: readonly (readonly OffSide[])[] } = {
+  section: [['open', 'new'], ['unread', 'mute'], ['edit'], ['pin', 'hide'], ['delete']],
+  pinned: [['open', 'new'], ['unread', 'mute'], ['edit'], ['unpin', 'hide'], ['delete']],
+  card: [['open', 'new'], ['unread', 'mute'], ['edit'], ['hide']],
+  hidden: [['open', 'new'], ['unread', 'mute'], ['edit'], ['show'], ['delete']]
+}
+
+const flipped = (action: OffSide, status: BotStatus): MenuAction =>
+  (action === 'unread' && status.unread ? 'read' : action === 'mute' && status.muted ? 'unmute' : action)
+
+export const SWITCH_COMMANDS: { readonly [A in SwitchAction]: (bot: BotId) => Extract<Command, { do: 'setBotMuted' | 'setBotUnread' }> } = {
+  read: bot => ({ do: 'setBotUnread', bot, unread: false }),
+  unread: bot => ({ do: 'setBotUnread', bot, unread: true }),
+  mute: bot => ({ do: 'setBotMuted', bot, muted: true }),
+  unmute: bot => ({ do: 'setBotMuted', bot, muted: false })
+}
+
+/** What the sidebar's status line says once a switch is set, since the face may not change. */
+export const SWITCH_SAID: { readonly [A in SwitchAction]: (name: string) => string } = {
+  read: name => `Marked ${name} as read.`,
+  unread: name => `Marked ${name} as unread.`,
+  mute: name => `Muted ${name}.`,
+  unmute: name => `Unmuted ${name}.`
 }
 
 const LABELS: { readonly [A in MenuAction]: string } = {
@@ -18,6 +39,10 @@ const LABELS: { readonly [A in MenuAction]: string } = {
   new: 'New chat',
   edit: 'Edit…',
   memory: 'Memory…',
+  read: 'Mark as read',
+  unread: 'Mark as unread',
+  mute: 'Mute notifications',
+  unmute: 'Unmute',
   pin: 'Pin to top',
   unpin: 'Unpin',
   hide: 'Hide from list',
@@ -42,9 +67,9 @@ export interface MenuItem<A extends MenuAction = MenuAction> {
  * Memory… sits beside Edit… only for the default bot. The call edits the home the socket was launched with, which is that bot.
  * Delete… is blocked on the default bot, and on every bot while Hermes can't delete one for Highwing (`deletes`).
  */
-export const botMenuOf = (bot: Bot, place: BotPlace, featured: boolean, deletes: boolean): readonly (readonly MenuItem[])[] => {
+export const botMenuOf = (bot: Bot, place: BotPlace, featured: boolean, deletes: boolean, status: BotStatus): readonly (readonly MenuItem[])[] => {
   const deleteBlock = featured || !deletes ? deleteRefusal(bot, featured) : null
-  return MENUS[place].map(group => group.flatMap(action => (featured && action === 'edit' ? [action, 'memory' as const] : [action]))
+  return MENUS[place].map(group => group.flatMap((action): MenuAction[] => (featured && action === 'edit' ? [action, 'memory'] : [flipped(action, status)]))
     .map(action => ({ action, label: LABELS[action], block: action === 'delete' ? deleteBlock : null })))
 }
 
