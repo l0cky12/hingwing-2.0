@@ -361,6 +361,15 @@ const STEPS = {
       ctx.notified.push({ title, n: Number(n) })
     }
   },
+  'press-notice': {
+    arity: 2,
+    run: async (ctx, title, label) => {
+      await ctx.app.evaluate(({ app }, press) => {
+        app.emit('highwing-verify:press-notice', press.title, press.label)
+      }, { title, label })
+      log(ctx, `  pressed "${label}" on the notification "${title}"`)
+    }
+  },
   cued: {
     arity: 2,
     run: async (ctx, cue, n) => {

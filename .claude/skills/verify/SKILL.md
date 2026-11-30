@@ -110,7 +110,7 @@ Every run sets `HIGHWING_OPEN_LOG` to `opens.jsonl` in the evidence directory. M
 
 A run with neither `--theme` nor `--system-theme` emulates a light `prefers-color-scheme`, as every run did before the theme existed, so its shots stay comparable whatever the desktop is set to. A Dark pick in Settings then changes nothing on the page. A run with either one turns the emulation off, so the page draws what main and the desktop ask for.
 
-Every run also sets `HIGHWING_NOTIFY_LOG` to `notices.jsonl` in the evidence directory. Main then records each desktop notification there as a JSON line (`kind`, `key`, `opens`, `title`, `body`) and shows nothing on the desktop. It records each completion cue it plays there too, as `{"kind":"cue","cue":"chime"}`.
+Every run also sets `HIGHWING_NOTIFY_LOG` to `notices.jsonl` in the evidence directory. Main then records each desktop notification there as a JSON line (`kind`, `key`, `opens`, `title`, `body`, and `buttons`, the labels of its buttons in order, empty for most) and shows nothing on the desktop. It records each completion cue it plays there too, as `{"kind":"cue","cue":"chime"}`.
 
 Every run also sets `HIGHWING_MENU_LOG` to `menus.jsonl` in the evidence directory. Main then records each context menu it would have shown there as a JSON line, `{ items, disabled? }`: `items` lists the entries' labels in order, with `"separator"` for a separator, and `disabled` lists the labels of the entries that are disabled. Nothing pops up.
 
@@ -177,6 +177,7 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `nothing-saved` | none | fails if main saved any file into `saves/` |
 | `blur` | none | takes focus from the window, and fails if any Highwing window still has focus. Playwright's clicks do not give it back |
 | `notified <title> <n>` | title, number | waits until `notices.jsonl` holds n notifications with that title, logs each, and fails on any other count. It is checked again when the steps end |
+| `press-notice <title> <label>` | title, button label | presses the button with that label on the newest notification recorded with that title, as the desktop reports a press to main, and logs the press. It fails when no notification with that title was recorded or it has no such button. Use `notified` first, since the press does not wait for the notification |
 | `cued <cue> <n>` | `chime`, `bell` or `blip`, number | waits until `notices.jsonl` holds n completion cues of that preset, as main records each one it asks the window to play, and fails on any other count. Whether the window played it is not measured It is checked again when the steps end |
 | `home` | none | fails unless the app has one window and its address is still the one it launched with |
 | `menu <key> <label>` | Playwright key name, exact entry label | presses the key, such as `ContextMenu`, and waits for main to record a new menu in `menus.jsonl`. It presses again, 200 ms later, until a recorded menu holds the label, and fails at the timeout naming the last menu. It logs the menu that held the label and how many presses it took. The spellchecker marks a word a second or so after it is typed, so the first menus may lack the suggestions |
