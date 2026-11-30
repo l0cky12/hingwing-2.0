@@ -25,6 +25,7 @@ export const SHOW_WORK: Preference<ShowWork> = { file: 'show-work.json', key: 's
 export const SPELL_CHECK: Preference<boolean> = { file: 'spell-check.json', key: 'spellCheck', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: true }
 export const LINK_PREVIEWS: Preference<boolean> = { file: 'link-previews.json', key: 'linkPreviews', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: true }
 export const FOLLOW_SCREEN: Preference<boolean> = { file: 'follow-screen.json', key: 'followScreen', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: false }
+export const UPDATE_CHECK: Preference<boolean> = { file: 'update-check.json', key: 'updateCheck', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: true }
 export const SNOOZES: Preference<Snoozes> = { file: 'snoozes.json', key: 'snoozes', is: isSnoozes, fallback: {} }
 export const APPEARANCE: Preference<Appearance> = { file: 'appearance.json', key: 'appearance', is: isAppearance, fallback: DEFAULT_APPEARANCE }
 const ALL_NOTICES: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }

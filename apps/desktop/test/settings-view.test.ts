@@ -19,7 +19,7 @@ describe('settingsViewOf with no search', () => {
     ['screen', 'Screen', 'The screen a bot uses to take screenshots, click and type. It runs on the machine Hermes runs on.', ['screen-auto-start', 'follow-screen']],
     ['keys', 'Keyboard shortcuts', 'Each shortcut, grouped by what it acts on, and where in Highwing it works.', [...SHORTCUTS.map(({ id }) => `key:${id}`)]],
     ['usage', 'Usage', 'What this Hermes reports of its use.', ['usage']],
-    ['about', 'About', 'The versions of Highwing and of the Hermes it talks to.', ['about-app', 'about-hermes']]
+    ['about', 'About', 'The versions of Highwing and of the Hermes it talks to, and whether Highwing checks for a newer one.', ['about-app', 'about-hermes', 'update-check']]
   ] as const)('shows the %s page alone, untitled, under its own heading and lede', (page, heading, lede, rows) => {
     const view = settingsViewOf(page, '', 'idle')
     expect(view).toMatchObject({ heading, lede, pages: [page], titlesPages: false, emptyAdvice: null, announcement: null, current: page })
@@ -123,7 +123,7 @@ describe('settingsViewOf with a search', () => {
     ['add a rule', ['add-rule']],
     ['yolo', ['permissions', 'denied']],
     ['show all', ['show-work']],
-    ['version', ['about-app', 'about-hermes']],
+    ['version', ['about-app', 'about-hermes', 'update-check']],
     ['font', ['font-interface', 'font-prompt', 'font-code', 'font-terminal']],
     ['typeface', ['font-interface', 'font-prompt', 'font-code', 'font-terminal']],
     ['monospace code', ['font-code']],

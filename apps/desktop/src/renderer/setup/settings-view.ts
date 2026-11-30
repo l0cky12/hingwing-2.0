@@ -5,7 +5,7 @@ import { SHORTCUTS, WHEN } from '../shortcuts'
 export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'sounds' | 'passwords' | 'permissions' | 'screen' | 'keys' | 'usage' | 'about'
 export type RowId =
   | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'link-previews' | 'send-key' | 'spell-check' | 'on-close' | 'notice-enabled' | `notice-${NoticeKind}` | 'notice-test' | 'notice-toasts' | 'mute' | 'cue' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule' | 'screen-auto-start' | 'follow-screen'
-  | `key:${ShortcutId}` | 'usage' | 'about-app' | 'about-hermes'
+  | `key:${ShortcutId}` | 'usage' | 'about-app' | 'about-hermes' | 'update-check'
 
 export const PAGES: readonly { readonly id: Page; readonly label: string; readonly lede: string }[] = [
   { id: 'connection', label: 'Connection', lede: 'The Hermes this app talks to, and how it reaches it.' },
@@ -21,7 +21,7 @@ export const PAGES: readonly { readonly id: Page; readonly label: string; readon
   { id: 'screen', label: 'Screen', lede: 'The screen a bot uses to take screenshots, click and type. It runs on the machine Hermes runs on.' },
   { id: 'keys', label: 'Keyboard shortcuts', lede: 'Each shortcut, grouped by what it acts on, and where in Highwing it works.' },
   { id: 'usage', label: 'Usage', lede: 'What this Hermes reports of its use.' },
-  { id: 'about', label: 'About', lede: 'The versions of Highwing and of the Hermes it talks to.' }
+  { id: 'about', label: 'About', lede: 'The versions of Highwing and of the Hermes it talks to, and whether Highwing checks for a newer one.' }
 ]
 
 const SHORTCUT = 'keys keyboard shortcut hotkey'
@@ -106,7 +106,8 @@ export const ROWS: readonly Row[] = [
   ...shortcutRows,
   { id: 'usage', page: 'usage', searchText: 'Usage. What this Hermes reports. tokens cost plan limit quota account' },
   { id: 'about-app', page: 'about', searchText: 'App. Highwing version' },
-  { id: 'about-hermes', page: 'about', searchText: 'Hermes. Hermes version' }
+  { id: 'about-hermes', page: 'about', searchText: 'Hermes. Hermes version' },
+  { id: 'update-check', page: 'about', searchText: 'Check for updates. Highwing asks GitHub at launch and every few hours whether a newer version is out. update upgrade new version release latest check now pacman notes changelog' }
 ]
 
 export type Check = 'idle' | 'checking' | 'failed'

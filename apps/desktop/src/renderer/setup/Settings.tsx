@@ -17,6 +17,7 @@ import { CommandRulesCard } from './Permissions'
 import type { CardSetup } from './screens'
 import { takeOpeningPage } from './settings-page'
 import { FollowScreen } from './FollowScreen'
+import { UpdateRow } from './UpdateRow'
 import { ScreenAutoStart } from './ScreenSettings'
 import { NOTICE_ROWS, PAGES, settingsViewOf, type Check, type Page, type RowId } from './settings-view'
 import { UNREPORTED, usageNeedsRead, usageView, type UsageAsk, type UsageView } from './usage-view'
@@ -321,6 +322,7 @@ function About({ off }: { readonly off: (row: RowId) => boolean }) {
         <div className="text"><p className="label">Hermes</p></div>
         <div className="control">{hermes}</div>
       </div>
+      {!off('update-check') && <UpdateRow />}
     </div>
   )
 }
