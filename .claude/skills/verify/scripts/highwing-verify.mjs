@@ -345,7 +345,7 @@ const STEPS = {
     arity: 0,
     run: async ctx => {
       const focused = await ctx.app.evaluate(({ BrowserWindow }) => {
-        BrowserWindow.getAllWindows()[0]?.blur()
+        for (const window of BrowserWindow.getAllWindows()) window.blur()
         return BrowserWindow.getFocusedWindow() !== null
       })
       if (focused) throw new Error('a Highwing window still has focus after blur')
@@ -492,6 +492,7 @@ const STEPS = {
       if (code === null) throw new Error(`the second instance did not exit within ${ctx.timeout} ms`)
     }
   },
+  window: { arity: 1, run: async (ctx, which) => toWindow(ctx, which) },
   home: {
     arity: 0,
     run: async ctx => {
@@ -1949,6 +1950,52 @@ function browseSignIns(ctx, signIn) {
 
 const lightUnlessThemed = options => (options.theme || options['system-theme'] ? null : 'light')
 
+function watchPage(ctx, page) {
+  const { evidence } = ctx.launch
+  page.on('console', message => {
+    appendFileSync(join(evidence, 'console.log'), `${message.type()} ${message.text()}\n`)
+    if (message.type() === 'error') ctx.errors.push(message.text())
+  })
+  page.on('pageerror', error => {
+    appendFileSync(join(evidence, 'console.log'), `pageerror ${error.stack ?? error}\n`)
+    ctx.errors.push(String(error.message ?? error))
+  })
+  page.on('dialog', dialog => {
+    const opened = `${dialog.type()} ${JSON.stringify(dialog.message())}`
+    ctx.dialogs.push(opened)
+    log(ctx, `DIALOG ${opened}`)
+    dialog.dismiss().catch(() => {})
+  })
+}
+
+async function toWindow(ctx, which) {
+  const pages = () => ctx.app.windows()
+  const known = ctx.watched ??= new Set([ctx.main])
+  if (which === 'close') {
+    if (ctx.page === ctx.main) throw new Error('window close closes a window other than the main one')
+    const closing = ctx.page
+    await closing.close()
+    if (pages().includes(closing)) throw new Error('the window is still open after window close')
+    log(ctx, `  closed it, ${pages().length} window(s) left`)
+    which = 'main'
+  }
+  let page
+  if (which === 'main') page = ctx.main
+  else if (which === 'new') page = pages().find(held => !known.has(held)) ?? await ctx.app.waitForEvent('window', { timeout: ctx.timeout })
+  else if (/^[1-9]\d*$/.test(which)) page = pages()[Number(which) - 1]
+  else throw new Error(`window takes main, new, close or a number from 1, not ${JSON.stringify(which)}`)
+  if (page === undefined) throw new Error(`the app has ${pages().length} window(s), so there is no window ${which}`)
+  if (!known.has(page)) {
+    known.add(page)
+    watchPage(ctx, page)
+  }
+  await page.waitForLoadState('domcontentloaded')
+  ctx.page = page
+  ctx.mainSize ??= ctx.size
+  ctx.size = page === ctx.main ? ctx.mainSize : await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  log(ctx, `  driving window ${pages().indexOf(page) + 1} of ${pages().length}, ${page.url().replace(/^.*\//, '')}, ${ctx.size.width}x${ctx.size.height}`)
+}
+
 async function launchApp(ctx) {
   const { _electron } = requireDesktop('playwright-core')
   const { executable, args, cwd, env, arg, evidence, scratch, media, options } = ctx.launch
@@ -1965,21 +2012,9 @@ async function launchApp(ctx) {
   ctx.app.process().stdout?.on('data', chunk => appendFileSync(mainLog, chunk))
   ctx.app.process().stderr?.on('data', chunk => appendFileSync(mainLog, chunk))
   ctx.page = await ctx.app.firstWindow({ timeout: ctx.timeout })
+  ctx.main = ctx.page
   if (Object.keys(media).length > 0) await ctx.page.emulateMedia(media)
-  ctx.page.on('console', message => {
-    appendFileSync(join(evidence, 'console.log'), `${message.type()} ${message.text()}\n`)
-    if (message.type() === 'error') ctx.errors.push(message.text())
-  })
-  ctx.page.on('pageerror', error => {
-    appendFileSync(join(evidence, 'console.log'), `pageerror ${error.stack ?? error}\n`)
-    ctx.errors.push(String(error.message ?? error))
-  })
-  ctx.page.on('dialog', dialog => {
-    const opened = `${dialog.type()} ${JSON.stringify(dialog.message())}`
-    ctx.dialogs.push(opened)
-    log(ctx, `DIALOG ${opened}`)
-    dialog.dismiss().catch(() => {})
-  })
+  watchPage(ctx, ctx.page)
   await ctx.page.waitForLoadState('domcontentloaded')
   ctx.home = ctx.page.url()
   await sizeWindow(ctx, options)
