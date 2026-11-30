@@ -65,7 +65,7 @@ function harness(running = '0.1.0', on = true) {
   const pending: { resolve(r: UpdateReply): void; reject(e: Error): void; signal: AbortSignal }[] = []
   const timers: { ms: number; run: () => void; live: boolean }[] = []
   const checker = updateChecker({
-    running, feedUrl: 'https://feed.test/latest', enabled,
+    running, way: 'pacman', feedUrl: 'https://feed.test/latest', enabled,
     fetch: (url, init) => new Promise<UpdateReply>((resolve, reject) => {
       asked.push({ url, accept: init.headers.Accept })
       pending.push({ resolve, reject, signal: init.signal })

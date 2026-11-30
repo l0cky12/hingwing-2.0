@@ -84,6 +84,26 @@ To build the package yourself, for example to try a change, build it from a chec
 
 The `Release` workflow builds the package and signs the package and the repository with the key in the `PACMAN_SIGNING_KEY` secret. It then publishes them to a GitHub Release with notes generated from the merged pull requests. A version with a prerelease part, such as `0.2.0-rc.1`, makes a prerelease. pacman and the update check skip a prerelease.
 
+## Install on Windows
+
+Highwing has an installer for 64-bit Windows 10 and 11. It installs Highwing for your user only, so it does not ask for administrator rights.
+
+1. Download `Highwing-Setup-<version>.exe` from the latest release on the repository's [Releases](https://github.com/l0cky12/hingwing-2.0/releases) page.
+
+2. Run the installer. The installer is not code signed yet, so Windows SmartScreen shows **Windows protected your PC**. Select **More info**, then **Run anyway**.
+
+3. The installer puts Highwing in `%LOCALAPPDATA%\Programs\highwing` and adds **Highwing** to the Start menu. It also makes `highwing://` links open in Highwing.
+
+4. Start Highwing from the Start menu.
+
+To connect to Hermes on another machine, Highwing needs `ssh` and, for a tailnet, `tailscale`. Windows 11 includes the OpenSSH Client. On Windows 10, add it in **Settings**, then **Apps**, then **Optional features**. Install Tailscale for Windows from [tailscale.com](https://tailscale.com/download/windows), then see [Connect over Tailscale](#connect-over-tailscale).
+
+### Updates and removal
+
+Highwing checks the repository's releases when it starts and every 6 hours. When a release is newer than the version you run, Highwing downloads it in the background, and a banner shows its version and what changed. When the download is done, the banner says the update is ready. The update installs the next time you quit Highwing, and the new version runs the next time you start Highwing. To install it now, select **Restart to update** in the banner. To turn updates off, open **Settings**, choose **About**, and turn off **Check for updates**. Highwing then starts no download and installs nothing.
+
+To remove Highwing, open **Settings**, then **Apps**, then **Installed apps**. Select **Highwing**, then **Uninstall**. Your saved connection stays in `%APPDATA%\Highwing`. Delete that folder to remove it.
+
 ## Connect over Tailscale
 
 Highwing can use a Hermes gateway on another machine of your tailnet. Highwing reaches that machine over SSH. On that machine, it runs `hermes gateway attach` for a new single-use ticket each time it connects, and it carries the connection through an SSH tunnel to the gateway. The gateway keeps listening only on that machine's loopback address, so you do not open any port.

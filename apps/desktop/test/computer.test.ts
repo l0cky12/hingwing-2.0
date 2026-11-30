@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Screen } from '@highwing/hermes/domain'
-import { closedWords, CONTROL_WORDS, failedWords, pressOf, stepFixOf, stoppedWords, WAIT_WORDS } from '../src/renderer/computer/computer'
+import { closedWords, CONTROL_WORDS, failedWords, pressOf, stepFixOf, stoppedWords, WAIT_WORDS } from '../src/renderer/computer/computer-model'
 
 describe('the computer view', () => {
   it('says plainly when this Hermes cannot show its screen, and what it waits for', () => {

@@ -42,7 +42,8 @@ function applyToPreimage(copy: string, lines: Changes['lines']) {
     if (!creates) writeFileSync(join(dir, 'file'), side(['ctx', 'del']))
     const [, , ...body] = copy.split('\n')
     writeFileSync(join(dir, 'change.diff'), [creates ? '--- /dev/null' : '--- a/file', '+++ b/file', ...body].join('\n'))
-    execFileSync('git', ['apply', 'change.diff'], { cwd: dir })
+    // Git for Windows would write the file with CRLF line ends.
+    execFileSync('git', ['-c', 'core.autocrlf=false', 'apply', 'change.diff'], { cwd: dir })
     return { expected: side(['ctx', 'add']), actual: readFileSync(join(dir, 'file'), 'utf8') }
   } finally {
     rmSync(dir, { recursive: true, force: true })

@@ -50,6 +50,9 @@ export function remoteHermes(args: HermesArgs, paths: readonly string[] = HERMES
   return `sh -c '${locate}' hermes ${args.join(' ')}`
 }
 
+/** ssh, tailscale and hermes are console programs, and Windows would open a console window for each one a windowed app starts. */
+const NO_CONSOLE = { windowsHide: true } as const
+
 export type ToolRun =
   | { readonly end: 'exit'; readonly code: number; readonly stdout: string; readonly stderr: string }
   | { readonly end: 'missing' }
@@ -68,7 +71,7 @@ export interface ToolOptions {
 export function runTool(bin: string, args: readonly string[], { deadlineMs, signal, clock = systemClock, input }: ToolOptions): Promise<ToolRun> {
   return new Promise(resolve => {
     if (signal.aborted) return resolve({ end: 'cut', stderr: '' })
-    const child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], ...NO_CONSOLE })
     // A command that ends before it reads its stdin closes the pipe under the write. Its exit says what happened.
     child.stdin.on('error', () => {})
     child.stdin.end(input)
@@ -299,7 +302,7 @@ export function relay(
 }
 
 function carry(socket: Socket, args: readonly string[], { sshBin, signal, clock, firstByteMs }: { readonly sshBin: string; readonly signal: AbortSignal; readonly clock: Clock; readonly firstByteMs: number }): void {
-  const child = spawn(sshBin, args, { stdio: ['pipe', 'pipe', 'ignore'] })
+  const child = spawn(sshBin, args, { stdio: ['pipe', 'pipe', 'ignore'], ...NO_CONSOLE })
   const stop = () => {
     heard()
     signal.removeEventListener('abort', stop)

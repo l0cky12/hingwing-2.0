@@ -2,7 +2,7 @@ import type { SideId } from '@highwing/hermes/domain'
 import { fieldId } from '@highwing/thread'
 import { memo, useId, useLayoutEffect, useRef } from 'react'
 import { MessageActions } from './MessageActions'
-import type { SideAnswer, SideCard, SideRow } from './sides'
+import type { SideAnswer, SideCard, SideRow } from './sides-model'
 import type { ReplyTo } from './Thread'
 import { Markdown } from './text'
 

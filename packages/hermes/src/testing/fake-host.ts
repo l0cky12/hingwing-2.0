@@ -1,13 +1,15 @@
 /**
  * A machine for tests to reach: fake `ssh`, `tailscale` and `hermes` executables in a temp bin
  * directory. Each is a Node script that asks this process what to print and how to exit, so no
- * real ssh, Tailscale or Hermes ever runs. A fake attach mints from the `loopback()` scripted
- * gateway, which refuses an `Origin` header and a reused ticket as the real one does.
+ * real ssh, Tailscale or Hermes ever runs. On Windows each is an `.exe` that runs that script. A fake
+ * attach mints from the `loopback()` scripted gateway, which refuses an `Origin` header and a reused
+ * ticket as the real one does.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { hostPart, parseSshHost, type CheckFailure, type SshHost } from '../domain/reach'
 import { systemClock, TICKET_PREFIX } from '../wire/link'
 import { PING, READ_FILE } from '../wire/ssh'
@@ -107,6 +109,8 @@ export interface FakeHost {
   moveTo(gateway: Gateway | null): void
   /** `hermes update` installed another build, which the next attach names as its `client_code_sha`. */
   update(build: string): void
+  /** Moves a tool out of the bin directory to `path`, as an installer that leaves it off PATH does. */
+  moveTool(tool: 'ssh' | 'tailscale' | 'hermes', path: string): void
   close(): Promise<void>
 }
 
@@ -164,6 +168,56 @@ control.on('data', chunk => {
 control.write(JSON.stringify({ asked: { tool: ${JSON.stringify(tool)}, argv: process.argv.slice(2), pid: process.pid } }) + '\\n')
 `
 
+/** Runs the script beside it that has its name, so one executable is every tool. */
+const DISPATCH = `const { createRequire } = require('node:module')
+const { basename, dirname, extname, join } = require('node:path')
+const own = process.execPath
+createRequire(own)(join(dirname(own), basename(own, extname(own)) + '.cjs'))
+`
+
+/** Windows lets go of a program's file a moment after the program ends. */
+const PATIENT = { maxRetries: 20, retryDelay: 50 } as const
+
+let dispatcher: string | null = null
+
+/**
+ * A Node single executable that holds `DISPATCH`. Built once for each Node, and kept in the temp folder, because
+ * a build copies the whole of Node. Tests that start together each build their own, and the first takes the name:
+ * a later one that replaced it would unlink a file another test is linking to.
+ */
+function dispatcherExe(): string {
+  if (dispatcher !== null) return dispatcher
+  const kept = join(tmpdir(), `highwing-fake-tool-${process.version}-${process.arch}.exe`)
+  if (!existsSync(kept)) {
+    const work = mkdtempSync(join(tmpdir(), 'highwing-fake-tool-'))
+    try {
+      writeFileSync(join(work, 'main.cjs'), DISPATCH)
+      writeFileSync(join(work, 'sea.json'), JSON.stringify({ main: join(work, 'main.cjs'), output: join(work, 'tool.exe'), disableExperimentalSEAWarning: true }))
+      execFileSync(process.execPath, ['--build-sea', join(work, 'sea.json')], { stdio: 'pipe' })
+      linkSync(join(work, 'tool.exe'), kept)
+    } catch (error) {
+      if (!existsSync(kept)) throw error
+    } finally {
+      rmSync(work, { recursive: true, force: true, ...PATIENT })
+    }
+  }
+  return (dispatcher = kept)
+}
+
+/** Puts a tool that runs `script` at `path`, which names it as a caller does: with `.exe` or without. */
+type Install = (path: string, script: string) => void
+
+const INSTALLS: { readonly posix: Install; readonly win32: Install } = {
+  posix: (path, script) => writeFileSync(path, script, { mode: 0o755 }),
+  // Windows starts only an executable, and finds `ssh` as `ssh.exe`. A hard link costs no copy of Node.
+  win32: (path, script) => {
+    const stem = path.replace(/\.exe$/i, '')
+    writeFileSync(`${stem}.cjs`, script)
+    linkSync(dispatcherExe(), `${stem}.exe`)
+  }
+}
+const install = INSTALLS[process.platform === 'win32' ? 'win32' : 'posix']
+
 const probeReply = (purposes: readonly string[]) => `${JSON.stringify({ protocol: 1, purposes, windows_service_session: false })}\n`
 /** The ticket purposes each Hermes mints (hermes_cli/gateway_runtime_tickets.py:26). An older one lists `native-http` alone. */
 const PURPOSES = { current: ['native-http', 'interactive'], bound: ['native-http'] } as const
@@ -179,6 +233,14 @@ const alive = (pid: number): boolean => {
     return true
   } catch {
     return false
+  }
+}
+
+const end = (pid: number): void => {
+  try {
+    process.kill(pid)
+  } catch {
+    // It ended on its own.
   }
 }
 
@@ -204,7 +266,8 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
   const scenario = SCENARIOS[name]
   const calls: string[] = []
   const pids = new Set<number>()
-  const controls = new Set<Socket>()
+  /** Each tool's line to this process, with its pid once it has said it. A tool holds its line open for as long as it runs. */
+  const controls = new Map<Socket, number | null>()
   const tunnels = new Map<number, number>()
   const hiddenLast = { socket: 0, http: 50_000 }
   const waiting: (() => void)[] = []
@@ -328,6 +391,7 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
 
   const run = async (socket: Socket, asked: Asked) => {
     pids.add(asked.pid)
+    controls.set(socket, asked.pid)
     const answer = answers[asked.tool](asked.argv)
     if (answer.at !== null && answer.at === holding) await new Promise<void>(resolve => waiting.push(resolve))
     if (answer.afterMs !== undefined) await new Promise<void>(resolve => void systemClock.setTimeout(resolve, answer.afterMs as number))
@@ -335,7 +399,7 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
   }
 
   const server = createServer(socket => {
-    controls.add(socket)
+    controls.set(socket, null)
     let text = ''
     let running: Promise<Asks['then'] | null> | null = null
     socket.setEncoding('utf8')
@@ -356,7 +420,13 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
   const { port } = server.address() as AddressInfo
 
   const bin = mkdtempSync(join(tmpdir(), 'highwing-fake-host-'))
-  for (const tool of TOOLS) if (scenario[tool] !== null) writeFileSync(join(bin, tool), toolScript(tool, port), { mode: 0o755 })
+  try {
+    for (const tool of TOOLS) if (scenario[tool] !== null) install(join(bin, tool), toolScript(tool, port))
+  } catch (error) {
+    rmSync(bin, { recursive: true, force: true })
+    server.close()
+    throw error
+  }
 
   return {
     bin, calls, hermesRuns,
@@ -369,10 +439,19 @@ export async function fakeHost(name: ScenarioName, gateway: Gateway | null, opti
     },
     moveTo: next => { serving = next },
     update: next => { build = next },
+    moveTool: (tool, path) => {
+      for (const ending of ['', '.exe', '.cjs']) rmSync(join(bin, tool) + ending, { force: true })
+      mkdirSync(dirname(path), { recursive: true })
+      install(path, toolScript(tool, port))
+    },
     close: () => new Promise(resolve => {
-      for (const socket of controls) socket.destroy()
+      // Windows removes no program that is running, so a tool that outlived its machine would keep the bin folder.
+      for (const [socket, pid] of controls) {
+        if (pid !== null) end(pid)
+        socket.destroy()
+      }
       server.close(() => {
-        rmSync(bin, { recursive: true, force: true })
+        rmSync(bin, { recursive: true, force: true, ...PATIENT })
         resolve()
       })
     })

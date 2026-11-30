@@ -8,6 +8,14 @@ import { parseSshHost } from '../src/domain/reach'
 import { ASK_INTERACTIVE, ASK_NATIVE_HTTP, askNativeHttp, askProfileRegistry, ATTACH, attachedOf, HERMES_PATHS, httpTicketOf, PROBE, probeOf, READ_CAP, relay, remoteHermes, runTool, SERVE, servedOf, SSH_OPTIONS, sshFailureOf, sshPing, UPGRADE_MS, sshRead } from '../src/wire/ssh'
 import { manualClock, settle } from '../src/testing/clock'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
+import { host as fakeMachine } from './support/host'
+
+/** A POSIX sh stands in for the far machine's, and Windows has none. */
+const NO_SH = process.platform === 'win32'
+
+/** A command that every computer with these tests has: Node, running `script`. */
+const node = (script: string, ...args: string[]) => [process.execPath, ['-e', script, ...args]] as const
+const WAIT = 'setInterval(() => {}, 1000)'
 
 describe('sshFailureOf', () => {
   it.each([
@@ -162,7 +170,7 @@ describe('the command ssh is given', () => {
  * The locator runs for real in `sh`, as the far machine's sshd would run it, but only ever against
  * stand-ins: the candidate paths are temp files, and `bash` is a stub ahead of the real one on PATH.
  */
-describe('the locator, run by sh on a machine of stand-ins', () => {
+describe.skipIf(NO_SH)('the locator, run by sh on a machine of stand-ins', () => {
   const machine = (loginShellFinds: 'its-own' | 'nothing' | 'an-alias') => {
     const root = tempDir('highwing-locator-')
     const stub = (path: string, body: string) => {
@@ -222,14 +230,15 @@ describe('runTool', () => {
   const never = new AbortController().signal
 
   it('returns the exit code and both streams', async () => {
-    expect(await runTool('/bin/sh', ['-c', 'echo out; echo err >&2; exit 3'], { deadlineMs: 5_000, signal: never }))
+    expect(await runTool(...node("process.stdout.write('out\\n'); process.stderr.write('err\\n'); process.exitCode = 3"), { deadlineMs: 5_000, signal: never }))
       .toEqual({ end: 'exit', code: 3, stdout: 'out\n', stderr: 'err\n' })
   })
 
   it('writes its input to the command and closes it, and gives a command with none an empty stdin', async () => {
-    expect(await runTool('/bin/sh', ['-c', 'cat; echo end'], { deadlineMs: 5_000, signal: never, input: 'one line\n' })).toMatchObject({ end: 'exit', code: 0, stdout: 'one line\nend\n' })
-    expect(await runTool('/bin/sh', ['-c', 'cat; echo end'], { deadlineMs: 5_000, signal: never })).toMatchObject({ end: 'exit', code: 0, stdout: 'end\n' })
-    expect(await runTool('/bin/sh', ['-c', 'exit 4'], { deadlineMs: 5_000, signal: never, input: 'x'.repeat(1 << 20) }), 'a command that never reads it').toMatchObject({ end: 'exit', code: 4 })
+    const cat = node("process.stdin.on('data', chunk => process.stdout.write(chunk)).on('end', () => process.stdout.write('end\\n'))")
+    expect(await runTool(...cat, { deadlineMs: 5_000, signal: never, input: 'one line\n' })).toMatchObject({ end: 'exit', code: 0, stdout: 'one line\nend\n' })
+    expect(await runTool(...cat, { deadlineMs: 5_000, signal: never })).toMatchObject({ end: 'exit', code: 0, stdout: 'end\n' })
+    expect(await runTool(...node('process.exit(4)'), { deadlineMs: 5_000, signal: never, input: 'x'.repeat(1 << 20) }), 'a command that never reads it').toMatchObject({ end: 'exit', code: 4 })
   })
 
   it('reads a command that is not there as missing', async () => {
@@ -239,7 +248,7 @@ describe('runTool', () => {
   it('kills a command at its deadline and keeps what it wrote to stderr', async () => {
     const clock = manualClock()
     const wrote = join(tempDir('highwing-tool-'), 'wrote')
-    const run = runTool('/bin/sh', ['-c', `echo waiting >&2; : > ${wrote}; exec sleep 60`], { deadlineMs: 20_000, signal: never, clock })
+    const run = runTool(...node(`process.stderr.write('waiting\\n', () => require('node:fs').writeFileSync(process.argv[1], '')); ${WAIT}`, wrote), { deadlineMs: 20_000, signal: never, clock })
     while (!existsSync(wrote)) await settle()
     await clock.advance(19_999)
     await clock.advance(1)
@@ -248,14 +257,14 @@ describe('runTool', () => {
 
   it('kills a command when its signal aborts, and starts none after', async () => {
     const life = new AbortController()
-    const run = runTool('/bin/sh', ['-c', 'exec sleep 60'], { deadlineMs: 60_000, signal: life.signal })
+    const run = runTool(...node(WAIT), { deadlineMs: 60_000, signal: life.signal })
     life.abort()
     expect(await run).toEqual({ end: 'cut', stderr: '' })
-    expect(await runTool('/bin/sh', ['-c', 'echo ran'], { deadlineMs: 5_000, signal: life.signal })).toEqual({ end: 'cut', stderr: '' })
+    expect(await runTool(...node("console.log('ran')"), { deadlineMs: 5_000, signal: life.signal })).toEqual({ end: 'cut', stderr: '' })
   })
 })
 
-describe('sshRead, through an ssh that runs its command with sh', () => {
+describe.skipIf(NO_SH)('sshRead, through an ssh that runs its command with sh', () => {
   const root = sharedTempDir('highwing-read-')
   const ssh = join(root, 'ssh')
   writeFileSync(ssh, '#!/bin/sh\nfor arg; do last=$arg; done\nexec /bin/sh -c "$last"\n', { mode: 0o755 })
@@ -289,7 +298,7 @@ describe('sshRead, through an ssh that runs its command with sh', () => {
   })
 })
 
-describe('sshPing, through an ssh that runs its command with sh', () => {
+describe.skipIf(NO_SH)('sshPing, through an ssh that runs its command with sh', () => {
   const root = sharedTempDir('highwing-ping-')
   const tool = (name: string, script: string) => {
     writeFileSync(join(root, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
@@ -323,8 +332,7 @@ describe('relay', () => {
   })
 
   it(`waits past ${UPGRADE_MS} ms for a far side given longer to answer, then lets go of it`, async () => {
-    const silent = join(tempDir('highwing-relay-'), 'ssh')
-    writeFileSync(silent, '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 })
+    const silent = (await fakeMachine('slow')).ssh
     const clock = manualClock()
     const life = new AbortController()
     const port = await relay(parseSshHost('hermes-host.example-tailnet.ts.net')!, 1, { sshBin: silent, signal: life.signal, clock, firstByteMs: 120_000 })

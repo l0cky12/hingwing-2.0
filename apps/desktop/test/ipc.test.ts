@@ -702,6 +702,10 @@ describe('validators', () => {
     expect(parseCommand({ do: 'checkUpdate', extra: 1 })).toEqual({ do: 'checkUpdate' })
   })
 
+  it('keeps a restart to update and drops what comes with it', () => {
+    expect(parseCommand({ do: 'installUpdate', version: '9.9.9' })).toEqual({ do: 'installUpdate' })
+  })
+
   it.each([true, false])('keep follow screen set to %s', followScreen => {
     expect(parseCommand({ do: 'setFollowScreen', followScreen, extra: 1 })).toEqual({ do: 'setFollowScreen', followScreen })
   })
@@ -743,7 +747,7 @@ describe('validators', () => {
     expect(Object.keys(validators).sort()).toEqual([
       'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkUpdate', 'checkpointDiff',
       'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
-      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
+      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
       'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
@@ -908,7 +912,8 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const followScreen = feed(false)
   const updateCheck = feed(true)
   const checkedNow: string[] = []
-  const update = feed<UpdateStatus>({ running: '0.1.0', check: { state: 'off' } })
+  const update = feed<UpdateStatus>({ running: '0.1.0', way: 'installer', check: { state: 'off' } })
+  const installs: string[] = []
   const snoozes = feed<Snoozes>({})
   const notices = feed<Notices>({ enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true })
   const sounds = feed<Sounds>({ muted: false, cue: 'chime' })
@@ -943,7 +948,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     { read: async () => ({ ok: true, value: CATALOG }) },
     { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
     { toasts: { ...toasts, dismiss: id => void dismissed.push(id) }, cue, chatCovered: covered, test: () => void tests++ },
-    { get: update.get, subscribe: update.subscribe, check: async () => void checkedNow.push('now') },
+    { get: update.get, subscribe: update.subscribe, check: async () => void checkedNow.push('now'), install: () => update.get().check.state === 'ready' && installs.push('now') > 0 },
     { open: chat => void popped.push(chat) },
     { read: async url => (linksAsked.push(url), { s: 'failed' }) },
     clipboard
@@ -966,7 +971,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, followScreen, updateCheck, update, checkedNow, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, followScreen, updateCheck, update, checkedNow, installs, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
   }
 }
 
@@ -1014,14 +1019,27 @@ describe('serveWindows', () => {
     const { listeners, handlers, pushes, event, update, checkedNow } = harness()
     listeners.get(CHANNEL.watch)!(event(), 5, 'update')
     vi.advanceTimersByTime(COALESCE_MS)
-    const found: UpdateStatus = { running: '0.1.0', check: { state: 'available', version: '0.2.0', notes: 'Fixes.', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0' } }
+    const found: UpdateStatus = { running: '0.1.0', way: 'installer', check: { state: 'available', version: '0.2.0', notes: 'Fixes.', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0' } }
     update.set(found)
-    expect(pushes).toEqual([{ topic: 'update', rev: 1, full: { running: '0.1.0', check: { state: 'off' } } }, { topic: 'update', rev: 2, full: found }])
+    expect(pushes).toEqual([{ topic: 'update', rev: 1, full: { running: '0.1.0', way: 'installer', check: { state: 'off' } } }, { topic: 'update', rev: 2, full: found }])
     const run = handlers.get(CHANNEL.run)!
     await expect(run(event('https://example.com/'), { do: 'checkUpdate' })).resolves.toMatchObject({ ok: false })
     expect(checkedNow).toEqual([])
     await expect(run(event(), { do: 'checkUpdate' })).resolves.toEqual({ ok: true, value: undefined })
     expect(checkedNow).toEqual(['now'])
+  })
+
+  it('restarts into a downloaded update only for a trusted window and only once it is ready', async () => {
+    const { handlers, event, update, installs, commands } = harness()
+    const run = handlers.get(CHANNEL.run)!
+    update.set({ running: '0.1.0', way: 'installer', check: { state: 'available', version: '0.2.0', notes: '', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0' } })
+    await expect(run(event(), { do: 'installUpdate' })).resolves.toMatchObject({ ok: false })
+    update.set({ running: '0.1.0', way: 'installer', check: { state: 'ready', version: '0.2.0', notes: '', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0' } })
+    await expect(run(event('https://example.com/'), { do: 'installUpdate' })).resolves.toMatchObject({ ok: false })
+    expect(installs).toEqual([])
+    await expect(run(event(), { do: 'installUpdate' })).resolves.toEqual({ ok: true, value: undefined })
+    expect(installs).toEqual(['now'])
+    expect(commands).toEqual([])
   })
 
   it('serves the slash catalog as full values, the empty one first', () => {
@@ -1036,7 +1054,7 @@ describe('serveWindows', () => {
 
   it('serves every app topic a full value from its own feed, and nothing for a name that is no topic', () => {
     const { listeners, pushes, event } = harness()
-    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, screenAsk: null, screenUse: NO_SCREEN_USE, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, followScreen: false, update: { running: '0.1.0', check: { state: 'off' } }, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
+    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, screenAsk: null, screenUse: NO_SCREEN_USE, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, followScreen: false, update: { running: '0.1.0', way: 'installer', check: { state: 'off' } }, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
     const watch = listeners.get(CHANNEL.watch)!
     Object.keys(served).forEach((name, id) => watch(event(), id, name))
     expect(pushes).toEqual(Object.entries(served).map(([name, full]) => ({ topic: name, rev: 1, full })))
@@ -1366,10 +1384,10 @@ describe('the file call', () => {
   const diffMoment = () => moments.find(session => itemsOf(session).some(item => item.kind === 'tool' && item.status.s === 'done' && item.status.diffs.some(diff => diff.path === NOTES)))!
   const asked = (action: 'open' | 'show', path: string, sessionId: string = fixture.header.sessionId) => ({ action, sessionId, path })
 
-  function watching(senderId = 1) {
+  function watching(senderId = 1, session = diffMoment()) {
     const rig = harness()
     rig.listeners.get(CHANNEL.watch)!(rig.event(undefined, senderId), 1, topic)
-    rig.emit(diffMoment())
+    rig.emit(session)
     const file = rig.handlers.get(CHANNEL.file)!
     return { ...rig, file: (raw: unknown, event = rig.event(undefined, senderId)) => file(event, raw) as Promise<FileOutcome> }
   }
@@ -1393,6 +1411,14 @@ describe('the file call', () => {
     const { file, opened } = watching()
     await expect(file(asked('open', path))).resolves.toEqual({ ok: false, reason: 'refused' })
     await expect(file(asked('show', path))).resolves.toEqual({ ok: false, reason: 'refused' })
+    expect(opened).toEqual([])
+  })
+
+  // On Windows a path written this way is one of this computer's.
+  it.skipIf(process.platform === 'win32')('refuses a path written as Windows writes one, which names no file of this computer', async () => {
+    const { file, opened } = watching(1, { ...diffMoment(), cwd: 'C:\\work' })
+    await expect(file(asked('open', NOTES))).resolves.toEqual({ ok: false, reason: 'refused' })
+    await expect(file(asked('show', NOTES))).resolves.toEqual({ ok: false, reason: 'refused' })
     expect(opened).toEqual([])
   })
 

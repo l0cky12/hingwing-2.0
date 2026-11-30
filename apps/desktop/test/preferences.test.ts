@@ -1,9 +1,10 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { BotId, SessionId } from '@highwing/hermes/domain'
 import { ACCENT, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
+import { expectMode } from './support/mode'
 
 const text = (value: unknown) => JSON.stringify(value)
 const emptyDir = () => tempDir('highwing-preference-')
@@ -76,7 +77,7 @@ describe.each(CASES)('the $preference.file preference', ({ preference, values, u
     expect(heard).toEqual([picked])
     await store.settled()
     expect((await preferenceStore(dir, preference)).get()).toBe(picked)
-    expect(statSync(join(dir, file)).mode & 0o777).toBe(0o600)
+    expectMode(join(dir, file), 0o600)
     expect(readdirSync(dir)).toEqual([file])
   })
 

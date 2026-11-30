@@ -1,11 +1,12 @@
 import { nextServers, type ServerId, type Servers, type SshHost, type Target } from '@highwing/hermes/domain'
 import type { GatewayUrl } from '@highwing/hermes/domain'
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadSettings, parseSettings, saveSettings, SETTINGS_FILE } from '../src/main/settings'
 import { oneServer, SERVER } from './support/live'
 import { tempDir } from '../../../scripts/temp-dir'
+import { expectMode } from './support/mode'
 
 const REMOTE: Target = { kind: 'remote', host: 'hermes-host.example-tailnet.ts.net' as SshHost }
 const LAN: Target = { kind: 'ssh', host: '192.168.1.20' as SshHost }
@@ -67,7 +68,7 @@ describe('saveSettings and loadSettings', () => {
     expect(await loadSettings(dir)).toEqual({ state: 'saved', servers: oneServer(REMOTE) })
     expect(readFileSync(join(dir, SETTINGS_FILE), 'utf8'))
       .toBe('{"version":2,"current":"server-1","servers":[{"id":"server-1","name":"hermes-host","ways":[{"kind":"remote","host":"hermes-host.example-tailnet.ts.net"}],"pick":"fastest"}]}\n')
-    expect(statSync(join(dir, SETTINGS_FILE)).mode & 0o777).toBe(0o600)
+    expectMode(join(dir, SETTINGS_FILE), 0o600)
     expect(readdirSync(dir)).toEqual([SETTINGS_FILE])
   })
 

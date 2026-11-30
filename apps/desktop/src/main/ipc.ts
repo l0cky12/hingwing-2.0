@@ -6,12 +6,13 @@ import {
   type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
 import { writeFile } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import type { Appearance } from '../appearance'
 import { HERMES_LIMITS, type AttachmentStore, type AttachSources, type StageSource } from './attachments'
 import type { ChatWindows } from './chat-windows'
 import type { ConnectionOwner } from './connection'
 import type { IntroOwner } from './intro'
+import type { Installer } from './self-update'
 import type { UpdateChecker } from './updates'
 import type { LibraryOwner } from './library'
 import type { LinkCards } from './link-cards'
@@ -71,7 +72,7 @@ export interface Alerts {
   readonly chatCovered: { set(covered: boolean): void }
   test(): void
 }
-export type Updates = Pick<UpdateChecker, 'get' | 'subscribe' | 'check'>
+export type Updates = Pick<UpdateChecker, 'get' | 'subscribe' | 'check'> & Pick<Installer, 'install'>
 interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts; readonly updates: Updates }
 
 /** A Hermes topic is bound to the connection that is live when the window asks. A window that sees a new epoch asks again. */
@@ -174,6 +175,7 @@ function serveTopic(topic: Topic, servedBy: Hermes | null, source: Source, send:
 }
 
 const DONE: CommandOutcome<void> = { ok: true, value: undefined }
+const NOT_INSTALLED: CommandOutcome<never> = { ok: false, refusal: { kind: 'rejected', message: 'No downloaded update is waiting to install.' } }
 const REFUSED: CommandOutcome<never> = { ok: false, refusal: { kind: 'rejected', message: 'Highwing refused a malformed request from its window.' } }
 const FILE_REFUSED: FileOutcome = { ok: false, reason: 'refused' }
 const FILE_DONE: FileOutcome = { ok: true }
@@ -188,9 +190,10 @@ type FileActions = { readonly [A in FileAction]: (session: Session, path: string
 
 /** Each action takes the path as the window named it. Only a path a finished step of the session named goes anywhere. */
 function fileActions(opener: Opener, pane: PreviewOwner): FileActions {
+  // Hermes runs on this computer for these two, so a path of another kind of machine names no file here.
   const named = (act: (path: string) => Promise<FileOutcome>) => async (session: Session, path: string) => {
     const target = openablePath(session, path)
-    return target === null ? FILE_REFUSED : act(target)
+    return target === null || !isAbsolute(target) ? FILE_REFUSED : act(target)
   }
   return {
     open: named(path => opener.open(path)),
@@ -311,6 +314,7 @@ export function serveWindows(
       void updates.check()
       return DONE
     }
+    if (command.do === 'installUpdate') return updates.install() ? DONE : NOT_INSTALLED
     if (command.do === 'setAppearance') {
       preferences.appearance.set(command.appearance)
       return DONE

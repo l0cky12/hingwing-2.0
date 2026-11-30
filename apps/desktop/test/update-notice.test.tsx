@@ -1,12 +1,20 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { UpdateCheck } from '../src/ipc-contract'
+import { isValidElement, type ReactElement, type ReactNode } from 'react'
+import type { UpdateCheck, UpdateWay } from '../src/ipc-contract'
 
-const topics = vi.hoisted(() => ({ values: {} as Record<string, unknown> }))
+const topics = vi.hoisted(() => ({ values: {} as Record<string, unknown>, ran: [] as unknown[] }))
+
+// The hooks rest at their first value, so a test can call a component as a function and press what it draws.
+vi.mock('react', async original => ({
+  ...(await original<typeof import('react')>()),
+  useId: () => 'id',
+  useState: (initial: unknown) => [initial, () => {}]
+}))
 
 vi.mock('../src/renderer/store', () => ({
   Epoch: {},
-  run: async () => ({ ok: true, value: undefined }),
+  run: async (command: unknown) => (topics.ran.push(command), { ok: true, value: undefined }),
   useTopic: (topic: string) => topics.values[topic]
 }))
 
@@ -15,7 +23,16 @@ const { UpdateRow } = await import('../src/renderer/setup/UpdateRow')
 const { noticeOf, updateWords } = await import('../src/renderer/setup/update-view')
 
 const AVAILABLE: UpdateCheck = { state: 'available', version: '0.2.0', notes: '## New\n- **Faster** chats', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0' }
-const show = (check: UpdateCheck) => (topics.values = { update: { running: '0.1.0', check } })
+const READY: UpdateCheck = { ...AVAILABLE, state: 'ready' }
+const show = (check: UpdateCheck, way: UpdateWay = 'pacman') => (topics.values = { update: { running: '0.1.0', way, check } })
+function press(node: ReactNode, name: string): void {
+  if (Array.isArray(node)) return node.forEach(child => press(child, name))
+  if (!isValidElement(node)) return
+  const { type, props } = node as ReactElement<{ children?: ReactNode; onClick?: () => void }>
+  if (typeof type === 'function') return press((type as (props: object) => ReactNode)(props), name)
+  if (type === 'button' && props.children === name) props.onClick?.()
+  press(props.children, name)
+}
 const switchOf = (html: string) => /<input[^>]*role="switch"[^>]*>/.exec(html)![0]
 
 describe('the update notice', () => {
@@ -63,8 +80,13 @@ describe('which release a notice is for', () => {
   })
 
   it('is none for the version the user put away, and the next one shows again', () => {
-    expect(noticeOf(AVAILABLE, '0.2.0')).toBeNull()
-    expect(noticeOf({ ...AVAILABLE, version: '0.3.0' } as UpdateCheck, '0.2.0')).toMatchObject({ version: '0.3.0' })
+    expect(noticeOf(AVAILABLE, { state: 'available', version: '0.2.0' })).toBeNull()
+    expect(noticeOf({ ...AVAILABLE, version: '0.3.0' } as UpdateCheck, { state: 'available', version: '0.2.0' })).toMatchObject({ version: '0.3.0' })
+  })
+
+  it('comes back once the release the user put away is ready to install', () => {
+    expect(noticeOf(READY, { state: 'available', version: '0.2.0' })).toBe(READY)
+    expect(noticeOf(READY, { state: 'ready', version: '0.2.0' })).toBeNull()
   })
 })
 
@@ -77,11 +99,71 @@ describe('what Settings says of the last check', () => {
     [{ state: 'failed', problem: 'unreadable' }, "Highwing couldn't read the answer about updates."],
     [{ state: 'off' }, 'Checking for updates is off.']
   ] as const)('says %j in words', (check, words) => {
-    expect(updateWords(check)).toContain(words)
+    expect(updateWords(check, 'pacman')).toContain(words)
+  })
+})
+
+describe('the update notice on the installer way', () => {
+  it('says Highwing is downloading an available release, with no pacman and no restart', () => {
+    show(AVAILABLE, 'installer')
+    const html = renderToStaticMarkup(<UpdateNotice />)
+    expect(html).toContain('<strong>Highwing 0.2.0 is available.</strong> Highwing is downloading it.')
+    expect(html).not.toContain('pacman')
+    expect(html).not.toContain('Restart to update')
+    expect(html).toContain('Release page')
+  })
+
+  it('says a downloaded release is ready and offers Restart to update', () => {
+    show(READY, 'installer')
+    const html = renderToStaticMarkup(<UpdateNotice />)
+    expect(html).toContain('<strong>Highwing 0.2.0 is ready.</strong> It installs the next time you quit Highwing.')
+    expect(html).toContain('>Restart to update</button>')
+    expect(html).toContain('What changed')
+    expect(html).toContain('Dismiss')
+  })
+
+  it('sends installUpdate when Restart to update is pressed', () => {
+    show(READY, 'installer')
+    topics.ran = []
+    press(<UpdateNotice />, 'Restart to update')
+    expect(topics.ran).toEqual([{ do: 'installUpdate' }])
+  })
+})
+
+describe('what Settings says on the installer way', () => {
+  it.each([
+    [AVAILABLE, 'Highwing 0.2.0 is available. Highwing is downloading it.'],
+    [READY, 'Highwing 0.2.0 is ready. It installs the next time you quit Highwing.'],
+    [{ state: 'failed', problem: 'download' }, "Highwing couldn't download the new version. It will try again later, and the installed version keeps working."]
+  ] as const)('says %j in words', (check, words) => {
+    expect(updateWords(check, 'installer')).toBe(words)
+  })
+
+  it('says Highwing installs updates itself, not that it never does', () => {
+    show({ state: 'current' }, 'installer')
+    const html = renderToStaticMarkup(<UpdateRow />)
+    expect(html).toContain('It downloads a new version and installs it when you quit Highwing.')
+    expect(html).not.toContain('It never installs anything itself.')
+  })
+
+  it('puts Restart to update in place of Check now once a release is ready', () => {
+    show(READY, 'installer')
+    const html = renderToStaticMarkup(<UpdateRow />)
+    expect(html).toContain('Running 0.1.0. Highwing 0.2.0 is ready.')
+    expect(html).toContain('Restart to update')
+    expect(html).not.toContain('Check now')
+    topics.ran = []
+    press(<UpdateRow />, 'Restart to update')
+    expect(topics.ran).toEqual([{ do: 'installUpdate' }])
   })
 })
 
 describe('the update row', () => {
+  it('says on the pacman way that Highwing never installs anything itself', () => {
+    show({ state: 'current' })
+    expect(renderToStaticMarkup(<UpdateRow />)).toContain('It never installs anything itself.')
+  })
+
   it('has the switch on with the running version, the result and Check now', () => {
     show({ state: 'current' })
     const html = renderToStaticMarkup(<UpdateRow />)

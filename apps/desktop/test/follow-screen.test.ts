@@ -1,6 +1,6 @@
 import type { BotId, Screen, ScreenView } from '@highwing/hermes/domain'
 import { afterEach, describe, expect, it } from 'vitest'
-import { closeComputer, FOLLOW_COOLDOWN_MS, followScreen, followsScreen, forgetFollow, NEVER_FOLLOWED, showComputer, type FollowMoment } from '../src/renderer/computer/computer'
+import { closeComputer, FOLLOW_COOLDOWN_MS, followScreen, followsScreen, forgetFollow, NEVER_FOLLOWED, showComputer, type FollowMoment } from '../src/renderer/computer/computer-model'
 
 const RUNNING: Screen = { state: 'on', control: 'agent', thumbnail: null }
 const OFF: Screen = { state: 'off', setup: { needs: 'start' }, failed: null, log: [] }

@@ -1,5 +1,5 @@
 import type { Feed } from '@highwing/hermes'
-import { isWebPage, type UpdateCheck, type UpdateStatus } from '../ipc-contract'
+import { isWebPage, type Release, type UpdateCheck, type UpdateStatus, type UpdateWay } from '../ipc-contract'
 import { feed } from './connection'
 
 export const RELEASE_FEED = 'https://api.github.com/repos/l0cky12/hingwing-2.0/releases/latest'
@@ -38,8 +38,6 @@ export function compareVersions(a: Version, b: Version): number {
   return Math.sign(a.pre.length - b.pre.length)
 }
 
-interface Release { readonly version: string; readonly notes: string; readonly url: string }
-
 export function parseRelease(raw: unknown): Release | null {
   if (raw === null || typeof raw !== 'object') return null
   const { tag_name: tag, body, html_url: url, draft, prerelease } = raw as { readonly [key: string]: unknown }
@@ -62,6 +60,7 @@ export interface UpdateClock {
 
 export interface UpdateDeps {
   readonly running: string
+  readonly way: UpdateWay
   readonly feedUrl: string
   readonly fetch: (url: string, init: { readonly headers: { readonly [name: string]: string }; readonly signal: AbortSignal }) => Promise<UpdateReply>
   readonly enabled: Pick<Feed<boolean>, 'get' | 'subscribe'>
@@ -84,9 +83,9 @@ async function isRateLimit(reply: UpdateReply): Promise<boolean> {
   return typeof message === 'string' && /rate limit/i.test(message)
 }
 
-export function updateChecker({ running, feedUrl, fetch, enabled, clock }: UpdateDeps): UpdateChecker {
-  const status = feed<UpdateStatus>({ running, check: { state: 'off' } })
-  const show = (check: UpdateCheck) => status.set({ running, check })
+export function updateChecker({ running, way, feedUrl, fetch, enabled, clock }: UpdateDeps): UpdateChecker {
+  const status = feed<UpdateStatus>({ running, way, check: { state: 'off' } })
+  const show = (check: UpdateCheck) => status.set({ running, way, check })
   const mine = parseVersion(running)
   let epoch = 0
   let inFlight: Promise<void> | null = null

@@ -11,9 +11,9 @@ describe('dialogSaver', () => {
   it('offers the suggested name in the folder, and writes where the user chose', async () => {
     const dir = scratch()
     const asked: unknown[] = []
-    const saver = dialogSaver({ showSaveDialog: async (options: unknown) => (asked.push(options), { canceled: false, filePath: join(dir, 'mine.md') }) } as never, () => '/home/u/Downloads')
+    const saver = dialogSaver({ showSaveDialog: async (options: unknown) => (asked.push(options), { canceled: false, filePath: join(dir, 'mine.md') }) } as never, () => join(dir, 'Downloads'))
     expect(await saver.save('hermes_session_s1.md', to => writeFile(to, '# Notes'))).toBe(join(dir, 'mine.md'))
-    expect(asked).toEqual([{ defaultPath: '/home/u/Downloads/hermes_session_s1.md' }])
+    expect(asked).toEqual([{ defaultPath: join(dir, 'Downloads', 'hermes_session_s1.md') }])
     expect(readFileSync(join(dir, 'mine.md'), 'utf8')).toBe('# Notes')
   })
 

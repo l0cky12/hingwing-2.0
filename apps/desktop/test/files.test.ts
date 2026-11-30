@@ -20,6 +20,37 @@ describe('openablePath', () => {
     expect(openablePath(edited('notes.md', '/work'), 'notes.md')).toBe('/work/notes.md')
   })
 
+  it('normalizes a path from a Windows drive, which is no URL', () => {
+    expect(openablePath(edited('C:\\work\\.\\notes.md', null), 'C:\\work\\.\\notes.md')).toBe('C:\\work\\notes.md')
+    expect(openablePath(edited('C:/work/notes.md', null), 'C:/work/notes.md')).toBe('C:\\work\\notes.md')
+    expect(openablePath(edited('\\\\server\\share\\notes.md', null), '\\\\server\\share\\notes.md')).toBe('\\\\server\\share\\notes.md')
+  })
+
+  it('resolves a relative path against a Windows working folder, written with either slash', () => {
+    expect(openablePath(edited('docs\\notes.md', 'C:\\work'), 'docs\\notes.md')).toBe('C:\\work\\docs\\notes.md')
+    expect(openablePath(edited('docs/notes.md', 'C:\\work'), 'docs/notes.md')).toBe('C:\\work\\docs\\notes.md')
+  })
+
+  it("reads a path by its machine's rules, which the working folder names, whatever this computer is", () => {
+    expect(openablePath(edited('C:\\notes.md', '/work'), 'C:\\notes.md')).toBe('/work/C:\\notes.md')
+    expect(openablePath(edited('/srv/notes.md', 'C:\\work'), '/srv/notes.md')).toBe('C:\\srv\\notes.md')
+  })
+
+  it("puts a Windows path from a drive's root on the working folder's drive, not the one Highwing runs from", () => {
+    expect(openablePath(edited('\\reports\\index.html', 'D:\\work'), '\\reports\\index.html')).toBe('D:\\reports\\index.html')
+    expect(openablePath(edited('\\reports\\index.html', '\\\\nas\\team\\work'), '\\reports\\index.html')).toBe('\\\\nas\\team\\reports\\index.html')
+    expect(openablePath(edited('\\reports\\index.html', null), '\\reports\\index.html')).toBeNull()
+    expect(openablePath(edited('notes.md', '\\work'), 'notes.md'), 'a working folder with no drive names no folder').toBeNull()
+    expect(openablePath(edited('\\\\nas', null), '\\\\nas'), 'a server with no share names no file').toBeNull()
+    expect(openablePath(edited('\\\\NAS', 'C:\\work'), '\\\\NAS'), 'nor a folder on the working folder\'s drive').toBeNull()
+  })
+
+  it('opens a Windows path a step named with the other slash', () => {
+    expect(openablePath(edited('C:/work/report.html', null), 'C:\\work\\report.html')).toBe('C:\\work\\report.html')
+    expect(openablePath(edited('/srv/report.html', null), '/srv/./report.html'), 'a POSIX path is matched as written').toBeNull()
+    expect(openablePath(edited('reports\\summary.html', '/home/rae'), 'reports/summary.html'), 'a backslash is part of a POSIX file name').toBeNull()
+  })
+
   it.each([['no working folder', null], ['a relative working folder', 'work']])('refuses a relative path with %s', (_, cwd) => {
     expect(openablePath(edited('notes.md', cwd), 'notes.md')).toBeNull()
   })

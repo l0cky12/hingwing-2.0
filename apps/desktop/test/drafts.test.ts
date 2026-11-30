@@ -1,9 +1,10 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Draft } from '../src/ipc-contract'
 import { draftStore, readDraft } from '../src/main/drafts'
 import { tempDir } from '../../../scripts/temp-dir'
+import { expectMode } from './support/mode'
 
 const draftOf = (key: string, bot: string, text: string) => ({ key, bot, text, attachments: [], quote: null }) as unknown as Draft
 const SHOT = { id: 'a-1', name: 'error.png', kind: 'image', size: 2048 } as const
@@ -56,7 +57,7 @@ describe('draftStore', () => {
     const loaded = await draftStore(dir).load()
     expect([...loaded].sort((a, b) => a.key.localeCompare(b.key))).toEqual([UNSTARTED, { ...CHAT, text: 'half a thought, and more' }])
     expect(filesIn(dir)).toHaveLength(2)
-    for (const name of filesIn(dir)) expect(statSync(join(dir, name)).mode & 0o777).toBe(0o600)
+    for (const name of filesIn(dir)) expectMode(join(dir, name), 0o600)
   })
 
   it('loads the drafts oldest saved first, whatever their file names', async () => {

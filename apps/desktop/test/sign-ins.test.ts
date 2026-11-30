@@ -1,9 +1,10 @@
 import type { GatewayUrl } from '@highwing/hermes/domain'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { keyringSeal, SIGN_INS_FILE, signInStore, type Seal } from '../src/main/sign-ins'
 import { tempDir } from '../../../scripts/temp-dir'
+import { expectMode } from './support/mode'
 
 const HERE = 'https://hermes.example.com' as GatewayUrl
 const THERE = 'http://other.example.com:9120/hermes' as GatewayUrl
@@ -34,7 +35,7 @@ describe('signInStore on a computer with a keyring', () => {
     const sealed = (await sealWith('this-account').seal(SECRET)).toString('base64')
     expect(readFileSync(fileIn(dir), 'utf8')).toBe(`{"version":1,"signIns":{"${HERE}":"${sealed}"}}\n`)
     expect(readFileSync(fileIn(dir), 'utf8')).not.toContain('a-refresh-token')
-    expect(statSync(fileIn(dir)).mode & 0o777).toBe(0o600)
+    expectMode(fileIn(dir), 0o600)
     expect(readdirSync(dir)).toEqual([SIGN_INS_FILE])
   })
 
@@ -208,7 +209,24 @@ describe('keyringSeal', () => {
     expect(await seal?.open(await seal.seal(SECRET))).toBe(SECRET)
   })
 
-  it('is none where encryption is not available', async () => {
-    expect(await keyringSeal(storage('unknown', 'v10', false), 'darwin')).toBeNull()
+  it.each(['darwin', 'win32'] as const)('is none on %s where encryption is not available', async platform => {
+    expect(await keyringSeal(storage('unknown', 'v10', false), platform)).toBeNull()
+  })
+
+  it('keeps a sign-in across a restart on Windows, and for the run only where Windows cannot encrypt', async () => {
+    const dir = emptyDir()
+    const onWindows = (available: boolean) => signInStore(dir, () => keyringSeal(storage('unknown', 'v10', available), 'win32'))
+    await onWindows(true).save(HERE, SECRET)
+    expect(readFileSync(fileIn(dir), 'utf8')).not.toContain('a-refresh-token')
+    const restarted = onWindows(true)
+    expect(await restarted.load(HERE)).toBe(SECRET)
+    expect(restarted.durable).toBe(true)
+
+    const unsealing = onWindows(false)
+    await unsealing.save(THERE, 'other')
+    expect(await unsealing.load(THERE)).toBe('other')
+    expect(unsealing.durable).toBe(false)
+    expect(await onWindows(false).load(THERE)).toBeNull()
+    expect(readFileSync(fileIn(dir), 'utf8')).not.toContain(THERE)
   })
 })

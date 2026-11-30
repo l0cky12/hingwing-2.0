@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CHECK_FAILURES, type CheckFailure, type CheckStep, type SshHost, type Target } from '../src/domain/reach'
 import { manualClock } from '../src/testing/clock'
 import { FAKE_HOST, FAKE_LAN_HOST, SCENARIOS, type FakeHost, type ScenarioName } from '../src/testing/fake-host'
-import { checkTarget, peerFailure, tailnetOf, type Peer } from '../src/wire/check'
+import { checkTarget, peerFailure, tailnetOf, tailscaleCandidates, type Peer } from '../src/wire/check'
 import type { Clock } from '../src/wire/link'
 import { host, until } from './support/host'
 import { isDeepStrictEqual } from 'node:util'
@@ -13,6 +14,9 @@ import { ERRAND } from './support/errand'
 import { closing } from './support/host'
 import { errand, fold, ignoringStartTimes } from './support/story'
 import { webapp } from './support/webapp'
+import { tempDir } from '../../../scripts/temp-dir'
+
+afterEach(() => void vi.unstubAllEnvs())
 
 const REMOTE: Target = { kind: 'remote', host: FAKE_HOST }
 
@@ -20,7 +24,7 @@ const check = (held: FakeHost, target: Target = REMOTE, life = new AbortControll
   const steps: CheckStep[] = []
   const result = checkTarget(target, {
     signal: life.signal, onStep: step => steps.push(step),
-    sshBin: held.ssh, tailscaleBin: held.tailscale, hermesBin: held.hermes, ...(clock === undefined ? {} : { clock })
+    sshBin: held.ssh, tailscaleBins: [held.tailscale], hermesBin: held.hermes, ...(clock === undefined ? {} : { clock })
   })
   return { steps, result, life }
 }
@@ -51,6 +55,20 @@ describe('tailnetOf', () => {
 
   it('reads a running tailnet with no other machine as an empty list', () => {
     expect(tailnetOf(status({ BackendState: 'Running' }))).toEqual([])
+  })
+})
+
+describe('tailscaleCandidates', () => {
+  it('tries PATH first on Windows, then the folder its installer uses on whichever drive holds Program Files', () => {
+    expect(tailscaleCandidates('win32', { ProgramFiles: 'D:\\Program Files' })).toEqual(['tailscale', 'D:\\Program Files\\Tailscale\\tailscale.exe'])
+  })
+
+  it.each([
+    ['Windows with no Program Files in its environment', 'win32', {}],
+    ['Linux', 'linux', { ProgramFiles: 'C:\\Program Files' }],
+    ['macOS', 'darwin', { ProgramFiles: 'C:\\Program Files' }]
+  ] as const)('tries only PATH on %s', (_what, platform, env) => {
+    expect(tailscaleCandidates(platform, env)).toEqual(['tailscale'])
   })
 })
 
@@ -123,6 +141,35 @@ describe('checkTarget, against the fake host', () => {
     const held = await host('ok')
     await check(held).result
     expect(held.calls).toEqual(['gateway tickets --probe --json'])
+  })
+
+  it('finds ssh, tailscale and hermes by name on PATH', async () => {
+    const held = await host('ok')
+    vi.stubEnv('PATH', held.bin)
+    const asked = { signal: new AbortController().signal, onStep: () => {} }
+    await expect(checkTarget(REMOTE, asked)).resolves.toEqual({ ok: true })
+    await expect(checkTarget({ kind: 'local' }, asked)).resolves.toEqual({ ok: true })
+    expect(held.calls).toEqual(['gateway tickets --probe --json', 'gateway tickets --probe --json'])
+  })
+
+  it('runs the first Tailscale this computer has, past a place with none', async () => {
+    const held = await host('ok')
+    const installed = join(tempDir('highwing-programs-'), 'Tailscale', 'tailscale')
+    held.moveTool('tailscale', installed)
+    const steps: CheckStep[] = []
+    const asked = { signal: new AbortController().signal, onStep: (step: CheckStep) => steps.push(step), sshBin: held.ssh }
+    await expect(checkTarget(REMOTE, { ...asked, tailscaleBins: [held.tailscale] })).resolves.toEqual({ ok: false, failure: 'tailscale-missing' })
+    await expect(checkTarget(REMOTE, { ...asked, tailscaleBins: [held.tailscale, installed] })).resolves.toEqual({ ok: true })
+    expect(steps).toEqual(['tailscale', ...STEPS])
+  })
+
+  it.runIf(process.platform === 'win32')('finds the Tailscale that Windows installed under Program Files when PATH has none', async () => {
+    const held = await host('ok')
+    const programs = join(tempDir('highwing-programs-'), 'Program Files')
+    held.moveTool('tailscale', join(programs, 'Tailscale', 'tailscale.exe'))
+    vi.stubEnv('PATH', held.bin)
+    vi.stubEnv('ProgramFiles', programs)
+    await expect(checkTarget(REMOTE, { signal: new AbortController().signal, onStep: () => {} })).resolves.toEqual({ ok: true })
   })
 
   it('ends its command when the check is cancelled', async () => {
