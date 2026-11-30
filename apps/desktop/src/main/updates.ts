@@ -57,7 +57,6 @@ export interface UpdateReply {
 type Cancel = () => void
 
 export interface UpdateClock {
-  now(): number
   after(ms: number, run: () => void): Cancel
 }
 
@@ -74,9 +73,8 @@ export interface UpdateChecker extends Feed<UpdateStatus> {
   dispose(): void
 }
 
-type Outcome = { readonly kind: 'checked'; readonly check: (checkedAt: number) => UpdateCheck } | { readonly kind: 'failed'; readonly problem: 'offline' | 'rate-limited' | 'unreadable' }
-
-const failed = (problem: 'offline' | 'rate-limited' | 'unreadable'): Outcome => ({ kind: 'failed', problem })
+const failed = (problem: 'offline' | 'rate-limited' | 'unreadable'): UpdateCheck => ({ state: 'failed', problem })
+const CURRENT: UpdateCheck = { state: 'current' }
 
 export function updateChecker({ running, feedUrl, fetch, enabled, clock }: UpdateDeps): UpdateChecker {
   const status = feed<UpdateStatus>({ running, check: { state: 'off' } })
@@ -87,7 +85,7 @@ export function updateChecker({ running, feedUrl, fetch, enabled, clock }: Updat
   let abort: AbortController | null = null
   let cancelNext = () => {}
 
-  const read = async (signal: AbortSignal): Promise<Outcome> => {
+  const read = async (signal: AbortSignal): Promise<UpdateCheck> => {
     let reply: UpdateReply
     let raw: unknown
     try {
@@ -96,8 +94,8 @@ export function updateChecker({ running, feedUrl, fetch, enabled, clock }: Updat
       return failed('offline')
     }
     const { status: code } = reply
-    if (code === 404) return { kind: 'checked', check: checkedAt => ({ state: 'current', version: running, checkedAt }) }
-    if (code === 429 || (code === 403 && reply.headers.get('x-ratelimit-remaining') === '0')) return failed('rate-limited')
+    if (code === 404) return CURRENT
+    if (code === 429 || (code === 403 && (reply.headers.get('x-ratelimit-remaining') === '0' || reply.headers.get('retry-after') !== null))) return failed('rate-limited')
     if (code !== 200 || mine === null) return failed('unreadable')
     try {
       raw = await reply.json()
@@ -106,12 +104,9 @@ export function updateChecker({ running, feedUrl, fetch, enabled, clock }: Updat
     }
     const release = parseRelease(raw)
     if (release === null) return failed('unreadable')
-    return {
-      kind: 'checked',
-      check: checkedAt => compareVersions(parseVersion(release.version)!, mine) > 0
-        ? { state: 'available', version: release.version, notes: release.notes, url: release.url, checkedAt }
-        : { state: 'current', version: running, checkedAt }
-    }
+    return compareVersions(parseVersion(release.version)!, mine) > 0
+      ? { state: 'available', version: release.version, notes: release.notes, url: release.url }
+      : CURRENT
   }
 
   const look = async (): Promise<void> => {
@@ -123,8 +118,7 @@ export function updateChecker({ running, feedUrl, fetch, enabled, clock }: Updat
     if (mineEpoch !== epoch) return
     inFlight = null
     abort = null
-    const checkedAt = clock.now()
-    show(outcome.kind === 'checked' ? outcome.check(checkedAt) : { state: 'failed', problem: outcome.problem, checkedAt })
+    show(outcome)
     schedule()
   }
 

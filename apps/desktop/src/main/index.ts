@@ -200,7 +200,7 @@ app.whenReady().then(async () => {
   const updates = updateChecker({
     running: version, feedUrl: HIGHWING_RELEASE_FEED || RELEASE_FEED, enabled: updateCheck,
     fetch: (url, init) => net.fetch(url, init),
-    clock: { now: Date.now, after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer) } }
+    clock: { after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer) } }
   })
   const toasts = toastShelf()
   const cues = feed(0)

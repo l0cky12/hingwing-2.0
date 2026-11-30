@@ -14,7 +14,7 @@ const { UpdateNotice } = await import('../src/renderer/chrome/UpdateNotice')
 const { UpdateRow } = await import('../src/renderer/setup/UpdateRow')
 const { noticeOf, updateWords } = await import('../src/renderer/setup/update-view')
 
-const AVAILABLE: UpdateCheck = { state: 'available', version: '0.2.0', notes: '## New\n- **Faster** chats', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0', checkedAt: 5 }
+const AVAILABLE: UpdateCheck = { state: 'available', version: '0.2.0', notes: '## New\n- **Faster** chats', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0' }
 const show = (check: UpdateCheck) => (topics.values = { update: { running: '0.1.0', check } })
 const switchOf = (html: string) => /<input[^>]*role="switch"[^>]*>/.exec(html)![0]
 
@@ -42,10 +42,10 @@ describe('the update notice', () => {
   })
 
   it.each([
-    ['up to date', { state: 'current', version: '0.1.0', checkedAt: 1 }],
+    ['up to date', { state: 'current' }],
     ['off', { state: 'off' }],
     ['checking', { state: 'checking' }],
-    ['failed', { state: 'failed', problem: 'offline', checkedAt: 1 }]
+    ['failed', { state: 'failed', problem: 'offline' }]
   ] as const)('shows nothing while %s', (_, check) => {
     show(check)
     expect(renderToStaticMarkup(<UpdateNotice />)).toBe('')
@@ -70,11 +70,11 @@ describe('which release a notice is for', () => {
 
 describe('what Settings says of the last check', () => {
   it.each([
-    [{ state: 'current', version: '0.1.0', checkedAt: 1 }, 'Highwing is up to date.'],
+    [{ state: 'current' }, 'Highwing is up to date.'],
     [AVAILABLE, 'Highwing 0.2.0 is available.'],
-    [{ state: 'failed', problem: 'offline', checkedAt: 1 }, "Highwing couldn't check for updates because it is offline. The installed version keeps working."],
-    [{ state: 'failed', problem: 'rate-limited', checkedAt: 1 }, 'GitHub asked it to wait'],
-    [{ state: 'failed', problem: 'unreadable', checkedAt: 1 }, "Highwing couldn't read the answer about updates."],
+    [{ state: 'failed', problem: 'offline' }, "Highwing couldn't check for updates because it is offline. The installed version keeps working."],
+    [{ state: 'failed', problem: 'rate-limited' }, 'GitHub asked it to wait'],
+    [{ state: 'failed', problem: 'unreadable' }, "Highwing couldn't read the answer about updates."],
     [{ state: 'off' }, 'Checking for updates is off.']
   ] as const)('says %j in words', (check, words) => {
     expect(updateWords(check)).toContain(words)
@@ -83,7 +83,7 @@ describe('what Settings says of the last check', () => {
 
 describe('the update row', () => {
   it('has the switch on with the running version, the result and Check now', () => {
-    show({ state: 'current', version: '0.1.0', checkedAt: 1 })
+    show({ state: 'current' })
     const html = renderToStaticMarkup(<UpdateRow />)
     expect(html).toContain('Check for updates')
     expect(switchOf(html)).toContain('checked')
@@ -92,7 +92,7 @@ describe('the update row', () => {
   })
 
   it('says a failed check in words and keeps Check now', () => {
-    show({ state: 'failed', problem: 'offline', checkedAt: 1 })
+    show({ state: 'failed', problem: 'offline' })
     const html = renderToStaticMarkup(<UpdateRow />)
     expect(html).toContain("Highwing couldn&#x27;t check for updates because it is offline. The installed version keeps working.")
     expect(html).toContain('Check now')

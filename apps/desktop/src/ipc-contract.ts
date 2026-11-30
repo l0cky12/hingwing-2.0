@@ -157,9 +157,9 @@ export type CheckUpdateCommand = { readonly do: 'checkUpdate' }
 export type UpdateCheck =
   | { readonly state: 'off' }
   | { readonly state: 'checking' }
-  | { readonly state: 'current'; readonly version: string; readonly checkedAt: number }
-  | { readonly state: 'available'; readonly version: string; readonly notes: string; readonly url: string; readonly checkedAt: number }
-  | { readonly state: 'failed'; readonly problem: 'offline' | 'rate-limited' | 'unreadable'; readonly checkedAt: number }
+  | { readonly state: 'current' }
+  | { readonly state: 'available'; readonly version: string; readonly notes: string; readonly url: string }
+  | { readonly state: 'failed'; readonly problem: 'offline' | 'rate-limited' | 'unreadable' }
 /** The `update` topic: the version running now, which Settings shows even before Hermes is connected, and the last check. */
 export interface UpdateStatus { readonly running: string; readonly check: UpdateCheck }
 

@@ -208,9 +208,9 @@ code, pre { font-family: var(--mono); }
 .banner button:hover { background: var(--sheet); }
 
 .update-notice { padding: 9px var(--space-7); background: var(--sheet); border-bottom: 1px solid var(--rule); }
-.update-line { display: flex; align-items: center; gap: var(--space-4); }
-.update-line p { margin: 0; }
-.update-actions { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; flex: none; }
+.update-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.update-line p { margin: 0; flex: 1 1 16em; }
+.update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-left: auto; }
 .update-actions :is(button, a) { padding: 4px 14px; border-radius: var(--radius-sm); border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; text-decoration: none; }
 .update-actions :is(button, a):hover { background: var(--paper); }
 .update-notes { max-height: 40vh; overflow-y: auto; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--hair); }

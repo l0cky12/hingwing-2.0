@@ -1014,7 +1014,7 @@ describe('serveWindows', () => {
     const { listeners, handlers, pushes, event, update, checkedNow } = harness()
     listeners.get(CHANNEL.watch)!(event(), 5, 'update')
     vi.advanceTimersByTime(COALESCE_MS)
-    const found: UpdateStatus = { running: '0.1.0', check: { state: 'available', version: '0.2.0', notes: 'Fixes.', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0', checkedAt: 1 } }
+    const found: UpdateStatus = { running: '0.1.0', check: { state: 'available', version: '0.2.0', notes: 'Fixes.', url: 'https://github.com/l0cky12/hingwing-2.0/releases/tag/v0.2.0' } }
     update.set(found)
     expect(pushes).toEqual([{ topic: 'update', rev: 1, full: { running: '0.1.0', check: { state: 'off' } } }, { topic: 'update', rev: 2, full: found }])
     const run = handlers.get(CHANNEL.run)!

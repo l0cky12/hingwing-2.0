@@ -64,7 +64,6 @@ function harness(running = '0.1.0', on = true) {
   const asked: { url: string; accept: string | undefined }[] = []
   const pending: { resolve(r: UpdateReply): void; reject(e: Error): void; signal: AbortSignal }[] = []
   const timers: { ms: number; run: () => void; live: boolean }[] = []
-  let now = 1000
   const checker = updateChecker({
     running, feedUrl: 'https://feed.test/latest', enabled,
     fetch: (url, init) => new Promise<UpdateReply>((resolve, reject) => {
@@ -73,7 +72,6 @@ function harness(running = '0.1.0', on = true) {
       init.signal.addEventListener('abort', () => reject(new Error('aborted')))
     }),
     clock: {
-      now: () => now,
       after: (ms, run) => {
         const timer = { ms, run, live: true }
         timers.push(timer)
@@ -84,7 +82,7 @@ function harness(running = '0.1.0', on = true) {
   const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
   const answer = async (r: UpdateReply) => { pending.shift()!.resolve(r); await flush() }
   const liveTimer = (ms: number) => timers.find(timer => timer.live && timer.ms === ms)
-  return { checker, enabled, asked, pending, answer, flush, liveTimer, tick: (ms: number) => void (now += ms) }
+  return { checker, enabled, asked, pending, answer, flush, liveTimer }
 }
 
 const shown = (h: ReturnType<typeof harness>) => h.checker.get().check
@@ -100,13 +98,13 @@ describe('the update checker', () => {
   it('shows a newer release with its notes', async () => {
     const h = harness()
     await h.answer(reply(200, LATEST))
-    expect(shown(h)).toEqual({ state: 'available', version: '0.2.0', notes: 'Notes', url: LATEST.html_url, checkedAt: 1000 })
+    expect(shown(h)).toEqual({ state: 'available', version: '0.2.0', notes: 'Notes', url: LATEST.html_url })
   })
 
   it.each([['the same', 'v0.1.0'], ['an older', 'v0.0.9'], ['a release the running prerelease passed', 'v0.1.0-rc.1']])('shows %s release as up to date', async (_, tag) => {
     const h = harness('0.1.0')
     await h.answer(reply(200, { ...LATEST, tag_name: tag }))
-    expect(shown(h)).toEqual({ state: 'current', version: '0.1.0', checkedAt: 1000 })
+    expect(shown(h)).toEqual({ state: 'current' })
   })
 
   it('offers the release that follows a running prerelease', async () => {
@@ -118,7 +116,7 @@ describe('the update checker', () => {
   it('counts no release published yet as up to date', async () => {
     const h = harness()
     await h.answer(reply(404, { message: 'Not Found' }))
-    expect(shown(h)).toMatchObject({ state: 'current', version: '0.1.0' })
+    expect(shown(h)).toMatchObject({ state: 'current' })
   })
 
   it.each([
@@ -126,6 +124,7 @@ describe('the update checker', () => {
     ['any 429', reply(429, {}), 'rate-limited'],
     ['a 403 with calls left', reply(403, {}, { 'x-ratelimit-remaining': '12' }), 'unreadable'],
     ['a server error', reply(503, {}), 'unreadable'],
+    ['a secondary rate limit, which waits on Retry-After', reply(403, {}, { 'x-ratelimit-remaining': '40', 'retry-after': '60' }), 'rate-limited'],
     ['a body that is no JSON', reply(200, new SyntaxError('Unexpected token')), 'unreadable'],
     ['a body of the wrong shape', reply(200, { tag_name: 7 }), 'unreadable'],
     ['a draft', reply(200, { ...LATEST, draft: true }), 'unreadable'],
@@ -134,14 +133,14 @@ describe('the update checker', () => {
   ] as const)('shows %s as %s', async (_, answer, problem) => {
     const h = harness()
     await h.answer(answer)
-    expect(shown(h)).toEqual({ state: 'failed', problem, checkedAt: 1000 })
+    expect(shown(h)).toEqual({ state: 'failed', problem })
   })
 
   it('shows no network as offline and never throws', async () => {
     const h = harness()
     h.pending.shift()!.reject(new Error('net::ERR_INTERNET_DISCONNECTED'))
     await h.flush()
-    expect(shown(h)).toEqual({ state: 'failed', problem: 'offline', checkedAt: 1000 })
+    expect(shown(h)).toEqual({ state: 'failed', problem: 'offline' })
   })
 
   it('shows a reply that never comes as offline once the time is up', async () => {
@@ -160,12 +159,11 @@ describe('the update checker', () => {
   it('looks again every six hours, and keeps the shown answer while it does', async () => {
     const h = harness()
     await h.answer(reply(200, LATEST))
-    h.tick(CHECK_EVERY_MS)
     h.liveTimer(CHECK_EVERY_MS)!.run()
     expect(h.asked).toHaveLength(2)
     expect(shown(h)).toMatchObject({ state: 'available' })
     await h.answer(reply(200, { ...LATEST, tag_name: 'v0.3.0' }))
-    expect(shown(h)).toMatchObject({ state: 'available', version: '0.3.0', checkedAt: 1000 + CHECK_EVERY_MS })
+    expect(shown(h)).toMatchObject({ state: 'available', version: '0.3.0' })
   })
 
   it('tries again after a failure on the same schedule', async () => {
