@@ -6,7 +6,7 @@ import {
   addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
   installPlugin, listPlugins, listToolsets, readComputerUse, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, readToolsetSetup, setSkill, setToolset, skillText, startToolsetSetup, toolServers
 } from './bot-admin'
-import { NOTHING_UNREAD, type BotStatuses, type ChatAttention, type Unread } from './domain/activity'
+import { NOTHING_UNREAD, type Attention, type BotStatuses, type Unread } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
 import { BOT_TEMPLATES, templatePlan } from './domain/bot-templates'
 import { botsIn, homeBotOf, MARK_SETS, type Bot, type BotId, type Bots } from './domain/bots'
@@ -111,10 +111,11 @@ export interface Hermes {
    */
   readonly activity: Feed<BotStatuses>
   /**
-   * Every chat with a turn under way, of every bot, newest first: the chats `activity` reads busy from. A chat of a bot that
-   * is not open is known from Hermes's live list, polled as `activity` says, or from being attached.
+   * Every chat with a turn under way, in every listed bot, newest first: `waiting` for one an approval or a question
+   * holds, `working` for the rest. Read from the same live chats as `activity`, so a muted bot's chats are in it. On a
+   * Hermes that lists no live chats it holds the attached chats only, and `everyChat` is false.
    */
-  readonly attention: Feed<readonly ChatAttention[]>
+  readonly attention: Feed<Attention>
   /** The bot a chat lives in. A chat of the socket's own profile is the default bot's. null while no roster names one. */
   botOf(chat: SessionId): BotId | null
   /**
@@ -501,13 +502,14 @@ export function openHermes(options: HermesOptions): Hermes {
     muted: options.muted?.bots ?? [],
     keepMuted: bots => options.muted?.keep(bots),
     local: () => ({ attached: attachedChats(), shown: new Set(windows.keys()) }),
+    now: () => clock.now(),
     changed: () => {
       activity.set(activities.statuses)
       attention.set(activities.attention)
     }
   })
   const activity = feed<BotStatuses>(activities.statuses)
-  const attention = feed<readonly ChatAttention[]>(activities.attention)
+  const attention = feed<Attention>(activities.attention)
 
   const book = groupBook(conn, {
     clock, mintId,

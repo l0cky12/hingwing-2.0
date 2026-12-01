@@ -142,8 +142,8 @@ export function installTray(
       show([])
       return () => {}
     }
-    show(hermes.attention.get())
-    return hermes.attention.subscribe(show)
+    show(hermes.attention.get().chats)
+    return hermes.attention.subscribe(attention => show(attention.chats))
   }
 
   let hermes = owner.hermes

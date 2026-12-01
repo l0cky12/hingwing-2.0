@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { faceOf, statusIn, type BotStatuses, type Unread } from '../src/domain/activity'
 import type { BotId } from '../src/domain/bots'
-import type { SessionId } from '../src/domain/session'
+import type { PromptId, SessionId } from '../src/domain/session'
 import { openHermes } from '../src/hub'
 import { STATUS_BUSY } from '../src/activity'
 import { manualClock } from '../src/testing/clock'
 import { noCall, scriptedDialer, type Fixture } from '../src/testing/fixture'
-import { BOUND, callsIn, SESSION, WITH_CHATS } from './support/errand'
+import { BOUND, callsIn, paramsOf, REMINDER, SESSION, WITH_CHATS } from './support/errand'
 
 const EGGBOT = 'dr-eggbot' as BotId
 /** The Bot Chat `chats.json` names for dr eggbot. */
@@ -113,6 +113,47 @@ describe('bot activity', () => {
     const opened = open(BOUND)
     await opened.clock.advance(1_000)
     expect(opened.asked()).toEqual([])
+  })
+})
+
+describe('chats that need attention', () => {
+  const TEXT = String(paramsOf('prompt.submit').text)
+  const PROMPT = paramsOf('approval.respond').prompt_id as PromptId
+  const RESEARCH = 'research' as BotId
+  const reminder = { chat: REMINDER, bot: RESEARCH, busy: 'waiting', title: 'Send invoice reminder', since: null, held: false }
+
+  it('lists a chat waiting in a bot no window shows, then the open chat once it asks, newest first and held', async () => {
+    const opened = open(WITH_CHATS)
+    expect(opened.hermes.attention.get()).toEqual({ chats: [], everyChat: true })
+    await opened.hermes.run({ do: 'setBotMuted', bot: RESEARCH, muted: true })
+    await opened.clock.advance(0)
+    expect(opened.hermes.attention.get(), 'a muted bot still waits').toEqual({ chats: [reminder], everyChat: true })
+
+    opened.hermes.watch(SESSION, () => {})
+    await opened.clock.advance(0)
+    const sentAt = opened.clock.now()
+    expect(await opened.hermes.run({ do: 'send', sessionId: SESSION, text: TEXT })).toEqual({ ok: true, value: null })
+    await opened.clock.advance(0)
+    const [story, other] = opened.hermes.attention.get().chats
+    expect(story).toMatchObject({ chat: SESSION, bot: HOME, busy: 'waiting', held: true })
+    expect(story?.since, 'timed from when the approval came').toBeGreaterThanOrEqual(sentAt)
+    expect(other).toEqual(reminder)
+
+    expect(await opened.hermes.run({ do: 'answer', sessionId: SESSION, promptId: PROMPT, reply: { kind: 'choice', value: 'once' } })).toMatchObject({ ok: true })
+    await opened.clock.advance(1_000)
+    expect(opened.hermes.attention.get().chats, 'an answered chat leaves the list').toEqual([reminder])
+  })
+
+  it('lists only the attached chats on a Hermes without the call, and says so', async () => {
+    const opened = open(OLD)
+    await leaveTurnRunning(opened)
+    expect(opened.hermes.attention.get()).toMatchObject({ chats: [{ chat: EGGBOT_CHAT, bot: EGGBOT, busy: 'working', held: true }], everyChat: false })
+  })
+
+  it('says a socket that reaches one profile sees only the attached chats', async () => {
+    const opened = open(BOUND)
+    await opened.clock.advance(1_000)
+    expect(opened.hermes.attention.get()).toEqual({ chats: [], everyChat: false })
   })
 })
 
