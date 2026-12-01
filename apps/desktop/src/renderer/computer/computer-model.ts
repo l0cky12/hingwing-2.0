@@ -1,5 +1,5 @@
 import type { BotId, Command, Control, InstallFailure, Screen, ScreenSetup, ScreenView } from '@highwing/hermes/domain'
-import { useSyncExternalStore } from 'react'
+import { holdBeside, leaveBeside, roomNow, useRoom } from '../beside/room'
 
 /** Who has the screen, as the view's header says it. */
 export const CONTROL_WORDS: { readonly [C in Control]: string } = { agent: 'Hermes has control', you: 'You have control', someone: 'Someone else has control' }
@@ -89,21 +89,13 @@ export function closedWords(code: number): { readonly words: string; readonly ag
   return { words: "Highwing couldn't reach the screen.", again: false }
 }
 
-let shown = false
-const listeners = new Set<() => void>()
-
-/** Whether the view is open beside the chat. It stays open across chats and shows each one's screen. */
+/** Opens the view beside the chat, or closes it. It stays open across chats and shows each one's screen. */
 export function showComputer(next: boolean) {
-  if (next === shown) return
-  shown = next
-  for (const listener of listeners) listener()
+  if (next) holdBeside('screen')
+  else leaveBeside('screen')
 }
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
-export const useComputerShown = (): boolean => useSyncExternalStore(subscribe, () => shown)
+export const useComputerShown = (): boolean => useRoom().holds === 'screen'
 
 /** How long the view stays shut after the bot opened it or the user closed it, as Hermes's own app waits (screen-autoraise.ts). */
 export const FOLLOW_COOLDOWN_MS = 30_000
@@ -113,7 +105,7 @@ export interface Follow { readonly raisedAt: number | null; readonly closedAt: n
 
 export const NEVER_FOLLOWED: Follow = { raisedAt: null, closedAt: null }
 
-/** What the window knows when a screen tool starts. `held`: another pane has the column. `bot`: who started it. `view`: the `screen` topic as the window holds it. */
+/** What the window knows when a screen tool starts. `held`: the side panel or a page has the room. `bot`: who started it. `view`: the `screen` topic as the window holds it. */
 export interface FollowMoment { readonly on: boolean; readonly shown: boolean; readonly held: boolean; readonly bot: BotId | null; readonly view: ScreenView | null | undefined; readonly now: number; readonly follow: Follow }
 
 const quiet = (since: number | null, now: number) => since === null || now - since >= FOLLOW_COOLDOWN_MS
@@ -135,7 +127,7 @@ export function closeComputer(now = Date.now()) {
 
 /** A screen tool started: opens the view when `followsScreen` says to. Answers whether it opened. */
 export function followScreen(moment: Omit<FollowMoment, 'shown' | 'follow'>): boolean {
-  if (!followsScreen({ ...moment, shown, follow: followed })) return false
+  if (!followsScreen({ ...moment, shown: roomNow().holds === 'screen', follow: followed })) return false
   followed = { ...followed, raisedAt: moment.now }
   showComputer(true)
   return true

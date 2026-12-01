@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTopic } from '../store'
+import { useRoom } from '../beside/room'
 import { followScreen } from './computer-model'
 
 /**
@@ -9,7 +10,8 @@ import { followScreen } from './computer-model'
 export function ScreenFollower(): null {
   const use = useTopic('screenUse')
   const on = useTopic('followScreen') ?? false
-  const held = useTopic('preview')?.state === 'open'
+  const holds = useRoom().holds
+  const held = holds === 'panel' || holds === 'preview'
   const view = useTopic('screen')
   const heard = useRef<number | null>(null)
   useEffect(() => {
