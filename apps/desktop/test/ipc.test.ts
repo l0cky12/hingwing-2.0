@@ -8,7 +8,7 @@ import { fixtureCall, loadFixture, play, RuleBook } from '@highwing/hermes/testi
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APPEARANCE, type Appearance } from '../src/appearance'
 import { DUE, EXAMPLES, nextIntro, OFF, type Intro, type IntroEvent } from '../src/intro'
-import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type UpdateStatus, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type PaneLayout, type PoppedChat, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
+import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type UpdateStatus, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type PaneLayout, type PoppedChat, type QuickEntryShown, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
 import { feed, ownConnection, pinnedConnection, type ConnectionOwner } from '../src/main/connection'
 import { live as liveAt, savedAt } from './support/live'
 import type { Opener } from '../src/main/files'
@@ -579,6 +579,11 @@ describe('validators', () => {
     ['a link preview of a link longer than any reply holds', { do: 'linkPreview', url: `https://example.com/${'a'.repeat(2048)}` }],
     ['a follow-screen pick that is no boolean', { do: 'setFollowScreen', followScreen: 'true' }],
     ['a follow-screen pick that names no choice', { do: 'setFollowScreen' }],
+    ['a quick entry pick with no shortcut field', { do: 'setQuickEntry', quickEntry: { on: true } }],
+    ['a quick entry shortcut of Shift and a letter alone, which would take a capital from every app', { do: 'setQuickEntry', quickEntry: { on: true, shortcut: 'Shift+A' } }],
+    ['a quick entry shortcut of a bare letter', { do: 'setQuickEntry', quickEntry: { on: true, shortcut: 'A' } }],
+    ['a quick entry shortcut Electron cannot read', { do: 'setQuickEntry', quickEntry: { on: true, shortcut: 'Ctrl+Hyper+A' } }],
+    ['a quick entry shortcut naming a modifier twice', { do: 'setQuickEntry', quickEntry: { on: true, shortcut: 'Alt+Alt+A' } }],
     ['an update-check pick that is no boolean', { do: 'setUpdateCheck', updateCheck: 'false' }],
     ['an update-check pick that names no choice', { do: 'setUpdateCheck' }],
     ['an appearance pick that names no appearance', { do: 'setAppearance' }],
@@ -706,6 +711,16 @@ describe('validators', () => {
     expect(parseCommand({ do: 'installUpdate', version: '9.9.9' })).toEqual({ do: 'installUpdate' })
   })
 
+  it.each([
+    { on: true, shortcut: 'CommandOrControl+Shift+Space' },
+    { on: false, shortcut: 'Alt+F12' },
+    { on: true, shortcut: 'F9' },
+    { on: true, shortcut: null }
+  ])('keeps quick entry set to $on with the shortcut $shortcut', quickEntry => {
+    expect(parseCommand({ do: 'setQuickEntry', quickEntry: { ...quickEntry, hold: 'held' }, extra: 1 })).toBeNull()
+    expect(parseCommand({ do: 'setQuickEntry', quickEntry, extra: 1 })).toEqual({ do: 'setQuickEntry', quickEntry })
+  })
+
   it.each([true, false])('keep follow screen set to %s', followScreen => {
     expect(parseCommand({ do: 'setFollowScreen', followScreen, extra: 1 })).toEqual({ do: 'setFollowScreen', followScreen })
   })
@@ -750,7 +765,7 @@ describe('validators', () => {
       'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
+      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setQuickEntry', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
       'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'toolsetSetup', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
@@ -910,6 +925,8 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const linkPreviews = feed(true)
   const linksAsked: string[] = []
   const followScreen = feed(false)
+  const quickShown = feed<QuickEntryShown>({ on: true, shortcut: null, hold: 'none', command: 'highwing --quick' })
+  const quickEntry = { ...quickShown, set: (next: Omit<QuickEntryShown, 'hold' | 'command'>) => quickShown.set({ ...next, hold: next.on && next.shortcut !== null ? 'held' : 'none', command: 'highwing --quick' }) }
   const updateCheck = feed(true)
   const checkedNow: string[] = []
   const update = feed<UpdateStatus>({ running: '0.1.0', way: 'installer', check: { state: 'off' } })
@@ -943,7 +960,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     (ownerOf ?? (held => pinnedConnection(held, call, HEARD, NO_FILES)))(hermes), ipc, url => url.startsWith('app://'), opener, { load: async (request, context) => (loaded.push({ request, context }), { ok: false }) },
     { keep: draft => void kept.push(draft), load: async () => stored }, pane,
     { pick: async (bot, live) => (picked.push(bot), lives.push(live), { ok: true, value: 'cancelled' }), choose: async () => (picked.push('chosen'), { ok: true, value: PICTURE }) },
-    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance },
+    { store, sources }, saver, library, { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, quickEntry, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance },
     { intro, apply: async (event: IntroEvent) => intro.set(nextIntro(intro.get(), event)) },
     { read: async () => ({ ok: true, value: CATALOG }) },
     { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
@@ -971,7 +988,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, followScreen, updateCheck, update, checkedNow, installs, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, followScreen, quickEntry, updateCheck, update, checkedNow, installs, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
   }
 }
 
@@ -1054,7 +1071,7 @@ describe('serveWindows', () => {
 
   it('serves every app topic a full value from its own feed, and nothing for a name that is no topic', () => {
     const { listeners, pushes, event } = harness()
-    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, screenAsk: null, screenUse: NO_SCREEN_USE, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, followScreen: false, update: { running: '0.1.0', way: 'installer', check: { state: 'off' } }, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
+    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, screenAsk: null, screenUse: NO_SCREEN_USE, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, followScreen: false, quickEntry: { on: true, shortcut: null, hold: 'none', command: 'highwing --quick' }, update: { running: '0.1.0', way: 'installer', check: { state: 'off' } }, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
     const watch = listeners.get(CHANNEL.watch)!
     Object.keys(served).forEach((name, id) => watch(event(), id, name))
     expect(pushes).toEqual(Object.entries(served).map(([name, full]) => ({ topic: name, rev: 1, full })))
@@ -1182,6 +1199,21 @@ describe('serveWindows', () => {
     await expect(run(event(), { do: verb, [key]: picked })).resolves.toEqual({ ok: true, value: undefined })
     expect(shown[topic].get()).toBe(picked)
     expect(pushes).toEqual([{ topic, rev: 1, full: was }, { topic, rev: 2, full: picked }])
+    expect(commands).toEqual([])
+  })
+
+  it('sets the quick entry a trusted window picks and pushes what main made of it, and never passes it to Hermes', async () => {
+    vi.useFakeTimers()
+    const { listeners, handlers, pushes, event, commands, quickEntry } = harness()
+    listeners.get(CHANNEL.watch)!(event(), 6, 'quickEntry')
+    vi.advanceTimersByTime(COALESCE_MS)
+    const run = handlers.get(CHANNEL.run)!
+    const picked = { on: true, shortcut: 'CommandOrControl+Shift+Space' }
+    await expect(run(event('https://example.com/'), { do: 'setQuickEntry', quickEntry: picked })).resolves.toMatchObject({ ok: false, refusal: { kind: 'rejected' } })
+    await expect(run(event(), { do: 'setQuickEntry', quickEntry: picked })).resolves.toEqual({ ok: true, value: undefined })
+    const held = { ...picked, hold: 'held', command: 'highwing --quick' }
+    expect(quickEntry.get()).toEqual(held)
+    expect(pushes).toEqual([{ topic: 'quickEntry', rev: 1, full: { on: true, shortcut: null, hold: 'none', command: 'highwing --quick' } }, { topic: 'quickEntry', rev: 2, full: held }])
     expect(commands).toEqual([])
   })
 

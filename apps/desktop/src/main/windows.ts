@@ -1,7 +1,7 @@
-import { BrowserWindow, nativeTheme } from 'electron'
+import { BrowserWindow, nativeTheme, type BrowserWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { isWebLink, poppedQuery, type PoppedChat } from '../ipc-contract'
+import { isWebLink, poppedQuery, QUICK_QUERY, type PoppedChat } from '../ipc-contract'
 import { attachContextMenu, type ShowMenu } from './context-menu'
 import type { Opener } from './files'
 import { INLINE_SCHEME } from './inline-page'
@@ -31,10 +31,11 @@ const paper = () => APP_CSS_PAPER[nativeTheme.shouldUseDarkColors ? 'dark' : 'li
 
 const CHAT_SIZE = { width: 760, height: DESIGN_SIZE.height } as const
 
-function appWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, size: { readonly width: number; readonly height: number }): BrowserWindow {
+function appWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, size: { readonly width: number; readonly height: number }, options: BrowserWindowConstructorOptions = {}): BrowserWindow {
   const window = new BrowserWindow({
     ...size, useContentSize: true,
     title: 'Highwing', backgroundColor: paper(),
+    ...options,
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true }
   })
   // Hidden rather than removed, so the default menu's keys such as Ctrl+Q still work. The window was sized with the bar, so its content is put back to its size.
@@ -74,5 +75,16 @@ export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPan
 export function openChatWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, chat: PoppedChat): BrowserWindow {
   const window = appWindow(opener, show, CHAT_SIZE)
   load(window, poppedQuery(chat))
+  return window
+}
+
+const QUICK_SIZE = { width: 600, height: 210 } as const
+
+/** The quick entry box: over every other app and out of the taskbar. A fixed size makes a tiling desktop float it rather than tile it. */
+export function openQuickWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu): BrowserWindow {
+  const window = appWindow(opener, show, QUICK_SIZE, {
+    title: 'Quick entry', frame: false, alwaysOnTop: true, skipTaskbar: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false
+  })
+  load(window, QUICK_QUERY)
   return window
 }

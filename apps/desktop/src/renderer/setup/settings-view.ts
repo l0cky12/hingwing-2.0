@@ -4,7 +4,7 @@ import { SHORTCUTS, WHEN } from '../shortcuts'
 
 export type Page = 'connection' | 'models' | 'appearance' | 'chat' | 'composer' | 'window' | 'notifications' | 'sounds' | 'passwords' | 'permissions' | 'screen' | 'keys' | 'usage' | 'about'
 export type RowId =
-  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'link-previews' | 'send-key' | 'spell-check' | 'on-close' | 'notice-enabled' | `notice-${NoticeKind}` | 'notice-test' | 'notice-toasts' | 'mute' | 'cue' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule' | 'screen-auto-start' | 'follow-screen'
+  | 'connection' | 'models' | 'theme' | 'accent' | 'show-work' | 'sidebar' | `font-${FontRole}` | 'chat-width' | 'contrast' | 'math' | 'motion' | 'follow-up' | 'link-previews' | 'send-key' | 'spell-check' | 'on-close' | 'quick-entry' | 'quick-shortcut' | 'notice-enabled' | `notice-${NoticeKind}` | 'notice-test' | 'notice-toasts' | 'mute' | 'cue' | 'passwords' | 'permissions' | 'allowed' | 'denied' | 'add-rule' | 'screen-auto-start' | 'follow-screen'
   | `key:${ShortcutId}` | 'usage' | 'about-app' | 'about-hermes' | 'update-check'
 
 export const PAGES: readonly { readonly id: Page; readonly label: string; readonly lede: string }[] = [
@@ -13,7 +13,7 @@ export const PAGES: readonly { readonly id: Page; readonly label: string; readon
   { id: 'appearance', label: 'Appearance', lede: 'How Highwing looks, how its text reads, and what its sidebar shows.' },
   { id: 'chat', label: 'Chat', lede: 'What the open chat does with a message you send while its bot works, and whether its links show a preview.' },
   { id: 'composer', label: 'Composer', lede: 'How the message box sends and checks what you write.' },
-  { id: 'window', label: 'Window', lede: 'What closing Highwing’s window does.' },
+  { id: 'window', label: 'Window', lede: 'What closing Highwing’s window does, and the quick entry box that opens over other apps.' },
   { id: 'notifications', label: 'Notifications', lede: 'Which desktop alerts Highwing shows while it is in the background, and what it shows in its window while you use it.' },
   { id: 'sounds', label: 'Sounds', lede: 'The sound Highwing plays when a bot finishes, and whether it plays any.' },
   { id: 'passwords', label: 'Password managers', lede: 'The 1Password and Bitwarden logins each bot can use.' },
@@ -90,6 +90,8 @@ export const ROWS: readonly Row[] = [
   { id: 'send-key', page: 'composer', searchText: `Send with Ctrl+Enter. Enter adds a new line. When off, Enter sends and Shift+Enter adds a line. send key message newline line break ${CTRL}` },
   { id: 'spell-check', page: 'composer', searchText: 'Check spelling. Underline misspelled words and suggest fixes. spell check spellcheck spelling dictionary typo' },
   { id: 'on-close', page: 'window', searchText: 'When the window closes. Quit, Keep in the tray. Quit leaves Highwing. Keep in the tray leaves it running. close exit background' },
+  { id: 'quick-entry', page: 'window', searchText: 'Quick entry. A small box over any app that sends a task to a bot in a new chat. quick prompt launcher spotlight popup task anywhere' },
+  { id: 'quick-shortcut', page: 'window', searchText: 'Quick entry shortcut. Global shortcut hotkey keys bind command highwing --quick wayland portal' },
   { id: 'notice-enabled', page: 'notifications', searchText: `Enable notifications. Off silences every desktop alert below. Desktop alerts. master all mute silence off disable ${NOTICE}` },
   ...noticeRows,
   { id: 'notice-test', page: 'notifications', searchText: `Send test notification. Desktop alerts show only while Highwing is in the background. try check permission system focus assist do not disturb ${NOTICE}` },

@@ -17,6 +17,7 @@ import { CommandRulesCard } from './Permissions'
 import type { CardSetup } from './screens'
 import { takeOpeningPage } from './settings-page'
 import { FollowScreen } from './FollowScreen'
+import { QuickEntryRows } from './QuickEntryRows'
 import { UpdateRow } from './UpdateRow'
 import { ScreenAutoStart } from './ScreenSettings'
 import { NOTICE_ROWS, PAGES, settingsViewOf, type Check, type Page, type RowId } from './settings-view'
@@ -407,6 +408,7 @@ export function Settings({ setup, mode, theme, accent, onRequestClose }: {
     window: (
       <div className="card rows">
         <Choice label="When the window closes" desc="Quit leaves Highwing. Keep in the tray leaves it running." value={onClose} segments={CLOSES} hidden={off('on-close')} onPick={picked => void run({ do: 'setOnClose', onClose: picked })} />
+        <QuickEntryRows off={off} />
       </div>
     ),
     notifications: <NoticeCards off={off} Heading={view.titlesPages ? 'h4' : 'h3'} />,

@@ -1,7 +1,7 @@
 import { checkTarget, gatewaysByUrl, liveRoute, openHermes, pickedRoute, remoteRoute, sshRead, timeWay, type Dialer, type Hermes, type Route } from '@highwing/hermes'
 import { byKind, type BotId, type GatewayUrl, type ServerId, type Servers, type SshHost, type Target } from '@highwing/hermes/domain'
 import { fixtureDownload, fixtureLatency, fixtureCall, fixtureTranscribe, loadFixture, maskedFrame, recordingDialer, scriptedDialer } from '@highwing/hermes/testing'
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, session, shell, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, session, shell, type OpenDialogOptions } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -24,9 +24,10 @@ import { desktopCatalogDeps, fixtureCatalogDeps, pluginCatalog } from './plugin-
 import { serveScreen } from './screen'
 import { dbusSend, hasSecretService } from './keyring'
 import { chatLinks } from './links'
-import { ACCENT, APPEARANCE, FOLLOW_SCREEN, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME, UPDATE_CHECK } from './preferences'
-import { desktopNotifier, NOTICE_PRESS, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
+import { ACCENT, APPEARANCE, FOLLOW_SCREEN, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, QUICK_ENTRY, type PreferenceStore, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, SOUNDS, SPELL_CHECK, THEME, UPDATE_CHECK } from './preferences'
+import { desktopNotifier, NOTICE_CLICK, NOTICE_PRESS, notify, recordingCue, recordingNotifier, testNotice, toastShelf } from './notify'
 import { installTray } from './tray'
+import { asksQuickEntry, offerChat, quickCommand, quickEntry, type QuickEntryOwner } from './quick-entry'
 import { choosePicture, pickPicture, readHead } from './picture'
 import { inlinePages, INLINE_SCHEME } from './inline-page'
 import { previewPane, registerPageSchemes } from './preview'
@@ -38,7 +39,7 @@ import { startupTiming, timeHermes } from './timing'
 import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
 import { installUpdates } from './self-update'
-import { grantsPermission, isAppUrl, openChatWindow, openWindow } from './windows'
+import { grantsPermission, isAppUrl, openChatWindow, openQuickWindow, openWindow } from './windows'
 import { RELEASE_FEED, updateChecker } from './updates'
 import { isLoopbackPage } from './web-get'
 import { isWebPage } from '../ipc-contract'
@@ -108,11 +109,13 @@ let main: BrowserWindow | null = null
 const raise = () => {
   if (main !== null) bringForward(main)
 }
+let quick: QuickEntryOwner | null = null
 
 const links = chatLinks()
 // One instance per user-data directory: a second would open a second socket and race the first one's saves.
 if (!app.requestSingleInstanceLock()) app.exit(0)
 app.on('second-instance', (_event, argv) => {
+  if (asksQuickEntry(argv) && quick?.open()) return
   raise()
   links.holdLatest(argv)
 })
@@ -125,6 +128,8 @@ links.holdLatest(process.argv)
 if (process.platform === 'linux' && fixture === null && !app.commandLine.hasSwitch('password-store') && hasSecretService(dbusSend(process.env))) {
   app.commandLine.appendSwitch('password-store', 'gnome-libsecret')
 }
+// A Wayland desktop hands out global shortcuts only through the GlobalShortcuts portal, which Chromium uses only when asked.
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', [app.commandLine.getSwitchValue('enable-features'), 'GlobalShortcutsPortal'].filter(Boolean).join(','))
 if (process.platform === 'win32') app.setAppUserModelId(APP_ID)
 // Only an installed build claims the scheme: a dev or verify run would point the user's desktop at a build that goes away.
 if (app.isPackaged) app.setAsDefaultProtocolClient('highwing')
@@ -161,6 +166,7 @@ app.whenReady().then(async () => {
   const intro = await ownIntro(settingsDir)
   const onClose = await preferenceStore(settingsDir, ON_CLOSE)
   const appearance = await preferenceStore(settingsDir, APPEARANCE)
+  const quickEntryChoice = await preferenceStore(settingsDir, QUICK_ENTRY)
   nativeTheme.themeSource = theme.get()
   theme.subscribe(source => (nativeTheme.themeSource = source))
   session.defaultSession.setSpellCheckerEnabled(spellCheck.get())
@@ -198,7 +204,7 @@ app.whenReady().then(async () => {
   const saver = HIGHWING_SAVE_DIR ? folderSaver(HIGHWING_SAVE_DIR) : dialogSaver(dialog, () => app.getPath('downloads'))
   const recorder = HIGHWING_NOTIFY_LOG ? recordingNotifier(HIGHWING_NOTIFY_LOG) : null
   // Electron's App types only its own events, so the verify run's press event is registered on it as a plain emitter.
-  if (recorder !== null) (app as NodeJS.EventEmitter).on(NOTICE_PRESS, recorder.press)
+  if (recorder !== null) (app as NodeJS.EventEmitter).on(NOTICE_PRESS, recorder.press).on(NOTICE_CLICK, recorder.click)
   const notifier = recorder ?? desktopNotifier(Notification, () => sounds.get().muted)
   // Only the Windows installer can replace the app's own files.
   const way = app.isPackaged && process.platform === 'win32' ? 'installer' : 'pacman'
@@ -216,9 +222,15 @@ app.whenReady().then(async () => {
   const recordCue = HIGHWING_NOTIFY_LOG ? recordingCue(HIGHWING_NOTIFY_LOG) : null
   const menus = HIGHWING_MENU_LOG ? recordingMenus(HIGHWING_MENU_LOG, HIGHWING_MENU_PICK) : desktopMenus(Menu)
   const chats = chatWindows(chat => openChatWindow(opener, menus, chat))
+  const entry = quickEntry({
+    store: quickEntryChoice, keys: globalShortcut, command: quickCommand(process.platform, process.execPath),
+    build: () => openQuickWindow(opener, menus), sent: offerChat({ owner, notifier, raise })
+  })
+  quick = entry
+  const stopQuick = entry.serve(ipcMain)
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
-    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
+    { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, quickEntry: entry, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
     pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
     { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }, updates, chats,
     linkCards(desktopLinkCardDeps(net, fixture ? isLoopbackPage : isWebPage, linkPreviews.get)),
@@ -242,13 +254,15 @@ app.whenReady().then(async () => {
   const window = openWindow(opener, pane, menus)
   main = window
   window.once('closed', chats.closeAll)
+  window.once('closed', entry.close)
+  if (asksQuickEntry(process.argv)) entry.open()
   const stopChats = closeOnNewConnection(owner.setup, chats)
   if (mark !== null) window.once('ready-to-show', () => mark('window'))
   const stopTray = installTray(window, owner, onClose, raise, HIGHWING_TRAY_LOG)
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (installer?.holdForQuit(), stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
+  const close = () => (closed ??= (installer?.holdForQuit(), stopChats(), chats.closeAll(), stopQuick(), entry.close(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), quickEntryChoice.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.

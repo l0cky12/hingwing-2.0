@@ -148,6 +148,36 @@ export type LinkPreviewsCommand = { readonly do: 'setLinkPreviews'; readonly lin
 /** Whether the screen view opens by itself when the open chat's bot starts using its screen. Off until the user turns it on. Owned by Electron main and kept on disk. */
 export type FollowScreenCommand = { readonly do: 'setFollowScreen'; readonly followScreen: boolean }
 
+/**
+ * Quick entry: a small box over any app that sends a task to a bot. `shortcut` is an Electron accelerator Highwing registers with
+ * the desktop, as `CommandOrControl+Shift+Space`. null: none, so only the `highwing --quick` command opens the box. Owned by Electron
+ * main and kept on disk.
+ */
+export interface QuickEntry { readonly on: boolean; readonly shortcut: string | null }
+/** Whether the desktop took the shortcut. `none`: quick entry is off or has no shortcut. `refused`: another app holds it, or the desktop lets no app set one. */
+export type ShortcutHold = 'none' | 'held' | 'refused'
+/** What Settings shows: the choice, whether the shortcut took, and the command a person can bind to a key instead. */
+export interface QuickEntryShown extends QuickEntry { readonly hold: ShortcutHold; readonly command: string }
+export type QuickEntryCommand = { readonly do: 'setQuickEntry'; readonly quickEntry: QuickEntry }
+export const QUICK_ENTRY_KEYS = /^(?:(?:CommandOrControl|Control|Alt|Shift|Super)\+){0,4}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete)$/
+/** A chord a desktop can hold for the whole system: a modifier other than Shift, or a function key. */
+export const isAccelerator = (raw: unknown): raw is string =>
+  typeof raw === 'string' && QUICK_ENTRY_KEYS.test(raw) && new Set(raw.split('+')).size === raw.split('+').length
+  && (/^F\d+$/.test(raw.split('+').at(-1) ?? '') || /(?:CommandOrControl|Control|Alt|Super)\+/.test(raw))
+export const isQuickEntry = (raw: unknown): raw is QuickEntry =>
+  isObject(raw) && Object.keys(raw).length === 2 && typeof raw.on === 'boolean' && (raw.shortcut === null || isAccelerator(raw.shortcut))
+/** What the quick entry window tells main. `sent`: a task started a chat from this draft, so main closes the box and offers that chat. */
+export type QuickEntryEvent = { readonly do: 'hide' } | { readonly do: 'sent'; readonly bot: BotId; readonly draftId: string }
+export function quickEntryEventOf(raw: unknown): QuickEntryEvent | null {
+  if (!isObject(raw)) return null
+  if (raw.do === 'hide') return { do: 'hide' }
+  const bot = botIdOf(raw.bot)
+  return raw.do === 'sent' && bot !== null && filled(raw.draftId) ? { do: 'sent', bot, draftId: raw.draftId } : null
+}
+/** The query the quick entry window loads with. */
+export const QUICK_QUERY = { quick: '1' } as const
+export const isQuickEntryWindow = (search: string): boolean => new URLSearchParams(search).get('quick') === '1'
+
 /** Whether Highwing asks GitHub, at launch and every few hours, if a newer release is out. On until the user turns it off. Owned by Electron main and kept on disk. */
 export type UpdateCheckCommand = { readonly do: 'setUpdateCheck'; readonly updateCheck: boolean }
 /** Asks again now, whether or not the last answer is old. Does nothing while the switch is off. */
@@ -286,7 +316,7 @@ export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId
 /** Opens the chat in its own window, or brings forward the window it already has. */
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | QuickEntryCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -296,7 +326,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `quickEntry`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -335,6 +365,7 @@ export interface AppTopics {
   readonly spellCheck: boolean
   readonly linkPreviews: boolean
   readonly followScreen: boolean
+  readonly quickEntry: QuickEntryShown
   readonly update: UpdateStatus
   readonly snoozes: Snoozes
   readonly notices: Notices
@@ -350,7 +381,7 @@ export interface AppTopics {
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, quickEntry: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -402,7 +433,8 @@ export const CLIPBOARD_TYPE: ImageType = 'image/png'
  * One place to type a message: a chat that has a session, a bot's unstarted chat, the one
  * new-chat view, or a group chat.
  */
-export type DraftKey = `chat:${SessionId}` | `bot:${BotId}` | 'new' | `group:${GroupId}`
+/** `quick`: the quick entry box's one draft. */
+export type DraftKey = `chat:${SessionId}` | `bot:${BotId}` | 'new' | 'quick' | `group:${GroupId}`
 /** `bot` is the bot of the chat the draft was typed in, so it can be matched to that bot's list. Empty `text`, no attachments and no quote: no draft. */
 export interface Draft { readonly key: DraftKey; readonly bot: BotId | null; readonly text: string; readonly attachments: readonly Attachment[]; readonly quote: Quote | null }
 
@@ -476,6 +508,8 @@ export interface Bridge {
   openScreen(epoch: number, request: number): void
   /** Zooms this window by half a level, or back to actual size. */
   zoom(how: 'in' | 'out' | 'reset'): void
+  /** Main takes it from the quick entry window only. */
+  quickEntry(event: QuickEntryEvent): void
 }
 
 /** The key of the window message that carries a live view's port. */
@@ -486,7 +520,7 @@ export type ScreenFrame = 'open' | ArrayBuffer | { readonly closed: number }
 export const CHANNEL = {
   watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', inlinePage: 'highwing:inline-page', image: 'highwing:image', saveImage: 'highwing:save-image', copyImage: 'highwing:copy-image',
   drafts: 'highwing:drafts', keepDraft: 'highwing:keep-draft', pickPicture: 'highwing:pick-picture', choosePicture: 'highwing:choose-picture', attachPick: 'highwing:attach-pick',
-  attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', screenAutoStart: 'highwing:screen-auto-start', setScreenAutoStart: 'highwing:set-screen-auto-start', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
+  attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', screenAutoStart: 'highwing:screen-auto-start', setScreenAutoStart: 'highwing:set-screen-auto-start', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe', quickEntry: 'highwing:quick-entry'
 } as const
 
 const WEB_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:'])
@@ -1143,6 +1177,7 @@ export const validators: Validators = {
   checkUpdate: () => ({ do: 'checkUpdate' }),
   installUpdate: () => ({ do: 'installUpdate' }),
   setFollowScreen: raw => (typeof raw.followScreen === 'boolean' ? { do: 'setFollowScreen', followScreen: raw.followScreen } : null),
+  setQuickEntry: raw => (isQuickEntry(raw.quickEntry) ? { do: 'setQuickEntry', quickEntry: { on: raw.quickEntry.on, shortcut: raw.quickEntry.shortcut } } : null),
   snooze: raw => {
     const sessionId = sessionIdOf(raw)
     return sessionId && (raw.until === null || isTime(raw.until)) ? { do: 'snooze', sessionId, until: raw.until } : null
@@ -1194,9 +1229,9 @@ export function parseInlinePageRequest(raw: unknown): InlinePageRequest | null {
   return sessionId && filled(raw.path) ? { sessionId, path: raw.path } : null
 }
 
-const DRAFT_KINDS: { readonly [K in Exclude<DraftKey, 'new'> extends `${infer Kind}:${string}` ? Kind : never]: true } = { chat: true, bot: true, group: true }
+const DRAFT_KINDS: { readonly [K in Exclude<DraftKey, 'new' | 'quick'> extends `${infer Kind}:${string}` ? Kind : never]: true } = { chat: true, bot: true, group: true }
 const draftKeyOf = (raw: unknown): DraftKey | null => {
-  if (raw === 'new') return raw
+  if (raw === 'new' || raw === 'quick') return raw
   if (!text(raw)) return null
   const colon = raw.indexOf(':')
   return colon > 0 && Object.hasOwn(DRAFT_KINDS, raw.slice(0, colon)) && filled(raw.slice(colon + 1)) ? (raw as DraftKey) : null

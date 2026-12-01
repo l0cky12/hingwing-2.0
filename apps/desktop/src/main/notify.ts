@@ -14,8 +14,8 @@ export interface NoticeButton {
 }
 
 export interface Notice {
-  /** `test`: the one Settings sends to try the desktop's notifications. */
-  readonly kind: NoticeKind | 'test'
+  /** `test`: the one Settings sends to try the desktop's notifications. `quick`: where a task sent from quick entry went. */
+  readonly kind: NoticeKind | 'test' | 'quick'
   /** Names what the notice is about, so it is shown once: a chat's request or turn, or a job's run. */
   readonly key: string
   /** The chat a click opens. null: Hermes names none, so a click only raises the window. */
@@ -327,11 +327,17 @@ export function desktopNotifier(Notification: typeof Electron.Notification, mute
 }
 
 export const NOTICE_PRESS = 'highwing-verify:press-notice'
+export const NOTICE_CLICK = 'highwing-verify:click-notice'
 export type PressNotice = (title: string, label: string) => void
 
-export function recordingNotifier(logFile: string): Notifier & { readonly press: PressNotice } {
+export function recordingNotifier(logFile: string): Notifier & { readonly press: PressNotice; click(title: string): void } {
   const newest = new Map<string, { readonly buttons: readonly NoticeButton[]; readonly on: NoticeHandlers }>()
   return {
+    click: title => {
+      const notice = newest.get(title)
+      if (notice === undefined) throw new Error(`main recorded no notification titled "${title}"`)
+      notice.on.click()
+    },
     press: (title, label) => {
       const notice = newest.get(title)
       if (notice === undefined) throw new Error(`main recorded no notification titled "${title}"`)
