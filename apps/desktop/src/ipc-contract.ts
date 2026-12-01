@@ -121,6 +121,27 @@ export type Accent = 'bot' | AvatarTone
 export type AccentCommand = { readonly do: 'setAccent'; readonly accent: Accent }
 export const isAccent = (raw: unknown): raw is Accent => raw === 'bot' || raw === 'ink' || BOT_TONES.some(tone => tone === raw)
 
+/** What holds the room beside the chat. It holds one at a time, so opening one closes the other. */
+export type Beside = 'panel' | 'preview' | 'screen'
+const BESIDES: readonly Beside[] = ['panel', 'preview', 'screen']
+/** How narrow and how wide the divider lets each one go, in px. */
+export const BESIDE_BOUNDS: { readonly [B in Beside]: { readonly min: number; readonly max: number } } = {
+  panel: { min: 300, max: 720 }, preview: { min: 300, max: 1600 }, screen: { min: 300, max: 1600 }
+}
+/** The width the user dragged each one to, in whole px. A missing one was never dragged, or was reset with a double-click. */
+export type BesideWidths = { readonly [B in Beside]?: number }
+/** `width` null: back to the default. */
+export type BesideWidthCommand = { readonly do: 'setBesideWidth'; readonly beside: Beside; readonly width: number | null }
+const isBeside = (raw: unknown): raw is Beside => BESIDES.includes(raw as Beside)
+const fitsBeside = (beside: Beside, width: unknown): width is number =>
+  Number.isSafeInteger(width) && (width as number) >= BESIDE_BOUNDS[beside].min && (width as number) <= BESIDE_BOUNDS[beside].max
+export const isBesideWidths = (raw: unknown): raw is BesideWidths =>
+  isObject(raw) && Object.entries(raw).every(([beside, width]) => isBeside(beside) && fitsBeside(beside, width))
+export function besideWidthsWith(held: BesideWidths, { beside, width }: Omit<BesideWidthCommand, 'do'>): BesideWidths {
+  const kept = Object.entries(held).filter(([at]) => at !== beside)
+  return Object.fromEntries(width === null ? kept : [...kept, [beside, width]]) as BesideWidths
+}
+
 /** How the bots column draws each bot: with its name and last message, or as its face alone. Owned by Electron main and kept on disk. */
 export type SidebarWidth = 'full' | 'compact'
 export type SidebarWidthCommand = { readonly do: 'setSidebarWidth'; readonly width: SidebarWidth }
@@ -288,7 +309,7 @@ export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId
 /** Opens the chat in its own window, or brings forward the window it already has. */
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | BesideWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' | 'readChatMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -299,7 +320,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readChatLibrary' } ? readonly LibraryItem[]
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `besideWidths`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -333,6 +354,7 @@ export interface AppTopics {
   readonly theme: Theme
   readonly accent: Accent
   readonly sidebarWidth: SidebarWidth
+  readonly besideWidths: BesideWidths
   readonly sendKey: SendKey
   readonly showWork: ShowWork
   readonly spellCheck: boolean
@@ -353,7 +375,7 @@ export interface AppTopics {
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, besideWidths: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -1141,6 +1163,7 @@ export const validators: Validators = {
   setTheme: raw => (isTheme(raw.theme) ? { do: 'setTheme', theme: raw.theme } : null),
   setAccent: raw => (isAccent(raw.accent) ? { do: 'setAccent', accent: raw.accent } : null),
   setSidebarWidth: raw => (isSidebarWidth(raw.width) ? { do: 'setSidebarWidth', width: raw.width } : null),
+  setBesideWidth: raw => (isBeside(raw.beside) && (raw.width === null || fitsBeside(raw.beside, raw.width)) ? { do: 'setBesideWidth', beside: raw.beside, width: raw.width } : null),
   setOnClose: raw => (isOnClose(raw.onClose) ? { do: 'setOnClose', onClose: raw.onClose } : null),
   setSendKey: raw => (isSendKey(raw.sendKey) ? { do: 'setSendKey', sendKey: raw.sendKey } : null),
   setShowWork: raw => (isShowWork(raw.showWork) ? { do: 'setShowWork', showWork: raw.showWork } : null),
