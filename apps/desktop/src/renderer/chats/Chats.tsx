@@ -1,8 +1,8 @@
-import { shownBot, type CommandOutcome, type ExportFormat, type OpenChat, type SessionId, type Sidebar } from '@highwing/hermes/domain'
+import { shownBot, type BotId, type CommandOutcome, type ExportFormat, type OpenChat, type SessionId, type Sidebar } from '@highwing/hermes/domain'
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { chatLink } from '../../chat-link'
-import type { Snoozes } from '../../ipc-contract'
+import type { Folds, Snoozes } from '../../ipc-contract'
 import { baseName } from '../chat/FilePath'
 import { useWakeAt } from '../chat/wake'
 import { ICON, Icon } from '../chrome/icons'
@@ -12,7 +12,7 @@ import { slotOf, sweepDrafts, useChatDrafts } from '../composer/drafts'
 import { RemoveDialog } from '../composer/RemoveDialog'
 import { run, useTopic } from '../store'
 import {
-  ACTION_LABELS, chatsOf, DRAFT, groupOf, nextWakeOf, sectionsOf, snoozeChoices, untilWords, type ChatGroup, type ChatRow, type RowAction, type SnoozeChoice, type SnoozeId
+  ACTION_LABELS, chatsOf, DRAFT, groupOf, nextWakeOf, sectionsOf, snoozeChoices, untilWords, type ChatGroup, type ChatRow, type RowAction, type SectionId, type SnoozeChoice, type SnoozeId
 } from './chat-list'
 
 const TICK_MS = 30_000
@@ -64,7 +64,8 @@ export function ChatsSidebar({ head, foot = null }: { readonly head: ReactNode; 
   const open = useTopic('open')
   return (
     <ChatsPanel
-      head={head} sidebar={useTopic('sidebar')} open={open} now={useNow(snoozes)} drafts={useChatDrafts()} snoozes={snoozes} live={useTopic('link')?.state === 'online'}
+      head={head} sidebar={useTopic('sidebar')} open={open} now={useNow(snoozes)} drafts={useChatDrafts()} snoozes={snoozes} folds={useTopic('folds')} live={useTopic('link')?.state === 'online'}
+      onFold={(bot, group, folded) => void run({ do: 'fold', bot: bot ?? '', group, folded })}
       onOpen={sessionId => void run({ do: 'open', ref: { kind: 'chat', sessionId } })}
       onPopOut={sessionId => void run({ do: 'popOut', sessionId, bot: shownBot(open) })}
       onRename={(sessionId, title) => run({ do: 'rename', sessionId, title })}
@@ -99,8 +100,11 @@ interface ChatsPanelProps extends RowActions {
   readonly now: number
   readonly drafts: ReadonlySet<SessionId>
   readonly snoozes: Snoozes
+  /** undefined until main has said which groups are folded. */
+  readonly folds: Folds | undefined
   readonly live: boolean
   readonly foot?: ReactNode
+  readonly onFold: (bot: BotId | null, group: SectionId, folded: boolean) => void
 }
 
 /** Where a row's word sent it: out of the list, or into a group. */
@@ -109,21 +113,27 @@ type Moved = 'gone' | ChatGroup
 /** The row whose menu is open, where it was in the list, and how far the list was scrolled. */
 interface OpenMenu { readonly id: SessionId; readonly opener: Opener; readonly at: number; readonly scrolled: number }
 
-export function ChatsPanel({ head, sidebar, open, now, drafts, snoozes, live, foot = null, ...actions }: ChatsPanelProps) {
+export function ChatsPanel({ head, sidebar, open, now, drafts, snoozes, folds, live, foot = null, onFold, ...actions }: ChatsPanelProps) {
   const ids = useId()
   const view = chatsOf(sidebar, open, now, drafts, snoozes)
   const [said, setSaid] = useState<{ readonly words: string } | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const [moved, setMoved] = useState<{ readonly id: SessionId; readonly at: number; readonly to: Moved } | null>(null)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
-  const sections = view.show === 'rows' ? sectionsOf(view) : []
+  const bot = shownBot(open)
+  const folded = new Set<SectionId>(folds?.[bot ?? ''] ?? [])
+  const sections = view.show === 'rows' ? sectionsOf(view, now, folded) : []
   const rows = sections.flatMap(section => section.rows)
+  const listed = view.show === 'rows' ? [...view.pinned, ...view.sessions, ...view.snoozed] : []
+  const current = listed.find(row => row.current)
   const moreOf = (id: SessionId) => list.current?.querySelectorAll('.chat-item')[rows.findIndex(row => row.id === id)]?.querySelector<HTMLElement>('.chat-more')
 
   useEffect(() => {
     if (moved === null) return
     const at = rows.findIndex(row => row.id === moved.id)
-    const arrived = moved.to === 'gone' ? at < 0 : rows[at]?.group === moved.to
+    const placed = listed.find(row => row.id === moved.id)
+    // A row that went into a folded group is not drawn, and has arrived all the same.
+    const arrived = moved.to === 'gone' ? placed === undefined : placed?.group === moved.to
     if (!arrived) return
     setMoved(null)
     // Focus on a button that left, or moved, falls to the page. Focus anywhere else is where the user went since.
@@ -149,6 +159,21 @@ export function ChatsPanel({ head, sidebar, open, now, drafts, snoozes, live, fo
     if (menu !== null && (!live || rows.findIndex(row => row.id === menu.id) !== menu.at)) closeMenu(holdsFocus())
   })
 
+  // A chat opened from elsewhere unfolds its group once, then scrolls into view. Folding it again after is the user's. It waits for the folds, since a list drawn before they arrive shows the group open.
+  const unfolded = useRef<SessionId | null>(null)
+  const scrolled = useRef<SessionId | null>(null)
+  useEffect(() => {
+    const section = sections.find(held => held.current)
+    if (folds === undefined || current === undefined || section === undefined) return
+    if (unfolded.current !== current.id) {
+      unfolded.current = current.id
+      if (section.folded) return onFold(bot, section.group, false)
+    }
+    if (section.folded || scrolled.current === current.id) return
+    scrolled.current = current.id
+    list.current?.querySelector('.chat-row[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  })
+
   useEffect(() => {
     if (said === null) return
     const id = setTimeout(() => setSaid(null), SAVED_MS)
@@ -165,8 +190,16 @@ export function ChatsPanel({ head, sidebar, open, now, drafts, snoozes, live, fo
       />
     )
   }
-  const drawn = sections.flatMap(({ group, heading, rows: held }) =>
-    heading === null ? held.map(item) : [<h3 key={`group:${group}`} className="chats-group">{heading}</h3>, ...held.map(item)])
+  const drawn = sections.flatMap(({ group, heading, count, folded: closed, current: holdsOpen, rows: held }) => [
+    <h3 key={`group:${group}`} className="chats-group">
+      <button type="button" className="chats-group-toggle" aria-expanded={!closed} aria-current={(closed && holdsOpen) || undefined} onClick={() => onFold(bot, group, !closed)}>
+        <span className="chats-group-chevron" aria-hidden="true">›</span>
+        {heading}
+        {closed && <span className="chats-group-count">{count}</span>}
+      </button>
+    </h3>,
+    ...held.map(item)
+  ])
   return (
     <nav className="chats" aria-label="Chats">
       <div className="chats-head">{head}</div>
@@ -312,7 +345,7 @@ function ChatItem({ row, ids, live, menuBy, onMenu, onMenuClose, onOpen, onPopOu
 
   const lines = (title: ReactNode) => (
     <>
-      <span className="chat-top">
+      <span className="chat-top" title={row.whenFull || undefined}>
         {title}
         <span className="chat-when" id={when}>{row.when}</span>
       </span>

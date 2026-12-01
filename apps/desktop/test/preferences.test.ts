@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { BotId, SessionId } from '@highwing/hermes/domain'
-import { ACCENT, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import { ACCENT, folded, FOLDS, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 import { expectMode } from './support/mode'
 
@@ -281,6 +281,39 @@ describe('the snoozes.json preference', () => {
     store.set({ ['s1' as SessionId]: 1_800_000_000_000 })
     await store.settled()
     expect((await preferenceStore(dir, SNOOZES)).get()).toEqual({ s1: 1_800_000_000_000 })
+  })
+})
+
+describe('the folds.json preference', () => {
+  it('reads the folds this build wrote, and none from a file holding one it cannot read', () => {
+    expect(readPreference(FOLDS, text({ version: 1, folds: { research: ['older', 'snoozed'], '': ['today'] } }))).toEqual({ research: ['older', 'snoozed'], '': ['today'] })
+    for (const folds of [{ research: ['last month'] }, { research: 'older' }, { research: [1] }, ['older'], null]) {
+      expect(readPreference(FOLDS, text({ version: 1, folds })), JSON.stringify(folds)).toEqual({})
+    }
+  })
+
+  it('starts with none, and the next launch starts with the folds kept', async () => {
+    const dir = emptyDir()
+    const store = await preferenceStore(dir, FOLDS)
+    expect(store.get()).toEqual({})
+    store.set({ research: ['older'] })
+    await store.settled()
+    expect((await preferenceStore(dir, FOLDS)).get()).toEqual({ research: ['older'] })
+  })
+})
+
+describe('a fold or an unfold', () => {
+  const held = { research: ['older'], '': ['today'] } as const
+
+  it('folds a group of one bot and leaves every other bot as it was', () => {
+    expect(folded(held, { bot: 'research', group: 'week', folded: true })).toEqual({ research: ['older', 'week'], '': ['today'] })
+    expect(folded(held, { bot: 'hermes', group: 'week', folded: true })).toEqual({ research: ['older'], '': ['today'], hermes: ['week'] })
+  })
+
+  it('folds a group twice as once, and drops a bot with nothing folded', () => {
+    expect(folded(held, { bot: 'research', group: 'older', folded: true })).toEqual(held)
+    expect(folded(held, { bot: 'research', group: 'older', folded: false })).toEqual({ '': ['today'] })
+    expect(folded(held, { bot: 'research', group: 'today', folded: false })).toEqual(held)
   })
 })
 

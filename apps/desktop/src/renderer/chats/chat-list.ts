@@ -1,5 +1,5 @@
 import { shownBot, shownChat, type BotId, type Bots, type OpenChat, type SessionId, type Sidebar, type SidebarRow } from '@highwing/hermes/domain'
-import type { Snoozes } from '../../ipc-contract'
+import type { FoldGroup, Snoozes } from '../../ipc-contract'
 
 export type ChatGroup = 'pinned' | 'sessions' | 'snoozed'
 
@@ -8,8 +8,12 @@ export interface ChatRow {
   /** The row's accessible name. Never blank. */
   readonly name: string
   readonly preview: string | null
-  /** When it was last used, as `agoOf` says it. Empty when Hermes did not say. */
+  /** When it was last used, as `whenOf` says it. Empty when Hermes did not say. */
   readonly when: string
+  /** The full date and time of `when`, for its tooltip. Empty when Hermes did not say. */
+  readonly whenFull: string
+  /** When it was last used, in epoch ms. null: Hermes did not say. */
+  readonly at: number | null
   /** What the chat is doing, or until when it is snoozed. null: neither, so the row shows its preview instead. */
   readonly doing: string | null
   readonly badge: SidebarRow['badge']
@@ -62,20 +66,48 @@ export type ChatsView =
   /** The chats the user pinned, every other awake one, then the snoozed ones. Each newest first. Never all empty. */
   | { readonly show: 'rows'; readonly pinned: readonly ChatRow[]; readonly sessions: readonly ChatRow[]; readonly snoozed: readonly ChatRow[] }
 
+/** What a list heading folds: the user's pinned chats, one span of days, or the snoozed ones. */
+export type SectionId = FoldGroup
+
 export interface ChatSection {
-  readonly group: ChatGroup
-  /** null: the list draws no headings, since every row is a session. */
-  readonly heading: string | null
+  readonly group: SectionId
+  readonly heading: string
+  /** How many chats the group holds, folded or not. */
+  readonly count: number
+  readonly folded: boolean
+  /** The open chat is in it, folded or not. */
+  readonly current: boolean
+  /** Empty while the group is folded. */
   readonly rows: readonly ChatRow[]
 }
 
-const GROUPS: readonly ChatGroup[] = ['pinned', 'sessions', 'snoozed']
-const HEADINGS: { readonly [G in ChatGroup]: string } = { pinned: 'Pinned', sessions: 'Sessions', snoozed: 'Snoozed' }
+/** The groups in the order they are drawn, each over the part of the view its rows come from. A group with `upTo` holds the sessions last used that many calendar days before today or fewer, and more than the group above. */
+const SECTIONS: readonly { readonly group: SectionId; readonly heading: string; readonly from: 'pinned' | 'sessions' | 'snoozed'; readonly upTo?: number }[] = [
+  { group: 'pinned', heading: 'Pinned', from: 'pinned' },
+  { group: 'today', heading: 'Today', from: 'sessions', upTo: 0 },
+  { group: 'yesterday', heading: 'Yesterday', from: 'sessions', upTo: 1 },
+  { group: 'week', heading: 'Previous 7 days', from: 'sessions', upTo: 7 },
+  { group: 'older', heading: 'Older', from: 'sessions', upTo: Infinity },
+  { group: 'snoozed', heading: 'Snoozed', from: 'snoozed' }
+]
+const NO_FOLDS: ReadonlySet<SectionId> = new Set()
 
-/** Each group that holds a row, in order, headed only while Pinned or Snoozed holds one. */
-export function sectionsOf(view: Extract<ChatsView, { show: 'rows' }>): readonly ChatSection[] {
-  const headed = view.pinned.length > 0 || view.snoozed.length > 0
-  return GROUPS.filter(group => view[group].length > 0).map(group => ({ group, heading: headed ? HEADINGS[group] : null, rows: view[group] }))
+/** A chat Hermes gave no time for is Older. A time a little ahead of this clock is Today. */
+const daysAgo = (at: number | null, now: number) => (at === null ? Infinity : dayNumber(new Date(now)) - dayNumber(new Date(at)))
+
+/**
+ * Each group that holds a row, in order: Pinned, the awake chats by the day they were last used, then Snoozed. Every group is headed.
+ * A group in `folded` keeps its count and draws no rows. A list that ignores folds passes none.
+ */
+export function sectionsOf(view: Extract<ChatsView, { show: 'rows' }>, now: number, folded: ReadonlySet<SectionId> = NO_FOLDS): readonly ChatSection[] {
+  const aged = view.sessions.map(row => ({ row, days: daysAgo(row.at, now) }))
+  let after = -Infinity
+  return SECTIONS.flatMap(({ group, heading, from, upTo }) => {
+    const rows = upTo === undefined ? view[from] : aged.filter(({ days }) => days > after && days <= upTo).map(({ row }) => row)
+    if (upTo !== undefined) after = upTo
+    const closed = folded.has(group)
+    return rows.length === 0 ? [] : [{ group, heading, count: rows.length, folded: closed, current: rows.some(row => row.current), rows: closed ? [] : rows }]
+  })
 }
 
 export const NO_CHATS = 'No chats yet.'
@@ -96,6 +128,18 @@ export function agoOf(at: number, now: number): string {
   if (since < DAY) return `${Math.floor(since / HOUR)}h`
   return `${Math.floor(since / DAY)}d`
 }
+
+/** A clock time today, "Yesterday", a short weekday within the last week, then a short date, with its year when it is not this one. In the system's locale unless `locale` says. */
+export function whenOf(at: number, now: number, locale?: string): string {
+  const days = daysAgo(at, now)
+  const [then, today] = [new Date(at), new Date(now)]
+  if (days <= 0) return then.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return then.toLocaleDateString(locale, { weekday: 'short' })
+  return then.toLocaleDateString(locale, then.getFullYear() === today.getFullYear() ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+export const fullWhenOf = (at: number, locale?: string): string => new Date(at).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' })
 
 export const DOING: { readonly [B in SidebarRow['badge']]: string | null } = { none: null, running: 'Working', asking: 'Waiting for your OK' }
 
@@ -118,7 +162,7 @@ export function chatsOf(sidebar: Sidebar | undefined, open: OpenChat | undefined
     const until = held !== undefined && held > now && !row.botChat && row.badge !== 'asking' ? held : null
     const pinned = pinnedByUser(row)
     return {
-      id: row.id, name: named(row.title), preview: row.preview, when: row.lastActiveAt === null ? '' : agoOf(row.lastActiveAt, now),
+      id: row.id, name: named(row.title), preview: row.preview, when: row.lastActiveAt === null ? '' : whenOf(row.lastActiveAt, now), whenFull: row.lastActiveAt === null ? '' : fullWhenOf(row.lastActiveAt), at: row.lastActiveAt,
       doing: DOING[row.badge] ?? (until === null ? null : `Snoozed until ${untilWords(until, now)}`), badge: row.badge, current: row.id === shown,
       showsDraft: row.id !== shown && drafts.has(row.id), pinned, group: groupOf(pinned, until !== null), menu: MENUS[kindOf(row, pinned, until !== null)]
     }
