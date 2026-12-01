@@ -16,6 +16,7 @@ import type { Installer } from './self-update'
 import type { UpdateChecker } from './updates'
 import type { LibraryOwner } from './library'
 import type { LinkCards } from './link-cards'
+import type { ChatLinks } from './links'
 import type { PluginCatalog } from './plugin-catalog'
 import type { DraftStore } from './drafts'
 import { openablePath, type Opener } from './files'
@@ -67,13 +68,14 @@ type Shown<T> = Pick<PreferenceStore<T>, 'get' | 'subscribe' | 'set'>
 export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly linkPreviews: Shown<boolean>; readonly followScreen: Shown<boolean>; readonly updateCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
 /** What main shows of its notices inside the window, and the test alert Settings sends. */
 export interface Alerts {
-  readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss'>
+  readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss' | 'add'>
   readonly cue: Pick<Feed<number>, 'get' | 'subscribe'>
   readonly chatCovered: { set(covered: boolean): void }
   test(): void
 }
 export type Updates = Pick<UpdateChecker, 'get' | 'subscribe' | 'check'> & Pick<Installer, 'install'>
-interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts; readonly updates: Updates }
+export type LinkAsks = Pick<ChatLinks, 'newChat' | 'take'>
+interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts; readonly updates: Updates; readonly links: LinkAsks }
 
 /** A Hermes topic is bound to the connection that is live when the window asks. A window that sees a new epoch asks again. */
 const onHermes = (source: (hermes: Hermes, topic: Topic) => Source) => ({ owner }: Owners, topic: Topic): Source =>
@@ -98,6 +100,7 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   sounds: ({ preferences }) => current(preferences.sounds),
   keyBindings: ({ preferences }) => current(preferences.keyBindings),
   toasts: ({ alerts }) => current(alerts.toasts),
+  newChat: ({ links }) => current(links.newChat),
   cue: ({ alerts }) => current(alerts.cue),
   onClose: ({ preferences }) => current(preferences.onClose),
   appearance: ({ preferences }) => current(preferences.appearance),
@@ -217,10 +220,11 @@ export function serveWindows(
   saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts, updates: Updates,
   chats: Pick<ChatWindows, 'open'>,
   previews: LinkCards,
-  clipboard: ImageClipboard
+  clipboard: ImageClipboard,
+  links: LinkAsks
 ): { dispose(): void } {
   const windows = new Map<number, Map<number, Served>>()
-  const owners: Owners = { owner, pane, preferences, intro, alerts, updates }
+  const owners: Owners = { owner, pane, preferences, intro, alerts, updates, links }
   const files = fileActions(opener, pane)
   const trusted = ({ senderFrame }: IpcEvent) => senderFrame !== null && senderFrame.parent === null && isAppUrl(senderFrame.url)
   const servedLive = (served: Served | undefined) => served !== undefined && served.servedBy === owner.hermes
@@ -329,6 +333,10 @@ export function serveWindows(
     }
     if (command.do === 'testNotice') {
       alerts.test()
+      return DONE
+    }
+    if (command.do === 'takeNewChat') {
+      if (links.take(command.id) && command.botMissing) alerts.toasts.add({ title: "That bot isn't on this Hermes.", body: '', opens: null })
       return DONE
     }
     if (command.do === 'dismissToast') {

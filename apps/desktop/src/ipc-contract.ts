@@ -6,6 +6,7 @@ import {
   type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenUse, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
 import { isAppearance, type Appearance } from './appearance'
+import type { NewChatLink } from './chat-link'
 import type { Intro } from './intro'
 
 /**
@@ -286,7 +287,12 @@ export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId
 /** Opens the chat in its own window, or brings forward the window it already has. */
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
+/** A `highwing://new` link's chat, held for the window until it takes it. `id` tells one link from the next. */
+export interface NewChatAsk extends NewChatLink { readonly id: number }
+/** The window took ask `id`. `botMissing`: the roster has no bot by the link's name, so main says so and nothing opens. */
+export type TakeNewChatCommand = { readonly do: 'takeNewChat'; readonly id: number; readonly botMissing: boolean }
+
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand | TakeNewChatCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -296,7 +302,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `newChat`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -341,6 +347,8 @@ export interface AppTopics {
   readonly sounds: Sounds
   /** The toasts on screen, oldest first. Main adds each and drops it after a few seconds. */
   readonly toasts: readonly Toast[]
+  /** The new chat a `highwing://new` link asks for, until the main window takes it. */
+  readonly newChat: NewChatAsk | null
   /** Goes up each time a turn finishes with sounds on. A window plays the completion cue when it rises. */
   readonly cue: number
   readonly keyBindings: KeyBindings
@@ -350,7 +358,7 @@ export interface AppTopics {
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, newChat: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -1150,6 +1158,7 @@ export const validators: Validators = {
   setNotice: raw => (isNoticeSwitch(raw.kind) && typeof raw.on === 'boolean' ? { do: 'setNotice', kind: raw.kind, on: raw.on } : null),
   testNotice: () => ({ do: 'testNotice' }),
   dismissToast: raw => (Number.isSafeInteger(raw.id) ? { do: 'dismissToast', id: raw.id as number } : null),
+  takeNewChat: raw => (Number.isSafeInteger(raw.id) && typeof raw.botMissing === 'boolean' ? { do: 'takeNewChat', id: raw.id as number, botMissing: raw.botMissing } : null),
   coverChat: raw => (typeof raw.covered === 'boolean' ? { do: 'coverChat', covered: raw.covered } : null),
   setSounds: raw => (isSoundsChange(raw.sounds) ? { do: 'setSounds', sounds: { ...(raw.sounds.muted === undefined ? {} : { muted: raw.sounds.muted }), ...(raw.sounds.cue === undefined ? {} : { cue: raw.sounds.cue }) } } : null),
   setKeyBindings: raw => (isKeyBindings(raw.keyBindings) ? { do: 'setKeyBindings', keyBindings: raw.keyBindings } : null),

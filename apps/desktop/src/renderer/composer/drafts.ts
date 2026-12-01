@@ -21,6 +21,8 @@ const saving = new Map<DraftKey, { readonly draft: Draft; readonly timer: Return
 let loose: Held = EMPTY
 /** Seeds asked for before main's drafts are read. A saved draft for the same chat wins over them. */
 let seeds: Draft[] | null = []
+/** Text to add to a draft once main's drafts are read, so it goes after a saved draft rather than replacing it. */
+let additions: (() => void)[] = []
 let chats: ReadonlySet<SessionId> = new Set()
 let newestByBot: ReadonlyMap<BotId, string> = new Map()
 const listeners = new Set<() => void>()
@@ -91,6 +93,9 @@ export async function startDrafts(): Promise<void> {
     const asked = seeds ?? []
     seeds = null
     asked.forEach(plant)
+    const added = additions
+    additions = []
+    added.forEach(add => add())
     changed()
   }
 }
@@ -121,6 +126,14 @@ export function carryToNewChat(bot: BotId | null, message: string) {
   const { quote, body } = quoteOf(message)
   const held = heldOf(slot)
   put(slot, { text: held.text === '' ? body : `${held.text}\n\n${body}`, quote: held.quote ?? quote }, 'now')
+}
+
+/** Puts a link's text in the new chat's draft, on a line after any text already there. */
+export function addToNewChat(bot: BotId | null, text: string) {
+  if (seeds !== null) return void additions.push(() => addToNewChat(bot, text))
+  const slot = { key: 'new', bot } as const
+  const held = heldOf(slot).text
+  put(slot, { text: held === '' ? text : `${held}\n${text}` }, 'now')
 }
 
 export const detach = (slot: DraftSlot, id: AttachmentId) => put(slot, { attachments: heldOf(slot).attachments.filter(held => held.id !== id) }, 'now')

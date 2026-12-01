@@ -710,6 +710,9 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .remove::backdrop { background: var(--scrim); }
 .remove p { margin: 0; line-height: 1.5; }
 .remove .remove-count { margin-bottom: 4px; font-weight: 700; }
+.remove.link-send { width: min(520px, calc(100% - 32px)); }
+.link-send .link-send-why { color: var(--graphite); }
+.link-send .link-send-text { margin-top: 12px; max-height: 40vh; overflow: auto; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .remove-choices, .form-choices { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .remove-choices button, .form-choices button { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--ink); background: transparent; color: var(--ink); }
 .remove-choices button.primary, .form-choices button.primary { background: var(--ink); color: var(--sheet); }

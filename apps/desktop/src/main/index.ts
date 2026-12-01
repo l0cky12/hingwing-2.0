@@ -222,7 +222,8 @@ app.whenReady().then(async () => {
     pluginCatalog(fixture ? fixtureCatalogDeps(fixture.header.pluginCatalog) : desktopCatalogDeps(net)), inline,
     { toasts, cue: cues, chatCovered, test: () => testNotice({ notifier, raise }) }, updates, chats,
     linkCards(desktopLinkCardDeps(net, fixture ? isLoopbackPage : isWebPage, linkPreviews.get)),
-    desktopImageClipboard({ clipboard, nativeImage, ClipboardItem })
+    desktopImageClipboard({ clipboard, nativeImage, ClipboardItem }),
+    links
   )
   const stopScreen = serveScreen(owner, ipcMain, isAppUrl)
   const stopNotices = notify(owner, intro.intro, {

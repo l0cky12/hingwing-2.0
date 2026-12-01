@@ -34,6 +34,7 @@ import { Settings } from './setup/Settings'
 import { Intro } from './setup/Intro'
 import { FirstRun, Saved } from './setup/Setup'
 import { Epoch, run, useTopic } from './store'
+import { NewChatLinks } from './NewChatLinks'
 
 const NO_CHAT = async () => ({ ok: false, refusal: { kind: 'rejected', message: 'There is no chat to send to.' } }) as const
 
@@ -253,6 +254,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
       {sheet !== null && <ShortcutSheet back={sheet.back} onClose={() => setSheet(null)} />}
       <ScreenPassword />
       <ScreenFollower />
+      <NewChatLinks />
     </>
   )
 }
