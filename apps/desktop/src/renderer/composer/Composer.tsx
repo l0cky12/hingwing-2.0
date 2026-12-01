@@ -1,4 +1,4 @@
-import { mentionedBots, quoteOf, slashLineOf, withQuote, type Attachment, type AttachmentId, type BotId, type BusyMode, type CommandOutcome, type PathMatch, type SessionId, type SlashCatalog } from '@highwing/hermes/domain'
+import { mentionedBots, quoteOf, slashLineOf, withQuote, type Attachment, type AttachmentId, type BotId, type BusyMode, type CommandOutcome, type PathMatch, type Quote, type SessionId, type SlashCatalog } from '@highwing/hermes/domain'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { MAX_ATTACHMENTS, type StageResult } from '../../ipc-contract'
 import { Avatar } from '../bots/Avatar'
@@ -146,6 +146,13 @@ const RELEASES: ReadonlySet<string> = new Set(['Control', 'Meta', 'Alt', 'Shift'
 
 const draggingFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true
 
+/** An edit's text and quote. They never go in the chat's draft, so the message typed there survives the edit. */
+interface Revision {
+  readonly text: string
+  readonly quote: Quote | null
+}
+const NOT_EDITING: Revision = { text: '', quote: null }
+
 export function Composer({ slot, bot: own = null, missing = false, group, inputRef, autoFocus, seed = '', sessionId = null, cwd = null, canSend, canAttach, hermes = null, showStop, onSend, onStop, onInput, planFor = IDLE_ALWAYS, busy = 'queue', editing = null, onCancelEdit, above, onEscape, stack, start, end, children }: ComposerProps) {
   const catalog = useTopic('slash') ?? NO_CATALOG
   const roster = useTopic('bots')
@@ -155,7 +162,9 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
   const dictateKeys = useChord('dictate')
   const relay = useTopic('relay')
   const ownBot = own === null ? null : botIn(roster, own)
-  const draft = useDraft(slot)
+  const saved = useDraft(slot)
+  const [revision, setRevision] = useState(NOT_EDITING)
+  const draft = editing === null ? saved : revision.text
   const [caret, setCaret] = useState(0)
   const [focused, setFocused] = useState(false)
   const files = usePathFiles(sessionId, focused ? mentionWord(draft, caret) : null)
@@ -165,7 +174,7 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
   )
   const attachments = useAttachments(slot)
   const draftQuote = useQuote(slot)
-  const quote = group === undefined ? draftQuote : null
+  const quote = group !== undefined ? null : editing === null ? draftQuote : revision.quote
   const [attachRefusals, setAttachRefusals] = useState<readonly string[]>([])
   const [dragging, setDragging] = useState(false)
   const staging = useStaging(slot)
@@ -231,8 +240,7 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
     if (editing === null) return
     const { quote, body } = quoteOf(editing.text)
     caretTo.current = body.length
-    writeDraft(slot, body)
-    quoteInto(slot, quote)
+    setRevision({ text: body, quote })
     setCaret(body.length)
     setRefusal(null)
     setConfirming(false)
@@ -319,12 +327,14 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
   }
 
   const unquote = () => {
-    quoteInto(slot, null)
+    if (editing === null) quoteInto(slot, null)
+    else setRevision(current => ({ ...current, quote: null }))
     box.current?.focus()
   }
 
   const edit = (next: string, at: number) => {
-    writeDraft(slot, next)
+    if (editing === null) writeDraft(slot, next)
+    else setRevision(current => ({ ...current, text: next }))
     setCaret(at)
     setActive(0)
     setDismissed(null)
@@ -345,8 +355,6 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
   }
 
   const cancelEdit = () => {
-    writeDraft(slot, '')
-    quoteInto(slot, null)
     setConfirming(false)
     onCancelEdit?.()
     box.current?.focus()
@@ -376,7 +384,7 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
     }
     setOutput(outcome.value)
     setAttachRefusals([])
-    draftSent(slot, text, new Set(sent), sentQuote)
+    if (editing === null) draftSent(slot, text, new Set(sent), sentQuote)
   }
 
   const onMenuKey = (event: KeyboardEvent<HTMLTextAreaElement>, open: Extract<Menu, { open: true }>): boolean => {
