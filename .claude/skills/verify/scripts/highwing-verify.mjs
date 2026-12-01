@@ -1678,6 +1678,16 @@ async function serveReleaseFeed(reply) {
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' }
 
+/** The path as a person wrote it, or null for an escape that is malformed or decodes to a control character, which no Location header can carry. */
+function decoded(asked) {
+  try {
+    const path = decodeURIComponent(asked)
+    return /[\u0000-\u001f\u007f]/.test(path) ? null : path
+  } catch {
+    return null
+  }
+}
+
 function serve(dir) {
   const root = resolve(process.cwd(), dir)
   if (!existsSync(root) || !statSync(root).isDirectory()) fail(`--serve needs a folder, and ${root} is not one`)
@@ -1685,8 +1695,9 @@ function serve(dir) {
   const server = createServer((request, response) => {
     const asked = new URL(request.url ?? '/', 'http://x').pathname
     served.push(asked)
-    if (asked.startsWith('/to/')) return void response.writeHead(302, { location: decodeURIComponent(asked.slice('/to/'.length)) }).end()
-    const path = decodeURIComponent(asked)
+    const path = decoded(asked)
+    if (path === null) return void response.writeHead(400).end()
+    if (asked.startsWith('/to/')) return void response.writeHead(302, { location: path.slice('/to/'.length) }).end()
     const file = join(root, path.endsWith('/') ? `${path}index.html` : path)
     if (!file.startsWith(`${root}${sep}`) || !existsSync(file) || !statSync(file).isFile()) return void response.writeHead(404).end()
     response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file))
