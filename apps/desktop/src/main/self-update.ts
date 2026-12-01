@@ -2,15 +2,28 @@ import type { Feed } from '@highwing/hermes'
 import type { Release, UpdateStatus } from '../ipc-contract'
 import { feed } from './connection'
 
+export interface Cancellation {
+  cancel(): void
+}
+
 /** The part of electron-updater's `autoUpdater` this uses, so a test drives it with a plain object. */
-export interface Updater {
+export interface Updater<Token extends Cancellation = Cancellation> {
   autoDownload: boolean
   autoInstallOnAppQuit: boolean
   allowPrerelease: boolean
   checkForUpdates(): Promise<{ readonly isUpdateAvailable: boolean; readonly updateInfo: { readonly version: string } } | null>
-  downloadUpdate(): Promise<unknown>
+  downloadUpdate(cancellation: Token): Promise<unknown>
+  on(event: 'download-progress', listener: () => void): unknown
   install(isSilent: boolean, isForceRunAfter: boolean): boolean
 }
+
+export interface LoadedUpdater<Token extends Cancellation> {
+  readonly updater: Updater<Token>
+  cancellation(): Token
+}
+
+/** electron-updater's own request timeout, which it arms on a `socket` event that Electron's requests never emit. */
+export const STALL_MS = 60_000
 
 /** The installer for the release the update check found: being fetched, failed, or on disk and installing when Highwing quits. */
 export type Download =
@@ -47,23 +60,47 @@ const fetching = (download: Download): string | null => (download.state === 'run
 /**
  * Downloads each release `checker` finds, one download at a time, and installs a release only while the update shows it
  * `ready`: when Highwing quits, or at Restart to update. The checker alone decides when to look and whether the switch
- * is on. `load` runs once, when the first release turns up. `quit` quits Highwing the way a user does.
+ * is on. `quit` quits Highwing the way a user does.
  */
-export function installUpdates(load: () => Promise<Updater>, checker: Feed<UpdateStatus>, enabled: Pick<Feed<boolean>, 'get' | 'subscribe'>, quit: () => void): Installer {
+export function installUpdates<Token extends Cancellation>(newUpdater: () => Promise<LoadedUpdater<Token>>, checker: Feed<UpdateStatus>, enabled: Pick<Feed<boolean>, 'get' | 'subscribe'>, quit: () => void): Installer {
   let download = NONE
-  let loaded: Updater | null = null
-  let loading: Promise<Updater> | null = null
+  let loaded: Updater<Token> | null = null
+  let loading: Promise<LoadedUpdater<Token>> | null = null
+  let heard = () => {}
   let restart = false
   let heldForQuit: string | null | undefined
   // electron-updater hands a second download the first one's promise, so a newer release waits for the older to end.
   let queue: Promise<unknown> = Promise.resolve()
   // electron-updater's own install on quit would run an installer the update no longer shows as ready.
-  const updater = () => (loading ??= load().then(found => {
-    found.autoDownload = false
-    found.autoInstallOnAppQuit = false
-    found.allowPrerelease = false
-    return (loaded = found)
+  const updater = () => (loading ??= newUpdater().then(found => {
+    const { updater: fresh } = found
+    fresh.autoDownload = false
+    fresh.autoInstallOnAppQuit = false
+    fresh.allowPrerelease = false
+    fresh.on('download-progress', () => heard())
+    loaded = fresh
+    return found
   }))
+  const failIfQuiet = <T>(step: Promise<T>, stall: () => void) => new Promise<T>((resolve, reject) => {
+    let done = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = () => {
+      done = true
+      clearTimeout(timer)
+    }
+    const arm = () => {
+      if (done) return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        finish()
+        stall()
+        reject(new Error('The updater stalled'))
+      }, STALL_MS)
+    }
+    heard = arm
+    arm()
+    step.then(value => { finish(); resolve(value) }, (error: unknown) => { finish(); reject(error) })
+  })
   const status = feed(checker.get())
   const settle = (next: Download) => {
     download = next
@@ -76,10 +113,13 @@ export function installUpdates(load: () => Promise<Updater>, checker: Feed<Updat
     settle(asked)
     const get = async () => {
       if (download !== asked) return false
-      const ready = await updater()
-      const found = await ready.checkForUpdates()
+      const { updater: ready, cancellation } = await updater()
+      // electron-updater can't cancel a check and hands a stalled one to every later check, so a new updater checks next time.
+      const found = await failIfQuiet(ready.checkForUpdates(), () => { loading = null })
       if (download !== asked || found?.isUpdateAvailable !== true || found.updateInfo.version !== release.version) return false
-      await ready.downloadUpdate()
+      const token = cancellation()
+      // Cancelled, not abandoned, so the next download is not handed this one's promise.
+      await failIfQuiet(ready.downloadUpdate(token), () => token.cancel())
       return true
     }
     const end = (ok: boolean) => {
