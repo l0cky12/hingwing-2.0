@@ -101,7 +101,6 @@ interface ChatsPanelProps extends RowActions {
   readonly snoozes: Snoozes
   readonly live: boolean
   readonly foot?: ReactNode
-  /** Drawn in a column of no width. Nothing in it can take focus or be read out. */
   readonly hidden?: boolean
 }
 

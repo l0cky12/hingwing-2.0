@@ -7,7 +7,7 @@ import { epochOf, type Accent, type Mode, type SidebarWidth, type Theme } from '
 import { BotPicker } from './bots/BotPicker'
 import { BotsSidebar } from './bots/Bots'
 import { useRetryPicturesOnceOnline } from './bots/pictures'
-import { HideChatListButton, useChatListHidden, useChatListKey } from './chats/ChatListToggle'
+import { HideChatListButton, useChatListFocus, useChatListHidden, useChatListKey } from './chats/ChatListToggle'
 import { ChatsSidebar, DraftSweep } from './chats/Chats'
 import { Chat } from './chat/Chat'
 import { TypesetMath } from './chat/text'
@@ -232,6 +232,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
   const compact = mode === 'bots' && width === 'compact'
   const listHidden = useChatListHidden(mode)
   useChatListKey(mode, listHidden, root)
+  useChatListFocus(mode, listHidden, root)
   // Settings floats over the window, which stays mounted and inert, so the chat keeps its scroll and draft.
   // The sheet sits outside the window because Ctrl+/ can open it over Settings, and a dialog in an inert window is inert.
   return (

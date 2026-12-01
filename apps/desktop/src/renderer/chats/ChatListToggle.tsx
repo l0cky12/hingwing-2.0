@@ -9,24 +9,17 @@ const PanelIcon = () => <svg {...ICON}><rect x="3" y="4" width="18" height="16" 
 
 const setList = (list: ChatList) => void run({ do: 'setChatList', list })
 
-/** True only in chat mode, which is the only mode that has a chat list to hide. */
 export function useChatListHidden(mode: Mode): boolean {
   const list = useTopic('chatList')
   return mode === 'chats' && list === 'hidden'
 }
 
-/** The column is drawn, so pressing the key shows or hides something. It is not under 680 px or beside a page, where the layout leaves it out. */
+/** Under 680 px or beside a page the layout leaves the column out, so the key has nothing to show or hide. */
 const listDrawn = () => document.querySelector('.chats')?.checkVisibility() === true
 
 const lost = (element: Element | null) => element === null || element === document.body || element.closest('[inert]') !== null
 
-/**
- * Ctrl+B in chat mode, and the focus after the list hides or shows by any means. A click on a button that then leaves the page and a
- * key pressed with focus in the list both drop focus, so focus goes to the button that takes the other part. A key pressed with focus
- * elsewhere keeps it, except that showing the list moves it to the open chat's row.
- */
 export function useChatListKey(mode: Mode, hidden: boolean, root: RefObject<HTMLElement | null>) {
-  const first = useRef(true)
   useEffect(() => {
     if (mode !== 'chats') return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -37,6 +30,14 @@ export function useChatListKey(mode: Mode, hidden: boolean, root: RefObject<HTML
     globalThis.addEventListener('keydown', onKeyDown)
     return () => globalThis.removeEventListener('keydown', onKeyDown)
   }, [mode, hidden, root])
+}
+
+/**
+ * A click on a button that then leaves the page and a key pressed with focus in the list both drop focus, so focus goes to the button
+ * that takes the other part. A key pressed with focus elsewhere keeps it, except that showing the list moves it to the open chat's row.
+ */
+export function useChatListFocus(mode: Mode, hidden: boolean, root: RefObject<HTMLElement | null>) {
+  const first = useRef(true)
   useLayoutEffect(() => {
     if (first.current) {
       first.current = false
