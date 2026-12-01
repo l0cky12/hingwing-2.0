@@ -655,6 +655,14 @@ button.reaction:hover:not(:disabled) { border-color: var(--signal); }
 .tip.lost .glyph { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--graphite); }
 .tip.error, .tip.interrupted { color: var(--brick); }
 .tip.error .glyph, .tip.interrupted .glyph { background: var(--brick); }
+.thread > .tip:has(+ .end-detail)::after { bottom: auto; height: 18px; }
+.thread > .end-detail { margin: calc(-1 * var(--gap)) 0 0; max-width: var(--measure); color: var(--graphite); }
+.thread > .end-detail::after { content: none; }
+.end-detail, .end-detail > p { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.end-detail > p { margin: 4px 0 0; }
+.end-details { padding: 0 2px; border: 0; border-radius: var(--radius-xs); background: none; color: var(--graphite); font: 400 var(--text-sm) var(--sans); }
+.end-details .chev { display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); }
+.end-details[aria-expanded="true"] .chev { transform: rotate(45deg); }
 .err { color: var(--brick); margin: 4px 0; }
 
 @keyframes halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--signal) 45%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }

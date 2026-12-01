@@ -36,7 +36,7 @@ describe("a routine's past run in the thread", () => {
   })
 
   it('shows no way to start a new chat from a message the job refused', () => {
-    const refused = turn({ end: { kind: 'failed', words: 'This chat runs a scheduled job, so your message was not run.', remedy: 'newChat' } })
+    const refused = turn({ end: { kind: 'failed', words: 'This chat runs a scheduled job, so your message was not run.', detail: null, remedy: 'newChat' } })
     expect(draw(false, { turn: refused })).toContain('Start a new chat')
     expect(draw(true, { turn: refused })).not.toContain('Start a new chat')
   })

@@ -137,6 +137,7 @@ function fields(view: ThreadView, changing: Changing, beside: Beside): Field[] {
     }
     const { end } = turn
     if (end.kind === 'paused' || end.kind === 'failed' || end.kind === 'stopped' || end.kind === 'lost') add(turn.key, 'end', end.words)
+    if (end.kind === 'failed' && end.detail !== null) add(turn.key, 'detail', end.detail.text, end.detail.folds ? [fieldId(turn.key, 'detail')] : [])
     besideFields(beside.after.get(turn.key))
   }
   besideFields(beside.last)

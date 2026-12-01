@@ -131,7 +131,8 @@ export type ThreadNode =
  *   neither does a paused end. After you answer, the count still runs from the turn's start.
  * - `paused`: the turn was running when the link dropped. Graphite, no pulse, says so.
  * - `done`: graphite check ring, `words` for screen readers only.
- * - `failed` and `stopped`: brick, with words.
+ * - `failed` and `stopped`: brick, with words. A failed end with a `detail` shows Hermes's own text under them,
+ *   folded behind Details when it `folds`.
  * - `lost`: graphite, no check ring, with words. How the turn ended is unknown, so nothing on screen
  *   claims it succeeded.
  * - `none`: no mark. What Hermes said between two turns is not a run of the agent.
@@ -142,7 +143,7 @@ export type ThreadEnd =
   | { readonly kind: 'tip'; readonly words: Phrase; readonly elapsed: string | null }
   | { readonly kind: 'paused'; readonly words: string }
   | { readonly kind: 'done'; readonly words: string }
-  | { readonly kind: 'failed'; readonly words: string; readonly remedy: FailureRemedy | null }
+  | { readonly kind: 'failed'; readonly words: string; readonly detail: FailureDetail | null; readonly remedy: FailureRemedy | null }
   | { readonly kind: 'stopped'; readonly words: string }
   | { readonly kind: 'lost'; readonly words: string }
   | { readonly kind: 'none' }
@@ -972,7 +973,7 @@ const NO_END: ThreadEnd = { kind: 'none' }
 function settledEnd(outcome: Outcome): ThreadEnd {
   switch (outcome.kind) {
     case 'complete': return { kind: 'done', words: 'Done' }
-    case 'failed': return { kind: 'failed', words: failureWords(outcome), remedy: outcome.code !== null && Object.hasOwn(FAILURE_REMEDIES, outcome.code) ? FAILURE_REMEDIES[outcome.code]! : null }
+    case 'failed': return failedEnd(outcome)
     case 'stopped': return { kind: 'stopped', words: 'Stopped' }
     case 'lost': return { kind: 'lost', words: LOST_WORDS }
     case 'interlude': return NO_END
@@ -1003,9 +1004,30 @@ const FAILURE_REMEDIES: { readonly [code: string]: FailureRemedy } = {
   cron_session_read_only: 'newChat'
 }
 
-export function failureWords(outcome: Extract<Outcome, { kind: 'failed' }>): string {
-  return (outcome.code !== null ? FAILURE_WORDS[outcome.code] : undefined) ?? outcome.message
+/** Hermes's own text for a failure, shown under the words that replaced it. `folds`: it sits behind Details until opened. */
+export interface FailureDetail { readonly text: string; readonly folds: boolean }
+
+const NO_REASON = 'Hermes said the turn failed and gave no reason.'
+const FOLD_AT = 160
+
+const known = <T>(table: { readonly [code: string]: T }, code: string | null): T | null =>
+  code !== null && Object.hasOwn(table, code) ? table[code]! : null
+
+const plain = (text: string) => text.replace(/\s+/g, ' ').replace(/[.\s]+$/, '').toLowerCase()
+
+/** The code is advisory (agent/error_surface.py:11-12), so a known code's words never hide what Hermes said. */
+function failedEnd(outcome: Extract<Outcome, { kind: 'failed' }>): ThreadEnd {
+  const said = outcome.message
+  const words = known(FAILURE_WORDS, outcome.code)
+  const remedy = known(FAILURE_REMEDIES, outcome.code)
+  if (words === null) return { kind: 'failed', words: said || NO_REASON, detail: null, remedy }
+  const detail = said === '' || plain(said) === plain(words) ? null : { text: said, folds: said.length > FOLD_AT || said.includes('\n') }
+  return { kind: 'failed', words, detail, remedy }
 }
+
+/** What a failed turn says in one line, in Hermes's own words where it gave any. */
+export const failureText = (outcome: Extract<Outcome, { kind: 'failed' }>): string =>
+  outcome.message || (known(FAILURE_WORDS, outcome.code) ?? NO_REASON)
 
 const END_GLYPH = { done: '✓', failed: '✗', stopped: '⊘', lost: '~', paused: '◌' } as const
 

@@ -1,5 +1,5 @@
 import { quoteOf, versionLabel, type Bot, type ChatVersions, type Landing, type PromptId, type PromptReply, type Quote, type Relay, type Told, type TurnId, type Version, type Versions } from '@highwing/hermes/domain'
-import { fieldId, findInThread, multiReply, type BesideRow, type Changing, type FindMatch, type PendingRow, type PromptButton, type PromptCard, type ThreadEnd, type ThreadNode, type ThreadView, type TurnView } from '@highwing/thread'
+import { fieldId, findInThread, multiReply, type BesideRow, type Changing, type FailureDetail, type FindMatch, type PendingRow, type PromptButton, type PromptCard, type ThreadEnd, type ThreadNode, type ThreadView, type TurnView } from '@highwing/thread'
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Avatar, BotFace, useDecodedPicture } from '../bots/Avatar'
 import { SentAttachments } from './Attachments'
@@ -300,6 +300,19 @@ const STAND_IN = { name: 'Hermes', tone: 'slate' } as const satisfies Pick<Bot, 
 
 const PET_PICTURE_SIDE = 44
 
+function FailureText({ turnKey, detail, open, onToggle }: { readonly turnKey: string; readonly detail: FailureDetail } & Pick<TurnProps, 'open' | 'onToggle'>) {
+  const key = fieldId(turnKey, 'detail')
+  const body = useId()
+  if (!detail.folds) return <p className="end-detail" data-find={key}>{detail.text}</p>
+  const shown = isOpen(open, key, false)
+  return (
+    <div className="end-detail">
+      <button type="button" className="end-details" aria-expanded={shown} aria-controls={body} onClick={() => onToggle(key)}>Details<span className="chev" aria-hidden="true" /></button>
+      <p id={body} hidden={!shown} data-find={key}>{detail.text}</p>
+    </div>
+  )
+}
+
 function End({ turnKey, end, started, showWork }: { readonly turnKey: string; readonly end: ThreadEnd; readonly started: boolean; readonly showWork: ShowWork }) {
   const bot = useContext(ChatBotContext)
   const pet = end.kind === 'tip' && showWork === 'replies'
@@ -403,6 +416,7 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
           <Node key={node.key} node={node} endTone={end.kind === 'at' && end.nodeKey === node.key ? end.tone : null} elapsed={end.kind === 'at' && end.tone === 'live' && end.nodeKey === node.key ? end.elapsed : null} open={open} onToggle={onToggle} onAnswer={onAnswer} onAskAgain={onAskAgain} helpers={helpers} />
         ))}
         <End turnKey={turn.key} end={end} started={turn.nodes.length > 0} showWork={showWork} />
+        {end.kind === 'failed' && end.detail !== null && <FailureText turnKey={turn.key} detail={end.detail} open={open} onToggle={onToggle} />}
       </div>
       <Pages pages={turn.pages} />
       {turn.tokens !== null && <p className="used">{turn.tokens}</p>}

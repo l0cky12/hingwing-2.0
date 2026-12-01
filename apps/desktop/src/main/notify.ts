@@ -1,6 +1,6 @@
 import type { Feed, Hermes } from '@highwing/hermes'
 import { homeBotOf, shownChat, statusIn, type BotId, type Command, type HermesRequest, type Job, type PromptId, type PromptItem, type Session, type SessionId, type SettledTurn } from '@highwing/hermes/domain'
-import { failureWords } from '@highwing/thread'
+import { failureText } from '@highwing/thread'
 import { appendFile } from 'node:fs/promises'
 import type { Cue, NoticeKind, Notices, Sounds, Toast } from '../ipc-contract'
 import { introInFront, type Intro } from '../intro'
@@ -78,7 +78,7 @@ const replyOf = (turn: SettledTurn): string => {
 const endOf = (turn: SettledTurn): Pick<News, 'kind' | 'title' | 'body'> | null => {
   switch (turn.outcome.kind) {
     case 'failed':
-      return { kind: 'failed', title: 'Turn failed', body: failureWords(turn.outcome) }
+      return { kind: 'failed', title: 'Turn failed', body: clipped(failureText(turn.outcome).replace(/\s+/g, ' ')) }
     // Hermes Desktop says a stopped turn finished too: both end in its `message.complete`.
     case 'complete':
     case 'stopped':

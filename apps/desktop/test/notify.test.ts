@@ -93,12 +93,18 @@ describe('noticeOf', () => {
     expect(noticeOf(running, silent)).toMatchObject({ title: 'Hermes finished', body: 'Message complete.' })
   })
 
-  it('says the turn failed in the words the thread shows', () => {
-    const failed = (code: string | null) => endingAs({ kind: 'failed', message: 'HTTP 401 from provider', code, retryable: false })
-    expect(noticeOf(running, failed('auth_permanent'))).toMatchObject({
-      kind: 'failed', title: 'Turn failed', body: "Hermes couldn't sign in to its model provider. Check the provider's key or sign-in in Hermes."
-    })
-    expect(noticeOf(running, failed(null))).toMatchObject({ title: 'Turn failed', body: 'HTTP 401 from provider' })
+  it('says the turn failed in Hermes\'s own words, in one notification', () => {
+    const failed = (message: string, code: string | null) => endingAs({ kind: 'failed', message, code, retryable: false })
+    expect(noticeOf(running, failed('No module named anthropic', 'auth_permanent'))).toMatchObject({ kind: 'failed', title: 'Turn failed', body: 'No module named anthropic' })
+    expect(noticeOf(running, failed('HTTP 401 from provider', null))).toMatchObject({ title: 'Turn failed', body: 'HTTP 401 from provider' })
+    expect(noticeOf(running, failed('x'.repeat(500), 'auth_permanent'))!.body).toHaveLength(140)
+    expect(noticeOf(running, failed('No module named anthropic.\nInstall it:\n  uv pip install anthropic', 'auth_permanent'))!.body).toBe('No module named anthropic. Install it: uv pip install anthropic')
+  })
+
+  it('says the code\'s words when Hermes gave no text', () => {
+    const failed = (code: string | null) => endingAs({ kind: 'failed', message: '', code, retryable: false })
+    expect(noticeOf(running, failed('auth_permanent'))).toMatchObject({ body: "Hermes couldn't sign in to its model provider. Check the provider's key or sign-in in Hermes." })
+    expect(noticeOf(running, failed(null))).toMatchObject({ body: 'Hermes said the turn failed and gave no reason.' })
   })
 
   it('says Hermes finished for a stopped turn, as Hermes Desktop does', () => {

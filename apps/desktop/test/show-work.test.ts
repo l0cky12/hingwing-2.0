@@ -60,7 +60,7 @@ describe('shownWork', () => {
     expect(shownWork(mixed, 'replies').turns[0]).toBe(plain.turns[0])
   })
 
-  it.each([DONE, { kind: 'stopped', words: 'Stopped' }, { kind: 'failed', words: 'It broke', remedy: null }] as const)('under replies keeps only the prose after the last hidden row of a turn that ends %j', end => {
+  it.each([DONE, { kind: 'stopped', words: 'Stopped' }, { kind: 'failed', words: 'It broke', detail: null, remedy: null }] as const)('under replies keeps only the prose after the last hidden row of a turn that ends %j', end => {
     const shown = shownWork(view(story(end)), 'replies')
     expect(shownSaid(shown)).toEqual(['Done, the file is fixed.'])
     expect(kindsOf(shown)).toEqual(['prompt', 'prose', 'notice'])
