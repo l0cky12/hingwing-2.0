@@ -907,6 +907,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 /* The plan's head shares its row with Hide. The entry in progress takes the room left and is cut with an ellipsis, so the line stays one row. */
 .plan-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
 .plan-line > .head { flex: 1 1 0; min-width: 0; width: auto; align-items: center; }
+.plan-line .title { flex: none; }
 .plan-line-bar { flex: none; width: 56px; height: 4px; overflow: hidden; border-radius: var(--radius-pill); background: var(--rule); }
 .plan-line-bar > span { display: block; height: 100%; background: var(--graphite); }
 .plan-line.live .plan-line-bar > span, .plan-line.live .items .doing > .item .box { background: var(--signal); }

@@ -12,6 +12,7 @@ When Hermes hands work to a helper, keeps a to-do list, or reasons before it ans
 - `helper-stop` sends `subagent.interrupt` for that helper alone, reads "Stopping" and is disabled until Hermes ends the helper, which then reads "Stopped" with no button.
 - `helper-stop-refused` shows Hermes's "no longer running that helper" in the refusal line under the composer and gives the button back.
 - `plan-reopened` shows the plan Hermes keeps in the newest turn that called the todo tool, right after that call, when the chat is read again.
+- `plan-line` pins the newest plan as one row in the status stack above the message box: "Plan", a progress bar, "N of M" and the entry in progress. Pressing it opens the entries, pressing again closes it, and Hide removes it until Hermes sends a plan with other entries. A finished plan leaves one minute after its turn settles, and a finished plan read again shows no line.
 
 ## How to get to it (user POV)
 
@@ -39,6 +40,13 @@ Preconditions:
   - `helper-stopped.aria.txt` holds the helper button ending `Stopped 2.9 s` and no Stop button. `gateway-calls.jsonl` holds one `subagent.interrupt` with `session_id` and `subagent_id` only.
 - **A stop Hermes refuses.** Run `$H run --fixture fixtures/stop-helper-gone.jsonl --timeout 30000 --run helper-stop-refused wait live type "Message Hermes" @request click button Send see "du -sh /tmp/highwing-backup-work/backups + 1 command" click button "Stop helper" see "Hermes is no longer running that helper." enabled button "Stop helper" shot stop-refused called subagent.interrupt '{"subagent_id":"sa-0-13199361"}' 1 gone button "Stop helper" wait settled shot settled quiet`. `stop-refused.png` shows the words in brick under the composer and the Stop button back. The helper then completes as recorded, about 2 s later, and its button goes.
 - **The plan after the chat is read again.** Run `$H run --fixture fixtures/delegate-reopened.jsonl --timeout 30000 --run plan-reopened wait live said "The nightly backup died" count button "/^Plan/" 1 shot reopened click button "Plan 3 of 3 done" count list "Plan" 1 shot plan-open quiet`. `plan-open.aria.txt` holds one `button "Plan 3 of 3 done" [expanded]`, after the second request (the helper's completion notice) and right after that turn's `button "Used tool_call"`, over a `list "Plan"` of three entries, each ending `done`. The first turn has no plan.
+- **The plan line.** Run `$H run --fixture fixtures/delegate.jsonl --chat-only --timeout 60000 --video --run plan-line wait live type "Message Hermes" @request click button Send click button "/^Plan \d of 3 [A-Z]/" shot line-open count list "Plan entries" 1 press Enter shot line-closed count list "Plan entries" 0 click button "/^Plan \d of 3 [A-Z]/" wait settled shot settled-open click button "Hide plan" count button "Hide plan" 0 shot hidden quiet`.
+  - `line-open.aria.txt` holds, in `region "Working beside the chat"`, `button "Plan 0 of 3 Read cron.txt and backup.log for the failure" [expanded]`, `button "Hide plan"` and a `list "Plan entries"` of three items ending `in progress`, `to do` and `to do`. The `[A-Z]` in the click keeps it off the thread node's `button "Plan 0 of 3 done"`.
+  - `line-closed.aria.txt` has the same button without `[expanded]` and no list. The Enter pressed on the focused button closes it, so the line works by keyboard.
+  - `settled-open.aria.txt` follows the plan on: `button "Plan 1 of 3 Delegate space check: du -sh backups and df -h ."` over entries ending `done`, `in progress` and `to do`.
+  - `hidden.aria.txt` has no `Hide plan` button, and the thread's plan node is unchanged.
+- **The plan line at 860 px, dark, and in forced colors.** Run the same steps with `--size 860x860 --theme dark`, then with `--size 860x860 --forced-colors`, ending at `shot narrow-closed`. The line stays one row: "Plan" and "Hide" keep their words and the entry in progress ends in an ellipsis. In forced colors the bar is a CanvasText outline with a CanvasText fill.
+- **A finished plan read again shows no line.** Run `$H run --fixture fixtures/delegate-reopened.jsonl --timeout 30000 --run plan-line-reopened wait live said "The nightly backup died" count button "/^Plan/" 1 count region "Working beside the chat" 0 shot reopened quiet`.
 
 ## Gotchas
 
