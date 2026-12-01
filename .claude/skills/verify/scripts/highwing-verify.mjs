@@ -158,15 +158,12 @@ const STEPS = {
   drag: {
     arity: 4,
     run: async (ctx, role, name, dx, dy) => {
-      const box = await (await actable(ctx.page, role, name)).boundingBox({ timeout: ctx.timeout })
-      if (box === null) throw new Error(`${role} "${name}" has no box to drag`)
-      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-      await ctx.page.mouse.move(x, y)
-      await ctx.page.mouse.down()
-      await ctx.page.mouse.move(x + Number(dx), y + Number(dy), { steps: 8 })
+      await dragHeld(ctx, role, name, dx, dy)
       await ctx.page.mouse.up()
     }
   },
+  'hold-drag': { arity: 4, run: dragHeld },
+  release: { arity: 0, run: async ctx => ctx.page.mouse.up() },
   'hover-shot': {
     arity: 2,
     run: async (ctx, text, name) => {
@@ -1567,6 +1564,15 @@ async function sizeWindow(ctx, options) {
   }, content)
   await ctx.page.waitForFunction(size => innerWidth === size.width && innerHeight === size.height, content, { timeout: ctx.timeout })
     .catch(() => { throw new Error(`the window did not become ${content.width}x${content.height}`) })
+}
+
+async function dragHeld(ctx, role, name, dx, dy) {
+  const box = await (await actable(ctx.page, role, name)).boundingBox({ timeout: ctx.timeout })
+  if (box === null) throw new Error(`${role} "${name}" has no box to drag`)
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  await ctx.page.mouse.move(x, y)
+  await ctx.page.mouse.down()
+  await ctx.page.mouse.move(x + Number(dx), y + Number(dy), { steps: 8 })
 }
 
 async function shoot(ctx, name, { pointer = 'away' } = {}) {

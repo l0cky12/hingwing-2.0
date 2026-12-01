@@ -862,6 +862,35 @@ in the same place.
 Hide changes only where the bot is drawn, here as in Hermes desktop. Its chat,
 its mentions and its default-bot status are unchanged, and it keeps its pin.
 
+### Filing a bot under a section
+
+A section is two fields on the bot's own record, `sectionId` and `sectionName`
+in `ui_meta['hermes-bots']`, as Hermes desktop writes them
+(`apps/desktop/src/plugins/hermes-bots/user-sections.ts:286-306`). Hermes holds
+no list of sections, so a section exists while a bot is filed under it.
+Highwing groups bots by `sectionName`, as it did before it could file them.
+
+- Section in a bot's menu, and a bot dropped on a heading, write both fields
+  with the same read, write and retry as a pin. A section that a bot is already
+  in keeps its `sectionId`: Highwing sends the first one a bot in it carries. A
+  new section gets a new id in Hermes desktop's form, `sec-<time>-<random>`.
+- Remove from section writes both fields as `null`, as Hermes desktop does.
+- Rename… and Delete section… on a heading write each bot of the section in
+  turn, with the new name or with the two nulls. They stop at the first write
+  Hermes refuses, and the roster is read again, so the bots already written
+  show under the new name. Renaming the old section to that name again writes
+  the bots that are left. A rename onto a name another section has files the
+  bots under that section's `sectionId`.
+- A refusal says "Hermes didn't file Researcher. Try again." or Hermes's own
+  words, in the sidebar's alert line.
+
+Hermes holds no order for bots or sections. Highwing keeps the order the user
+sets in `bot-order.json`, for each saved connection, on this computer alone.
+Hermes desktop and Highwing on another computer draw their own order. A bot or
+a section that the file does not name comes after the ones it names, in Hermes's
+order. A section that another client renames loses its place, because the file
+names sections by name.
+
 ### Deleting a bot
 
 Hermes's socket has no method that deletes a profile
