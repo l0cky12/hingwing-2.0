@@ -45,11 +45,11 @@ describe("a bot chat's top bar", () => {
     expect(bar()).toMatch(/<h1><span class="brand">Hermes<\/span> Bot Chat<\/h1>/)
   })
 
-  it('holds Open in new window and the New chat pencil at its right end', () => {
+  it('holds Side panel, Open in new window and the New chat pencil at its right end', () => {
     const target: Target = { kind: 'remote', host: 'hermes-host.example-tailnet.ts.net' as SshHost }
     topics.values = { ...topics.values, screen: { bot: RAE, screen: { state: 'off', setup: { needs: 'start' }, failed: null, log: [] } } }
     const html = renderToStaticMarkup(<TopBar target={target} />)
-    expect(html.slice(html.indexOf('</h1>'))).toMatch(/^<\/h1><button type="button" class="pop-out" aria-label="Open in new window" title="Open in new window"><svg[^>]*>.*<\/svg><\/button><button type="button" class="pencil" aria-label="New chat" title="New chat \(Ctrl\+N\)" aria-keyshortcuts="Control\+N"><svg[^>]*>.*<\/svg><\/button><\/header>$/)
+    expect(html.slice(html.indexOf('</h1>'))).toMatch(/^<\/h1><button type="button" class="pop-out side-panel-open" aria-label="Side panel" aria-pressed="false" aria-keyshortcuts="Control\+Shift\+B" title="Side panel \(Ctrl\+Shift\+B\)"><svg[^>]*>.*<\/svg><\/button><button type="button" class="pop-out" aria-label="Open in new window" title="Open in new window"><svg[^>]*>.*<\/svg><\/button><button type="button" class="pencil" aria-label="New chat" title="New chat \(Ctrl\+N\)" aria-keyshortcuts="Control\+N"><svg[^>]*>.*<\/svg><\/button><\/header>$/)
   })
 
   it('draws no bot button over a group chat', () => {

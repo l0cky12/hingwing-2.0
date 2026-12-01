@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { BESIDE_BOUNDS, type Beside, type PaneLayout } from '../../ipc-contract'
 import { ComputerView } from '../computer/Computer'
+import { SidePanel } from '../panel/SidePanel'
+import { usePanelTabs } from '../panel/tabs'
 import { Preview } from '../preview/Preview'
 import { run, useTopic } from '../store'
 import { useRoom } from './room'
@@ -100,10 +102,13 @@ export function BesideRoom() {
   const room = useRoom()
   const preview = useTopic('preview')
   const screen = useTopic('screen') ?? null
+  const panel = usePanelTabs(room.tab)
   switch (room.holds) {
     case 'preview': return preview?.state === 'open' && <BesideColumn beside="preview" label="Preview" layout={preview.layout}><Preview preview={preview} /></BesideColumn>
     case 'screen': return screen !== null && <BesideColumn beside="screen" label="Screen"><ComputerView view={screen} /></BesideColumn>
-    case 'panel':
+    case 'panel': return panel.chat !== null && panel.shown !== null && (
+      <BesideColumn beside="panel" label="Side panel"><SidePanel chat={panel.chat} tabs={panel.tabs} shown={panel.shown} /></BesideColumn>
+    )
     case null: return null
   }
 }

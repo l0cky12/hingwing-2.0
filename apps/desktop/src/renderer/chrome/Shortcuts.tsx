@@ -9,7 +9,7 @@ import { botBeside, inFront, modalOpen, shortcutOf } from '../shortcuts'
 import { run, useTopic } from '../store'
 
 // Their own components listen for these, because only they know when the press has a meaning.
-const HANDLED_ELSEWHERE: ReadonlySet<ShortcutId> = new Set(['palette', 'newChat', 'find', 'newGroup', 'settings', 'apps', 'compactSidebar', 'send', 'dictate'])
+const HANDLED_ELSEWHERE: ReadonlySet<ShortcutId> = new Set(['palette', 'newChat', 'find', 'newGroup', 'settings', 'apps', 'compactSidebar', 'sidePanel', 'send', 'dictate'])
 
 export const composerBox = () => {
   const box = document.querySelector<HTMLTextAreaElement>('footer.composer textarea')

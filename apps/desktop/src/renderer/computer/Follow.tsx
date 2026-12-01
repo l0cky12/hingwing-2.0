@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useTopic } from '../store'
 import { useRoom } from '../beside/room'
+import { usePanelTabs } from '../panel/tabs'
 import { followScreen } from './computer-model'
 
 /**
@@ -10,8 +11,9 @@ import { followScreen } from './computer-model'
 export function ScreenFollower(): null {
   const use = useTopic('screenUse')
   const on = useTopic('followScreen') ?? false
-  const holds = useRoom().holds
-  const held = holds === 'panel' || holds === 'preview'
+  const { holds, tab } = useRoom()
+  const panelUp = usePanelTabs(tab).shown !== null
+  const held = holds === 'preview' || (holds === 'panel' && panelUp)
   const view = useTopic('screen')
   const heard = useRef<number | null>(null)
   useEffect(() => {

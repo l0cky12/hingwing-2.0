@@ -23,6 +23,9 @@ export type LibraryView =
 
 const TYPES: { readonly [K in LibraryItem['kind']]: LibraryRow['type'] } = { file: 'File', image: 'Image', link: 'Link' }
 
+export const libraryRowOf = (item: LibraryItem, clock: ViewClock): LibraryRow =>
+  ({ id: item.id, type: TYPES[item.kind], name: item.name, when: item.at === null ? '' : whenWords(item.at, clock), saves: item.where.on === 'hermes' })
+
 export function afterStep(held: LibraryPages | null, step: number, read: LibraryRead): LibraryPages {
   return {
     step,
@@ -45,6 +48,5 @@ export function libraryViewOf(read: CommandOutcome<LibraryPages> | null, bot: st
   const pages = read.value
   const [reached, older] = [reachedWords(pages, bot), pages.reach === 'more']
   if (pages.items.length === 0) return { state: 'empty', hint: `${bot}'s chats haven't made a file, an image or a link yet.`, reached, older }
-  const rows = pages.items.map(item => ({ id: item.id, type: TYPES[item.kind], name: item.name, when: item.at === null ? '' : whenWords(item.at, clock), saves: item.where.on === 'hermes' }))
-  return { state: 'listed', rows, reached, older }
+  return { state: 'listed', rows: pages.items.map(item => libraryRowOf(item, clock)), reached, older }
 }

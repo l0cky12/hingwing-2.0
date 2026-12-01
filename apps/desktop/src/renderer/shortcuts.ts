@@ -44,6 +44,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   row('find', 'Chat', 'Find in chat', 'command', 'f', 'F', { when: 'chat' }),
   row('details', 'Sidebar and panels', 'Bot details', 'ctrlAlt', 'b', 'B', { when: 'botChat', mac: { mod: 'command', shift: true, keys: ['i'], shown: 'I' } }),
   row('compactSidebar', 'Sidebar and panels', 'Compact sidebar', 'command', 'b', 'B', { when: 'botMode' }),
+  row('sidePanel', 'Sidebar and panels', 'Side panel', 'command', 'b', 'B', { shift: true, when: 'chat' }),
   row('settings', 'Windows', 'Settings', 'command', ',', ',', { when: 'outsideSettings' }),
   row('apps', 'Windows', 'Connectors', 'command', 'm', 'M', { shift: true, when: 'outsideSettings' }),
   row('tasks', 'Windows', 'Tasks', 'command', 't', 'T', { shift: true, when: 'outsideSettings' }),

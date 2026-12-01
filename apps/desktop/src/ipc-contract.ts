@@ -239,7 +239,7 @@ const isSoundsChange = (raw: unknown): raw is Partial<Sounds> =>
 
 export const SHORTCUT_IDS = [
   'palette', 'newChat', 'details', 'find', 'sheet', 'bot', 'previousBot', 'nextBot', 'cycleBot', 'cycleBotBack', 'back', 'forward', 'focusComposer',
-  'addSelection', 'newGroup', 'settings', 'apps', 'tasks', 'compactSidebar', 'send', 'dictate', 'zoomIn', 'zoomOut', 'zoomReset'
+  'addSelection', 'newGroup', 'settings', 'apps', 'tasks', 'compactSidebar', 'sidePanel', 'send', 'dictate', 'zoomIn', 'zoomOut', 'zoomReset'
 ] as const
 export type ShortcutId = typeof SHORTCUT_IDS[number]
 /** `command` is Ctrl on Linux and Windows and Cmd on macOS. `ctrl` is Ctrl everywhere. `ctrlAlt` is Ctrl and Alt together. */
