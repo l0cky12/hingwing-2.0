@@ -10,6 +10,8 @@ export interface RowGroup {
   readonly key: string
   readonly heading: string
   readonly place: 'pinned' | 'section'
+  /** The section the heading names. null: Pinned or Unassigned, which is no section. */
+  readonly section: string | null
   readonly bots: readonly Bot[]
 }
 
@@ -34,9 +36,10 @@ export function sidebarOf(list: ListView, hiddenOpen: boolean, selected: BotId |
   const pinned = listed.filter(bot => placeOf(bot, false) === 'pinned')
   const sections = list.sections
     .map((section): RowGroup => ({
-      key: section.name === null ? 'unassigned' : `section:${section.name}`,
+      key: section.name === null ? 'unassigned' : sectionKey(section.name),
       heading: section.name ?? UNASSIGNED,
       place: 'section',
+      section: section.name,
       bots: section.bots.filter(bot => placeOf(bot, false) === 'section')
     }))
     .filter(group => group.bots.length > 0)
@@ -44,7 +47,7 @@ export function sidebarOf(list: ListView, hiddenOpen: boolean, selected: BotId |
   return {
     show: 'groups',
     card: list.featured !== null && !list.featured.hidden ? list.featured : null,
-    groups: [...(pinned.length > 0 ? [{ key: 'pinned', heading: 'Pinned', place: 'pinned' as const, bots: pinned }] : []), ...sections],
+    groups: [...(pinned.length > 0 ? [{ key: 'pinned', heading: 'Pinned', place: 'pinned' as const, section: null, bots: pinned }] : []), ...sections],
     hidden: hidden.length === 0 ? null : { bots: hidden, open: hiddenOpen, holdsOpenBot: hidden.some(bot => bot.id === selected) }
   }
 }
@@ -73,15 +76,23 @@ export function lineOf(bot: Bot, drafts: ReadonlyMap<BotId, string>, selected: B
   return { kind: 'draft', text: draft.split('\n').map(line => line.trim()).find(line => line !== '') ?? '' }
 }
 
-export function drawnAbove(view: SidebarView, bot: BotId): string | null {
+type Drawn = readonly [kind: string, id: string | boolean]
+
+function drawnBefore(view: SidebarView, is: (drawn: Drawn) => boolean): string | null {
   if (view.show !== 'groups') return null
-  const drawn: (readonly [string, string | boolean])[] = []
+  const drawn: Drawn[] = []
   if (view.card !== null) drawn.push(['card', view.card.id])
   for (const group of view.groups) drawn.push(['heading', group.key], ...group.bots.map(held => ['row', held.id] as const))
   if (view.hidden !== null) drawn.push(['hidden', view.hidden.open], ...(view.hidden.open ? view.hidden.bots.map(held => ['row', held.id] as const) : []))
-  const at = drawn.findIndex(([kind, id]) => (kind === 'card' || kind === 'row') && id === bot)
+  const at = drawn.findIndex(is)
   return at === -1 ? null : JSON.stringify(drawn.slice(0, at))
 }
+
+export const drawnAbove = (view: SidebarView, bot: BotId): string | null => drawnBefore(view, ([kind, id]) => (kind === 'card' || kind === 'row') && id === bot)
+
+export const sectionKey = (section: string): string => `section:${section}`
+
+export const drawnAboveSection = (view: SidebarView, section: string): string | null => drawnBefore(view, ([kind, id]) => kind === 'heading' && id === sectionKey(section))
 
 /** What is drawn above the Group chats section: the default bot's card and Pinned. */
 export function drawnAboveGroups(view: SidebarView): string | null {

@@ -7,6 +7,7 @@ import { afterDelete, botMenuOf, type BotDelete } from '../src/renderer/bots/bot
 import { BotDeleteDialog } from '../src/renderer/bots/DeleteDialog'
 import type { LookCalls } from '../src/renderer/bots/LookPicker'
 import { RowMenu } from '../src/renderer/bots/RowMenu'
+import type { SectionCalls } from '../src/renderer/bots/sections-view'
 import { APPROVED, fact, listed } from './support/bots'
 
 const AT_LAUNCH: OpenChat = { shown: { kind: 'bot', bot: 'default' as BotId, sessionId: 's1' as SessionId }, opening: null, missing: null }
@@ -16,6 +17,8 @@ const NO_LOOKS: LookCalls = {
   canGenerate: async () => ({ ok: true, value: false }), generate: async () => ({ ok: true, value: '' }), choose: async () => ({ ok: true, value: 'cancelled' }),
   pets: async () => ({ ok: true, value: [] }), petPicture: async () => ({ ok: true, value: null })
 }
+const LANDED = async () => ({ ok: true as const, value: { edition: 2 } })
+const NO_SECTION_CALLS: SectionCalls = { file: LANDED, refile: LANDED, placeBot: LANDED, placeSection: LANDED }
 const showing = (
   bots: Bots | undefined, open: OpenChat | undefined, link: Link | undefined = ONLINE, groups: Groups | undefined = NO_GROUPS, activity: BotStatuses | undefined = {},
   drafts: ReadonlyMap<BotId, string> = new Map(), compact = false
@@ -23,7 +26,7 @@ const showing = (
   renderToStaticMarkup(
     <BotsPanel
       compact={compact} onCompact={() => {}} bots={bots} open={open} link={link} groups={groups} activity={activity} drafts={drafts} onOpen={async () => ({ ok: true, value: null })} onNewChat={() => {}} onNew={async () => ({ ok: true, value: null })}
-      onMark={async () => ({ ok: true, value: { edition: 2 } })} onSwitch={async () => ({ ok: true, value: undefined })}
+      onMark={async () => ({ ok: true, value: { edition: 2 } })} sections={NO_SECTION_CALLS} onSwitch={async () => ({ ok: true, value: undefined })}
       onCreate={async () => ({ ok: true, value: { bot: 'rae' as BotId, warnings: [] } })} onCreateGroup={async () => ({ ok: true, value: undefined })} onOpenGroup={() => {}}
       onRenameGroup={async () => ({ ok: true, value: undefined })} onDeleteGroup={async () => ({ ok: true, value: undefined })}
       onCanDeleteBots={async () => ({ ok: true, value: true })} onDeleteBot={async bot => ({ ok: true, value: { bot, retry: null } })}
@@ -51,7 +54,7 @@ describe('the bots sidebar', () => {
 
   it("names each row by its bot, and the default bot as the default bot, each followed by its More button", () => {
     expect(buttons(markup).map(tag => attr(tag, 'aria-label'))).toEqual([
-      'Search bots', 'New', 'Compact sidebar', 'Emu, default bot', 'More for Emu', 'dr eggbot', 'More for dr eggbot', 'Research', 'More for Research',
+      'Search bots', 'New', 'Compact sidebar', 'Emu, default bot', 'More for Emu', 'More for section New section', 'dr eggbot', 'More for dr eggbot', 'Research', 'More for Research',
       'Timothy · CEO', 'More for Timothy · CEO', 'Hermes', 'More for Hermes', 'highwing', 'More for highwing'
     ])
     expect(markup).toMatch(/<h3>New section<\/h3>.*<h3>Unassigned<\/h3>/s)
@@ -60,7 +63,7 @@ describe('the bots sidebar', () => {
   it('keeps each More button beside its row, never inside it, as a closed menu button', () => {
     expect(markup).not.toMatch(/<button(?:(?!<\/button>)[\s\S])*<button/)
     const more = buttons(markup).filter(tag => attr(tag, 'class') === 'bot-more')
-    expect(more).toHaveLength(6)
+    expect(more).toHaveLength(7)
     expect(more.every(tag => attr(tag, 'aria-haspopup') === 'menu' && attr(tag, 'aria-expanded') === 'false')).toBe(true)
     expect(markup, 'no menu is drawn until one is opened').not.toContain('role="menu"')
   })

@@ -2,14 +2,20 @@ import type { BotId, BotMark, Bots } from '@highwing/hermes/domain'
 import { fallbackOf, type FocusTarget } from './focus'
 import { rowsIn, type SidebarView } from './sidebar-view'
 
-export interface MarkRun {
+/** A change to the roster that a command made, held until the roster that shows it arrives. */
+export interface PendingRun {
   readonly id: number
+  /** The roster's edition when the run began. */
+  readonly since: number
+  /** The edition that holds the change. null: the command has not answered. */
+  readonly edition: number | null
+}
+
+export interface MarkRun extends PendingRun {
   readonly bot: BotId
   readonly name: string
   readonly mark: BotMark
   readonly rows: readonly BotId[]
-  readonly since: number
-  readonly edition: number | null
 }
 
 export const SAID: { readonly [M in BotMark]: (name: string) => string } = {
@@ -21,7 +27,7 @@ export const SAID: { readonly [M in BotMark]: (name: string) => string } = {
 
 export const busyIn = (runs: readonly MarkRun[]): ReadonlySet<BotId> => new Set(runs.map(run => run.bot))
 
-export function runsAt(runs: readonly MarkRun[], bots: Bots | undefined): { readonly landed: readonly MarkRun[]; readonly waiting: readonly MarkRun[] } {
+export function runsAt<R extends PendingRun>(runs: readonly R[], bots: Bots | undefined): { readonly landed: readonly R[]; readonly waiting: readonly R[] } {
   if (bots?.state !== 'listed') return { landed: [], waiting: [] }
   const live = runs.filter(run => bots.edition >= run.since)
   return {

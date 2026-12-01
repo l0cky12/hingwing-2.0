@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ICON, Icon } from '../chrome/icons'
 import type { Anchor } from '../chrome/popup-menu'
 import { PopupMenu } from '../chrome/PopupMenu'
-import type { MenuAction, MenuItem } from './bot-menu'
+import type { ChosenAction, MenuAction, MenuItem, SectionPick } from './bot-menu'
 import { isIn, type FocusTarget } from './focus'
 
 const BUBBLE = 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'
@@ -20,6 +20,9 @@ const ICONS: { readonly [A in MenuAction]: ReactNode } = {
   unread: <svg {...ICON}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" fill="currentColor" /></svg>,
   mute: <Icon name="bellOff" />,
   unmute: <Icon name="bell" />,
+  section: <svg {...ICON}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>,
+  up: <svg {...ICON}><path d="M12 19V5M6 11l6-6 6 6" /></svg>,
+  down: <svg {...ICON}><path d="M12 5v14M6 13l6 6 6-6" /></svg>,
   delete: <Icon name="delete" />
 }
 
@@ -29,17 +32,27 @@ export interface RowMenuProps<A extends MenuAction> {
   /** The row's ⋯ button. A press on it closes the menu by toggling, not as a press away. */
   readonly more: FocusTarget
   readonly anchor: () => Anchor
-  readonly onChoose: (action: A) => void
+  readonly onChoose: (action: ChosenAction<A>) => void
+  /** A choice beside one of the rows was picked. */
+  readonly onPick?: (pick: SectionPick) => void
   readonly onBlocked: (why: string) => void
   readonly onClose: (how: 'escape' | 'tab' | 'away') => void
 }
 
-export function RowMenu<A extends MenuAction>({ name, items, more, anchor, onChoose, onBlocked, onClose }: RowMenuProps<A>) {
+export function RowMenu<A extends MenuAction>({ name, items, more, anchor, onChoose, onPick, onBlocked, onClose }: RowMenuProps<A>) {
+  const picks = new Map<string, SectionPick>(items.flat().flatMap(item => (item.choices ?? []).map((choice, at) => [`${item.action}:${at}`, choice.pick] as const)))
   return (
-    <PopupMenu
+    <PopupMenu<string>
       label={`More for ${name}`} className="bot-menu"
-      groups={items.map(group => group.map(({ action, label, block }) => ({ id: action, label, icon: ICONS[action], ...(block === null ? {} : { block }) })))}
-      anchor={anchor} owns={target => isIn(target, more)} onChoose={onChoose} onBlocked={onBlocked} onClose={onClose}
+      groups={items.map(group => group.map(({ action, label, block, choices }) => ({
+        id: action, label, icon: ICONS[action], ...(block === null ? {} : { block }),
+        ...(choices === undefined || block !== null ? {} : { submenu: choices.map(({ label: words, checked, disabled }, at) => ({ id: `${action}:${at}`, label: words, ...(checked === undefined ? {} : { checked }), ...(disabled ? { disabled } : {}) })) })
+      })))}
+      anchor={anchor} owns={target => isIn(target, more)} onChoose={id => {
+        const pick = picks.get(id)
+        if (pick === undefined) onChoose(id as ChosenAction<A>)
+        else onPick?.(pick)
+      }} onBlocked={onBlocked} onClose={onClose}
     />
   )
 }

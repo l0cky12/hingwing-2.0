@@ -7,11 +7,14 @@ export type FocusTarget =
   | { readonly to: 'more'; readonly bot: BotId }
   | { readonly to: 'group'; readonly group: GroupId }
   | { readonly to: 'group-more'; readonly group: GroupId }
+  | { readonly to: 'section-more'; readonly section: string }
   | { readonly to: 'hidden' }
   | { readonly to: 'search' }
 
-export const rowOf = (owner: MenuOwner): FocusTarget => (owner.kind === 'bot' ? { to: 'row', bot: owner.bot } : { to: 'group', group: owner.group })
-export const moreOf = (owner: MenuOwner): FocusTarget => (owner.kind === 'bot' ? { to: 'more', bot: owner.bot } : { to: 'group-more', group: owner.group })
+export const rowOf = (owner: MenuOwner): FocusTarget =>
+  (owner.kind === 'bot' ? { to: 'row', bot: owner.bot } : owner.kind === 'group' ? { to: 'group', group: owner.group } : { to: 'section-more', section: owner.section })
+export const moreOf = (owner: MenuOwner): FocusTarget =>
+  (owner.kind === 'bot' ? { to: 'more', bot: owner.bot } : owner.kind === 'group' ? { to: 'group-more', group: owner.group } : { to: 'section-more', section: owner.section })
 
 export const openerTarget = ({ owner, opener }: OpenMenu): FocusTarget => (opener.by === 'more' ? moreOf(owner) : rowOf(owner))
 
@@ -35,10 +38,10 @@ export function afterBotOf(bot: BotId, view: SidebarView): readonly FocusTarget[
 }
 
 const ATTRIBUTES: { readonly [T in FocusTarget['to']]: string } = {
-  row: 'data-bot', more: 'data-more', group: 'data-group', 'group-more': 'data-group-more', hidden: 'data-hidden-toggle', search: 'data-bots-search'
+  row: 'data-bot', more: 'data-more', group: 'data-group', 'group-more': 'data-group-more', 'section-more': 'data-section-more', hidden: 'data-hidden-toggle', search: 'data-bots-search'
 }
 
-const keyOf = (target: FocusTarget): string | null => ('bot' in target ? target.bot : 'group' in target ? target.group : null)
+const keyOf = (target: FocusTarget): string | null => ('bot' in target ? target.bot : 'group' in target ? target.group : 'section' in target ? target.section : null)
 
 export function elementIn(sidebar: HTMLElement, target: FocusTarget): HTMLElement | undefined {
   const attribute = ATTRIBUTES[target.to]

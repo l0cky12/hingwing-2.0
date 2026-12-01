@@ -758,7 +758,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .group-form .field-words { margin: 6px 0 0; }
 .member-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .member-list li { display: flex; align-items: center; gap: 10px; font-size: var(--text-md); color: var(--ink); }
-.group-form .member-note { margin: 8px 0 0; font-size: var(--text-xs); color: var(--graphite); }
+.group-form :is(.member-note, .field-note) { margin: 8px 0 0; font-size: var(--text-xs); color: var(--graphite); }
 .bot-form-body { position: relative; }
 .bot-form.bot-panel { position: fixed; inset: 0 0 0 auto; width: min(400px, 100%); height: 100%; max-height: none; margin: 0; border-width: 0 0 0 1px; border-radius: 0; box-shadow: var(--shadow-3); overflow-y: auto; }
 .bot-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--rule); }
@@ -1614,6 +1614,17 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .bot-row:is(:hover, [data-menu], :has(.bot-more:focus-visible)) .bot { padding-right: 44px; }
 .bot-row[data-menu] :is(.bot, .bot-feature):not([aria-current]) { background: var(--bots-hover); }
 .bot-row[data-menu] .bot-feature:not([aria-current]) .bot-badge { box-shadow: 0 0 0 2px var(--bots-hover); }
+.section-head { position: relative; }
+.section-head h3 { margin-right: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.section-head .bot-more { top: auto; bottom: 0; translate: none; width: 24px; height: 22px; }
+.section-head:is(:hover, [data-menu]) .bot-more { opacity: 1; }
+.section-head[data-drop]::before { content: ""; position: absolute; inset: -5px 4px -4px 4px; border-radius: var(--radius-sm); background: var(--signal-soft); box-shadow: inset 0 0 0 2px var(--signal); }
+.section-head[data-drop] h3 { position: relative; color: var(--ink); }
+.bots[data-dragging], .bots[data-dragging] :is(.bot, .bot-more) { cursor: grabbing; user-select: none; }
+.bot-row[data-drag="dragged"] { opacity: .5; }
+.bot-row:is([data-drag="before"], [data-drag="after"])::after { content: ""; position: absolute; left: 12px; right: 8px; height: 2px; background: var(--signal); pointer-events: none; }
+.bot-row[data-drag="before"]::after { top: -1px; }
+.bot-row[data-drag="after"]::after { bottom: -1px; }
 .popup { display: contents; }
 .popup-menu { position: fixed; top: 0; right: auto; left: 0; z-index: 3; max-height: calc(100vh - 16px); overflow-y: auto; }
 .popup-menu button { display: flex; align-items: center; gap: 10px; color: var(--ink); white-space: nowrap; }
@@ -1623,6 +1634,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .popup-menu button[aria-disabled="true"] { opacity: .45; cursor: default; }
 .popup-menu button[aria-disabled="true"]:hover { background: none; }
 .popup-menu .popup-more { margin-left: auto; }
+.popup-menu button[aria-checked="true"] .popup-check { color: var(--ink); }
 .popup-hint { margin-left: auto; padding-left: 16px; font-size: var(--text-xs); color: var(--graphite); font-variant-numeric: tabular-nums; }
 .bots-said { flex: none; margin: 0 12px 12px 20px; }
 .bots-said:empty { margin: 0; }
@@ -1693,6 +1705,9 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
   .bot-activity[data-activity="unread"] { background: CanvasText; }
   .bot-muted { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
   .bots .bot-more, .bot-picture button, .bot-new { border: 1px solid ButtonText; }
+  .section-head[data-drop]::before { background: none; box-shadow: none; outline: 2px solid Highlight; outline-offset: -2px; }
+  .bot-row:is([data-drag="before"], [data-drag="after"])::after { height: 3px; background: Highlight; }
+  .bot-row[data-drag="dragged"] { opacity: 1; outline: 1px dashed GrayText; outline-offset: -2px; }
   .look-pop { border: 2px solid CanvasText; }
   .look-badge { border: 1px solid CanvasText; }
   .look-button:focus-visible { outline-color: Highlight; }

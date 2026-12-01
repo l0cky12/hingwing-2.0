@@ -5,16 +5,20 @@ import type { BotPlace } from './sidebar-view'
 
 /** Set on this computer alone, at once, with no call to Hermes. */
 export type SwitchAction = 'read' | 'unread' | 'mute' | 'unmute'
-export type MenuAction = 'open' | 'new' | 'edit' | 'memory' | BotMark | SwitchAction | 'delete'
+export type MenuAction = 'open' | 'new' | 'edit' | 'memory' | BotMark | SwitchAction | 'section' | 'up' | 'down' | 'delete'
 export type GroupAction = Extract<MenuAction, 'open' | 'edit' | 'delete'>
+/** Section only opens its choices, so a menu never answers it as the action chosen. */
+export type ChosenAction<A extends MenuAction = MenuAction> = Exclude<A, 'section'>
 type OffSide = Exclude<MenuAction, 'memory' | 'read' | 'unmute'>
 
 export const MENUS: { readonly [P in BotPlace]: readonly (readonly OffSide[])[] } = {
-  section: [['open', 'new'], ['unread', 'mute'], ['edit'], ['pin', 'hide'], ['delete']],
-  pinned: [['open', 'new'], ['unread', 'mute'], ['edit'], ['unpin', 'hide'], ['delete']],
+  section: [['open', 'new'], ['unread', 'mute'], ['edit'], ['pin', 'hide'], ['section', 'up', 'down'], ['delete']],
+  pinned: [['open', 'new'], ['unread', 'mute'], ['edit'], ['unpin', 'hide'], ['section'], ['delete']],
   card: [['open', 'new'], ['unread', 'mute'], ['edit'], ['hide']],
-  hidden: [['open', 'new'], ['unread', 'mute'], ['edit'], ['show'], ['delete']]
+  hidden: [['open', 'new'], ['unread', 'mute'], ['edit'], ['show'], ['section'], ['delete']]
 }
+
+const DEFAULT_BOT_LACKS: ReadonlySet<OffSide> = new Set(['section'])
 
 const flipped = (action: OffSide, status: BotStatus): MenuAction =>
   (action === 'unread' && status.unread ? 'read' : action === 'mute' && status.muted ? 'unmute' : action)
@@ -47,6 +51,9 @@ const LABELS: { readonly [A in MenuAction]: string } = {
   unpin: 'Unpin',
   hide: 'Hide from list',
   show: 'Show in list',
+  section: 'Section',
+  up: 'Move up',
+  down: 'Move down',
   delete: 'Delete…'
 }
 
@@ -61,16 +68,33 @@ export interface MenuItem<A extends MenuAction = MenuAction> {
   readonly action: A
   readonly label: string
   readonly block: string | null
+  /** Choices that open in a menu beside the row. Picking one answers its `pick`, and the row itself is never chosen. */
+  readonly choices?: readonly MenuChoice[]
 }
+
+/** What a choice beside the Section row files the bot under: a section, one still to be named, or none. */
+export type SectionPick = { readonly to: 'section'; readonly name: string } | { readonly to: 'new' } | { readonly to: 'none' }
+
+/** `checked`: one of the choices of which one holds now, drawn with a check. `disabled`: it would change nothing. */
+export interface MenuChoice {
+  readonly label: string
+  readonly pick: SectionPick
+  readonly checked?: boolean
+  readonly disabled?: boolean
+}
+
+/** What the rows a bot's section and place decide hold, which `sections-view.ts` works out. */
+export type MenuExtras = { readonly [A in MenuAction]?: Pick<MenuItem, 'block' | 'choices'> }
 
 /**
  * Memory… sits beside Edit… only for the default bot. The call edits the home the socket was launched with, which is that bot.
  * Delete… is blocked on the default bot, and on every bot while Hermes can't delete one for Highwing (`deletes`).
  */
-export const botMenuOf = (bot: Bot, place: BotPlace, featured: boolean, deletes: boolean, status: BotStatus): readonly (readonly MenuItem[])[] => {
+export const botMenuOf = (bot: Bot, place: BotPlace, featured: boolean, deletes: boolean, status: BotStatus, extras: MenuExtras = {}): readonly (readonly MenuItem[])[] => {
   const deleteBlock = featured || !deletes ? deleteRefusal(bot, featured) : null
-  return MENUS[place].map(group => group.flatMap((action): MenuAction[] => (featured && action === 'edit' ? [action, 'memory'] : [flipped(action, status)]))
-    .map(action => ({ action, label: LABELS[action], block: action === 'delete' ? deleteBlock : null })))
+  const shown = (action: OffSide): MenuAction[] => (featured && action === 'edit' ? [action, 'memory'] : featured && DEFAULT_BOT_LACKS.has(action) ? [] : [flipped(action, status)])
+  return MENUS[place].map(group => group.flatMap(shown).map(action => ({ action, label: LABELS[action], block: action === 'delete' ? deleteBlock : null, ...extras[action] })))
+    .filter(group => group.length > 0)
 }
 
 export const groupMenuOf = (link: Link | undefined): readonly (readonly MenuItem<GroupAction>[])[] => {
@@ -104,10 +128,11 @@ export function afterDelete(bot: Bot, outcome: CommandOutcome<BotDeleted>): BotD
   return { bot, phase: 'refused', why: outcome.refusal.kind === 'unsupported' ? deleteRefusal(bot, false) : outcome.refusal.message }
 }
 
-export type MenuOwner = { readonly kind: 'bot'; readonly bot: BotId } | { readonly kind: 'group'; readonly group: GroupId }
+export type MenuOwner = { readonly kind: 'bot'; readonly bot: BotId } | { readonly kind: 'group'; readonly group: GroupId } | { readonly kind: 'section'; readonly section: string }
 
-export const sameOwner = (a: MenuOwner, b: MenuOwner): boolean =>
-  a.kind === 'bot' ? b.kind === 'bot' && a.bot === b.bot : b.kind === 'group' && a.group === b.group
+const ownerKey = (owner: MenuOwner): string => (owner.kind === 'bot' ? owner.bot : owner.kind === 'group' ? owner.group : owner.section)
+
+export const sameOwner = (a: MenuOwner, b: MenuOwner): boolean => a.kind === b.kind && ownerKey(a) === ownerKey(b)
 
 export interface OpenMenu {
   readonly owner: MenuOwner
