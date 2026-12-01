@@ -80,7 +80,6 @@ export function newestPlan(view: ThreadView | null): PlanSource | null | undefin
   return null
 }
 
-/** The entry the bot works on now: the first in progress. */
 export const doingNow = (plan: PlanView): PlanEntryView | null => plan.entries.find(entry => entry.state === 'doing') ?? null
 
 const lines = new Map<SessionId, PlanLine>()
