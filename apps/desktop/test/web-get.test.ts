@@ -60,6 +60,8 @@ describe('webGet, the one way main fetches a page a bot named', () => {
     const down = fakeNet(['https://a.test/next', 'http://a.test/plain'])
     await expect(webGet(down.net, isWebPage)('https://a.test/', signal())).rejects.toThrow('http://a.test/plain')
     expect(down.followed).toEqual(['https://a.test/next'])
+    const shouted = fakeNet(['http://a.test/plain'])
+    await expect(webGet(shouted.net, isWebPage)('HTTPS://a.test/', signal())).rejects.toThrow('http://a.test/plain')
   })
 
   it(`follows ${MAX_HOPS} hops and refuses the next`, async () => {

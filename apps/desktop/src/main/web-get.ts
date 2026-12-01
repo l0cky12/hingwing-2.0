@@ -38,7 +38,7 @@ export function webGet(net: Pick<Electron.Net, 'request'>, allowed: (url: string
     }
     request.setHeader('accept', 'text/html,application/xhtml+xml,image/*;q=0.9,*/*;q=0.1')
     request.on('redirect', (_status, _method, to) => {
-      const downgrade = at.startsWith('https:') && !to.startsWith('https:')
+      const downgrade = URL.parse(at)?.protocol === 'https:' && URL.parse(to)?.protocol !== 'https:'
       if (hops++ >= MAX_HOPS || downgrade || !allowed(to)) return stop(new Error(`Highwing does not follow a redirect to ${to}`))
       at = to
       request.followRedirect()
