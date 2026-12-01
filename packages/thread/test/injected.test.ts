@@ -87,6 +87,16 @@ describe('a report of background agents', () => {
     ])
   })
 
+  it('does not read a task header quoted inside a result as another task', () => {
+    const batch = [
+      '[ASYNC DELEGATION BATCH COMPLETE — deleg_3]', 'intro', '',
+      '--- ✓ TASK 1/2: Summarise the log  (status=completed, 2s) ---',
+      'Here is the format:', '```', '--- ✓ TASK 3/2: Fake  (status=completed, 1s) ---', 'inside the fence', '```',
+      '', '--- ✓ TASK 2/2: Second  (status=completed, 1s) ---', 'second result'
+    ].join('\n')
+    expect(reportTasks({ title: null, body: batch }).map(task => task.goal)).toEqual(['Summarise the log', 'Second'])
+  })
+
   it('reads a single agent\'s report', () => {
     const single = [
       '[ASYNC DELEGATION COMPLETE — deleg_2]',
@@ -146,6 +156,22 @@ describe('a turn another bot started', () => {
     const [answer] = findInThread(view, 'three')
     expect(answer?.opens).toEqual([`${view.turns[0]!.key} reply`])
     expect(findInThread(view, 'Ada (@ada)').map(match => match.field), 'the signature is not in the bot\'s words').toEqual([`${view.turns[2]!.key} request`])
+  })
+})
+
+describe('the answer to a bot, when the turn spoke before and after a tool step', () => {
+  const view = threadView(sessionOf([
+    row('user', 'Message from 🤖 Ada (@ada): check the disk', { display_kind: 'internal_notification' }, 1),
+    row('assistant', 'I will look first.', {}, 2),
+    { role: 'tool', name: 'terminal', args: { command: 'df -h' }, tool_call_id: 't1', content: 'ok' },
+    row('assistant', 'The disk is fine.', {}, 4)
+  ]), CLOCK)
+
+  it('folds only the final answer, in place after the step', () => {
+    const [turn] = view.turns
+    expect(turn?.nodes.map(node => node.kind)).toEqual(['prose', 'step', 'prose'])
+    expect(findInThread(view, 'look first')[0]?.opens).toEqual([])
+    expect(findInThread(view, 'disk is fine')[0]?.opens).toEqual([`${turn!.key} reply`])
   })
 })
 

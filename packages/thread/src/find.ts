@@ -46,8 +46,6 @@ const NOTHING_BESIDE: Beside = { first: [], after: new Map(), last: [] }
 
 function fields(view: ThreadView, changing: Changing, beside: Beside): Field[] {
   const out: Field[] = []
-  /** The fold the turn's prose sits in, such as the answer to a bot's message. */
-  let folded: readonly string[] = []
   const add = (key: string, part: FieldPart, text: string, opens: readonly string[] = []) => out.push({ id: fieldId(key, part), text, opens })
   const proseFields = (key: string, markdown: string, opens: readonly string[] = []) =>
     proseLeaves(parseMarkdown(markdown)).forEach((leaf, index) => add(key, `block ${index}`, leafText(leaf), opens))
@@ -89,11 +87,11 @@ function fields(view: ThreadView, changing: Changing, beside: Beside): Field[] {
   for (const turn of view.turns) {
     if (turn.request !== null) requestFields(turn, turn.request)
     const reply = replyFold(turn)
-    folded = reply === null ? [] : [reply]
+    const lastProse = turn.nodes.findLast(node => node.kind === 'prose')
     for (const node of turn.nodes) {
       switch (node.kind) {
         case 'prose':
-          proseFields(node.key, node.markdown, folded)
+          proseFields(node.key, node.markdown, reply !== null && node === lastProse ? [reply] : [])
           break
         case 'step':
           stepFields(node.step, null)
@@ -153,7 +151,6 @@ function fields(view: ThreadView, changing: Changing, beside: Beside): Field[] {
           break
       }
     }
-    folded = []
     const { end } = turn
     if (end.kind === 'paused' || end.kind === 'failed' || end.kind === 'stopped' || end.kind === 'lost') add(turn.key, 'end', end.words)
     besideFields(beside.after.get(turn.key))

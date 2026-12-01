@@ -53,6 +53,32 @@ const SINGLE = /^\[ASYNC DELEGATION COMPLETE — [^\]\n]*\]\n/
 const SINGLE_GOAL = /^Original goal: ([\s\S]*?)\n(?:Context you provided: |Toolsets: |Role: )/m
 const SINGLE_STATUS = /^Status: (\w+)(?: {3}API calls: \d+)? {3}Duration: (\d+(?:\.\d+)?|\?)s( \[TRUNCATED)?.*\n--- RESULT ---\n/m
 
+const TASK_NUMBER = /TASK (\d+)\/(\d+)/
+
+/** A task header's place in the whole delegate_task call: its number, and how many tasks the call held. */
+const placeOf = (header: RegExpMatchArray) => {
+  const [, number, of] = TASK_NUMBER.exec(header[0])!
+  return { number: Number(number), of: Number(of) }
+}
+
+/** A result is the agent's own Markdown, so a task header quoted in a fenced block is not one of Hermes's. */
+function fencedRanges(text: string): readonly (readonly [number, number])[] {
+  const ranges: [number, number][] = []
+  let opened: number | null = null
+  let at = 0
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      if (opened === null) opened = at
+      else {
+        ranges.push([opened, at + line.length])
+        opened = null
+      }
+    }
+    at += line.length + 1
+  }
+  return opened === null ? ranges : [...ranges, [opened, text.length]]
+}
+
 /** The tasks of a report Hermes wrote, in its order. Empty when the body is not in a form Hermes writes. */
 export function reportTasks({ body }: Report): readonly ReportTask[] {
   const text = body.replace(TRAILER, '')
@@ -66,7 +92,12 @@ export function reportTasks({ body }: Report): readonly ReportTask[] {
       result: resultOf(text.slice(status.index + status[0].length))
     }]
   }
-  const headers = [...text.matchAll(BATCH_TASK)]
+  const fences = fencedRanges(text)
+  const found = [...text.matchAll(BATCH_TASK)].filter(header => !fences.some(([from, to]) => header.index >= from && header.index < to))
+  const headers = found.filter((header, at) => {
+    const place = placeOf(header)
+    return place.of === placeOf(found[0]!).of && (at === 0 || place.number > placeOf(found[at - 1]!).number)
+  })
   return headers.map((header, index) => ({
     goal: header[2]?.trim() ?? '',
     outcome: outcomeOf(header[3]!, header[1] === '⚠' || header[5] !== undefined),

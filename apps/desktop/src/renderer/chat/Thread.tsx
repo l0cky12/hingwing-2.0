@@ -9,7 +9,7 @@ import type { ShowWork } from '../../ipc-contract'
 import { isShortcut } from '../keys'
 import { inFront, modalOpen } from '../shortcuts'
 import { openSettingsOn } from '../setup/settings-page'
-import { BackgroundReport, BotMessage, copyOf, RepliedTo, titleOf } from './Injected'
+import { BackgroundReport, BotMessage, RepliedTo, titleOf } from './Injected'
 import { Helper, Moa, Notice, Plan, Reasoning, type HelperControls } from './Helpers'
 import { FIND_OPEN, FindBar, reveal, useFindMarks, type FindState } from './Find'
 import { isOpen, NONE_OPEN, toggled, type OpenState } from './open'
@@ -371,7 +371,7 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
   const regenerates = showsRegenerate && rowId !== null && request !== null && from === undefined
   const movesToNewChat = writes && end.kind === 'failed' && end.remedy === 'newChat' && request !== null && onNewChat !== null
   const live = end.kind === 'tip' || (end.kind === 'at' && end.tone === 'live')
-  const requestActs: MessageActs = request === null ? {} : from !== undefined ? { copy: { text: copyOf(from), name: 'Copy request' } } : {
+  const requestActs: MessageActs = request === null ? {} : {
     copy: { text: request, name: 'Copy request' },
     ...(writes && { reply: { disabled: false, run: () => onReply({ from: 'you', text: quoteOf(request).body }) } }),
     ...(writes && rowId !== null && {
@@ -380,7 +380,7 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
     })
   }
   const proseNodes = turn.nodes.flatMap(node => (node.kind === 'prose' ? [node] : []))
-  const firstProse = proseNodes[0]
+  const lastProse = proseNodes.at(-1)
   const prose = proseNodes.map(node => node.markdown)
   const said = prose.join('\n\n')
   const replyActs: MessageActs = {
@@ -405,8 +405,8 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
         </p>
       )}
       <div className="thread">
-        {turn.nodes.map(node => node.kind === 'prose' && from?.kind === 'bot' && replyFold(turn) !== null ? (
-          node === firstProse ? <RepliedTo key={node.key} turn={turn} name={from.name} markdown={proseNodes.map(({ key, markdown }) => ({ key, source: markdown }))} open={open} onToggle={onToggle} /> : null
+        {turn.nodes.map(node => node.kind === 'prose' && node === lastProse && from?.kind === 'bot' && replyFold(turn) !== null ? (
+          <RepliedTo key={node.key} turn={turn} name={from.name} nodeKey={node.key} source={node.markdown} open={open} onToggle={onToggle} />
         ) : (
           <Node key={node.key} node={node} endTone={end.kind === 'at' && end.nodeKey === node.key ? end.tone : null} elapsed={end.kind === 'at' && end.tone === 'live' && end.nodeKey === node.key ? end.elapsed : null} open={open} onToggle={onToggle} onAnswer={onAnswer} onAskAgain={onAskAgain} helpers={helpers} />
         ))}

@@ -1,6 +1,6 @@
 import { fieldId, messageFold, replyFold, taskFold, type TaskView, type TurnFrom, type TurnView } from '@highwing/thread'
 import { isOpen, type OpenState } from './open'
-import { MessageActions } from './MessageActions'
+import { CopyIcon } from './Copy'
 import { cx } from './Step'
 import { Markdown } from './text'
 
@@ -31,13 +31,13 @@ export function BotMessage({ turn, from, open, onToggle }: FoldProps & { readonl
       </button>
       <div className="injected-body" id={body} hidden={!shown}>
         <p data-find={fieldId(turn.key, 'request')}>{from.message}</p>
-        <MessageActions acts={{ copy: { text: from.message, name: 'Copy message' } }} />
+        <CopyIcon text={from.message} name="Copy message" />
       </div>
     </div>
   )
 }
 
-export function RepliedTo({ turn, name, markdown, open, onToggle }: FoldProps & { readonly turn: TurnView; readonly name: string; readonly markdown: readonly { readonly key: string; readonly source: string }[] }) {
+export function RepliedTo({ turn, name, nodeKey, source, open, onToggle }: FoldProps & { readonly turn: TurnView; readonly name: string; readonly nodeKey: string; readonly source: string }) {
   const key = replyFold(turn)
   if (key === null) return null
   const shown = isOpen(open, key, false)
@@ -48,7 +48,7 @@ export function RepliedTo({ turn, name, markdown, open, onToggle }: FoldProps & 
         <span className="injected-title">Replied to {name}</span><span className="chev" aria-hidden="true" />
       </button>
       <div className="injected-body prose" id={body} hidden={!shown}>
-        {markdown.map(({ key: nodeKey, source }) => <Markdown key={nodeKey} source={source} caret={false} nodeKey={nodeKey} />)}
+        <Markdown source={source} caret={false} nodeKey={nodeKey} />
       </div>
     </div>
   )
@@ -86,6 +86,7 @@ export function BackgroundReport({ turn, from, open, onToggle }: FoldProps & { r
   const toggleAll = () => keys.filter(key => isOpen(open, key, false) === all).forEach(key => onToggle(key))
   return (
     <div className="injected-report">
+      <CopyIcon text={copyOf(from)} name="Copy request" />
       <header>
         <h3 className="injected-system">System</h3>
         <p className="injected-report-title" data-find={fieldId(turn.key, 'title')}>{from.title}</p>

@@ -253,11 +253,12 @@ main { overflow-y: auto; scrollbar-gutter: stable both-edges; scrollbar-width: t
 .injected-head:hover { background: var(--sheet); }
 .injected-head .chev { flex: none; display: inline-block; width: 6px; height: 6px; margin: 0 0 2px 2px; border-right: 1.5px solid var(--graphite); border-bottom: 1.5px solid var(--graphite); transform: rotate(-45deg); }
 .injected-fold.open > .injected-head .chev, .injected-task.open > .injected-head .chev { transform: rotate(45deg); margin-bottom: 4px; }
-.injected-body { max-width: var(--measure); padding: 4px 12px 6px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.injected-body { position: relative; max-width: var(--measure); padding: 4px 12px 6px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .injected-body > p { margin: 0 0 6px; }
+.injected-body:has(> .copy) { padding-right: 76px; }
 .injected-body.prose { white-space: normal; }
-.injected-report { margin: 0 0 22px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--sheet); }
-.injected-report > header { display: flex; align-items: baseline; gap: 12px; }
+.injected-report { position: relative; margin: 0 0 22px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--sheet); }
+.injected-report > header { display: flex; align-items: baseline; gap: 12px; padding-right: 72px; }
 .injected-system { margin: 0; color: var(--graphite); font: 500 var(--text-xs) var(--sans); letter-spacing: 0.04em; text-transform: uppercase; }
 .injected-report-title { flex: 1; margin: 0; font-weight: 500; }
 .injected-all { padding: 2px 8px; border: 0; border-radius: var(--radius-xs); background: none; color: var(--graphite); font: 400 var(--text-sm) var(--sans); }
@@ -265,6 +266,7 @@ main { overflow-y: auto; scrollbar-gutter: stable both-edges; scrollbar-width: t
 .injected-report > ul { margin: 8px 0 0; padding: 0; list-style: none; }
 .injected-task:not(:has(> .injected-head)) { display: flex; padding: 6px 12px; align-items: baseline; gap: 10px; color: var(--graphite); }
 .injected-goal { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.injected-task.open > .injected-head .injected-goal { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .injected-ran { margin-left: auto; color: var(--graphite); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .injected-mark { flex: none; width: 1.2em; text-align: center; }
 .injected-mark.completed { color: var(--moss); }
