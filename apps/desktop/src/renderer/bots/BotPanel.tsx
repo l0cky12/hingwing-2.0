@@ -49,7 +49,7 @@ const ROUTINE_CALLS: Pick<RoutinesProps, 'onList' | 'onControl' | 'onRuns' | 'on
 const readMemory = (bot: Bot['id']) => window.highwing.botMemory(bot)
 
 const LIBRARY_CALLS: Pick<LibraryProps, 'onRead' | 'onPreview' | 'onSave'> = {
-  onRead: (bot, step) => run({ do: 'readLibrary', bot, step }),
+  onRead: (bot, after) => run({ do: 'readLibrary', bot, after }),
   onPreview: (bot, id) => run({ do: 'previewLibraryItem', bot, id }),
   onSave: (bot, id) => run({ do: 'saveLibraryItem', bot, id })
 }

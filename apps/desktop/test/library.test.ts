@@ -25,7 +25,7 @@ const FAR: Target = { kind: 'ssh', host: 'ada@hermes-host' as SshHost }
 
 const madeWith = (path: string): MadeRead => ({
   chats: [{ sessionId: CHAT, title: 'Weekly report', rows: [{ at: 2000, wrote: [path] }, { at: 3000, said: 'The [source data](https://example.com/data).' }] }],
-  reach: 'more', unread: 1
+  looked: [CHAT, 'local-0302' as SessionId], reach: 'more', unread: 1
 })
 
 function rig(target: Target, options: { readonly made?: MadeRead; readonly sent?: CommandOutcome<Uint8Array> } = {}) {
@@ -48,7 +48,7 @@ function rig(target: Target, options: { readonly made?: MadeRead; readonly sent?
   }
   const library = ownLibrary({ owner, pane, saver: folderSaver(saves) })
   const always = () => true
-  const read = (bot = RAE) => library.run({ do: 'readLibrary', bot, step: 0 }, always)
+  const read = (bot = RAE) => library.run({ do: 'readLibrary', bot, after: [] }, always)
   const save = (id: string, bot = RAE, stillLive = always) => library.run({ do: 'saveLibraryItem', bot, id: id as LibraryItemId }, stillLive)
   const preview = (id: string, bot = RAE) => library.run({ do: 'previewLibraryItem', bot, id: id as LibraryItemId }, always)
   const saved = () => readdirSync(saves, { withFileTypes: true }).map(entry => [entry.name, readFileSync(join(saves, entry.name), 'utf8')])
@@ -65,10 +65,10 @@ describe("a bot's Library in main", () => {
           { id: 'web:https://example.com/data', kind: 'link', name: 'source data', at: 3000, chat: { sessionId: CHAT, title: 'Weekly report' }, where: { on: 'web', url: 'https://example.com/data' } },
           { id: `hermes:${path}`, kind: 'file', name: 'notes.md', at: 2000, chat: { sessionId: CHAT, title: 'Weekly report' }, where: { on: 'hermes', path } }
         ],
-        chats: 2, reach: 'more', unread: 1
+        looked: [CHAT, 'local-0302'], reach: 'more', unread: 1
       }
     })
-    expect(asked).toEqual([{ do: 'readMade', bot: 'rae', step: 0 }])
+    expect(asked).toEqual([{ do: 'readMade', bot: 'rae', after: [] }])
   })
 
   it('acts on no item this connection did not read for that bot: an unknown id, another bot\'s, or one read before a switch', async () => {
@@ -91,7 +91,7 @@ describe("a bot's Library in main", () => {
     const first = owner.hermes
     const switching = { ...owner, run: async () => { switching.hermes = {} as Hermes; return { ok: true, value: madeWith('/home/rae/notes.md') } as never } }
     const library = ownLibrary({ owner: switching, pane: { show: () => true }, saver: folderSaver(tempDir('highwing-library-')) })
-    expect(await library.run({ do: 'readLibrary', bot: RAE, step: 0 }, () => true)).toMatchObject({ ok: false, refusal: { kind: 'stale' } })
+    expect(await library.run({ do: 'readLibrary', bot: RAE, after: [] }, () => true)).toMatchObject({ ok: false, refusal: { kind: 'stale' } })
     switching.hermes = first
     expect(await library.run({ do: 'saveLibraryItem', bot: RAE, id: 'hermes:/home/rae/notes.md' as LibraryItemId }, () => true)).toMatchObject({ ok: false, refusal: { kind: 'stale' } })
   })

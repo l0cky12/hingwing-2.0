@@ -39,11 +39,14 @@ export interface ChatMade { readonly sessionId: SessionId; readonly title: strin
 /** How many of a bot's chats one step of its Library reads. Small, so the first look over ssh is quick. */
 export const LIBRARY_STEP_CHATS = 10
 
-/** One step back through a bot's chats, newest chats first. `unread`: the chats of this step Hermes refused or sent unreadable. */
-export interface MadeRead { readonly chats: readonly ChatMade[]; readonly reach: 'more' | 'all'; readonly unread: number }
+/**
+ * One step back through a bot's chats, newest chats first. `looked`: every chat of this step, read or not.
+ * `unread`: the chats of this step Hermes refused or sent unreadable.
+ */
+export interface MadeRead { readonly chats: readonly ChatMade[]; readonly looked: readonly SessionId[]; readonly reach: 'more' | 'all'; readonly unread: number }
 
-/** What the window gets for one step: that step's items, how many chats it read, and how far it reached. */
-export interface LibraryRead { readonly items: readonly LibraryItem[]; readonly chats: number; readonly reach: 'more' | 'all'; readonly unread: number }
+/** What the window gets for one step: that step's items, the chats it looked at, and how far it reached. */
+export interface LibraryRead { readonly items: readonly LibraryItem[]; readonly looked: readonly SessionId[]; readonly reach: 'more' | 'all'; readonly unread: number }
 
 /** The last part of a path, on either separator, so a Windows Hermes's file has its own name here too. */
 export const fileNameOf = (path: string): string => path.replaceAll('\\', '/').split('/').findLast(part => part !== '') ?? path

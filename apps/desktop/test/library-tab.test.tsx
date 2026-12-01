@@ -12,8 +12,9 @@ const CHART: LibraryItem = { id: 'hermes:/home/rae/chart.svg' as LibraryItemId, 
 const DOCS: LibraryItem = { id: 'web:https://example.com/docs' as LibraryItemId, kind: 'link', name: 'the docs', at: null, chat: CHAT, where: { on: 'web', url: 'https://example.com/docs' } }
 const NONE = { busy: null, onOpen: () => {}, onSave: () => {}, onOlder: () => {} }
 
+const chats = (from: number, count: number) => Array.from({ length: count }, (_, at) => `chat-${from + at}` as SessionId)
 const pages = (read: Partial<LibraryRead> = {}): { ok: true; value: LibraryPages } =>
-  ({ ok: true, value: afterStep(null, 0, { items: [NOTES, CHART, DOCS], chats: 10, reach: 'more', unread: 0, ...read }) })
+  ({ ok: true, value: afterStep(null, { items: [NOTES, CHART, DOCS], looked: chats(0, 10), reach: 'more', unread: 0, ...read }) })
 
 describe('the Library tab', () => {
   it('lists each item by name, with its type and when its chat made it, and Save… for a file of the Hermes machine', () => {
@@ -30,8 +31,8 @@ describe('the Library tab', () => {
   it('says how far back it looked, and offers older chats while there are more', () => {
     expect(libraryViewOf(pages(), 'Rae', CLOCK)).toMatchObject({ reached: "From Rae's 10 newest chats.", older: true })
     expect(libraryViewOf(pages({ unread: 2 }), 'Rae', CLOCK)).toMatchObject({ reached: "From Rae's 10 newest chats. Highwing couldn't read 2 of them.", older: true })
-    expect(libraryViewOf(pages({ reach: 'all', chats: 4 }), 'Rae', CLOCK)).toMatchObject({ reached: null, older: false })
-    expect(libraryViewOf(pages({ reach: 'all', chats: 4, unread: 1 }), 'Rae', CLOCK)).toMatchObject({ reached: "Highwing couldn't read 1 of Rae's chats.", older: false })
+    expect(libraryViewOf(pages({ reach: 'all', looked: chats(0, 4) }), 'Rae', CLOCK)).toMatchObject({ reached: null, older: false })
+    expect(libraryViewOf(pages({ reach: 'all', looked: chats(0, 4), unread: 1 }), 'Rae', CLOCK)).toMatchObject({ reached: "Highwing couldn't read 1 of Rae's chats.", older: false })
     const html = renderToStaticMarkup(<LibraryList view={libraryViewOf(pages(), 'Rae', CLOCK)} {...NONE} />)
     expect(html).toMatch(/<\/ul><p class="library-note">From Rae&#x27;s 10 newest chats.<\/p><button type="button" class="library-older" aria-busy="false">Look in older chats<\/button>$/)
   })
@@ -39,8 +40,8 @@ describe('the Library tab', () => {
   it('joins an older step on, keeping the newer mention of an item both name, and counting every chat both looked at', () => {
     const older = { ...NOTES, at: 1000, chat: { sessionId: 'local-0100' as SessionId, title: 'Old notes' } }
     const PLAN: LibraryItem = { ...NOTES, id: 'hermes:/home/rae/plan.md' as LibraryItemId, name: 'plan.md', at: 900 }
-    const joined = afterStep(pages().value, 1, { items: [older, PLAN], chats: 10, reach: 'all', unread: 1 })
-    expect(joined).toEqual({ step: 1, items: [NOTES, CHART, PLAN, DOCS], chats: 20, reach: 'all', unread: 1 })
+    const joined = afterStep(pages().value, { items: [older, PLAN], looked: chats(10, 10), reach: 'all', unread: 1 })
+    expect(joined).toEqual({ items: [NOTES, CHART, PLAN, DOCS], looked: chats(0, 20), reach: 'all', unread: 1 })
   })
 
   it("says the bot's chats made nothing yet, with how far back it looked", () => {

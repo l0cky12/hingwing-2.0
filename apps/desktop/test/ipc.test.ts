@@ -2006,15 +2006,15 @@ describe('a bot\'s Library', () => {
   it('goes to the Library owner and never to Hermes, which a window reaches by id alone', async () => {
     const rig = harness()
     const run = rig.handlers.get(CHANNEL.run)!
-    const sent = [{ do: 'readLibrary', bot: 'rae', step: 0 }, { do: 'previewLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' }, { do: 'saveLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' }]
+    const sent = [{ do: 'readLibrary', bot: 'rae', after: ['local-0301'] }, { do: 'previewLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' }, { do: 'saveLibraryItem', bot: 'rae', id: 'hermes:/home/rae/notes.md' }]
     for (const command of sent) await expect(run(rig.event(), command, 0)).resolves.toEqual({ ok: true, value: null })
     expect(rig.toLibrary.map(held => held.command)).toEqual(sent)
     expect(rig.commands).toEqual([])
   })
 
-  it('refuses a step that is not a whole number, an item with no id, and a path or an address in place of one', () => {
+  it('refuses a step past anything but chat ids, an item with no id, and a path or an address in place of one', () => {
     for (const raw of [
-      { do: 'readLibrary', bot: 'rae', step: -1 }, { do: 'readLibrary', bot: 'rae', step: 1.5 }, { do: 'readLibrary', bot: ' ', step: 0 },
+      { do: 'readLibrary', bot: 'rae', step: 1 }, { do: 'readLibrary', bot: 'rae', after: 'local-0301' }, { do: 'readLibrary', bot: 'rae', after: [' '] }, { do: 'readLibrary', bot: ' ', after: [] },
       { do: 'previewLibraryItem', bot: 'rae', id: ' ' }, { do: 'saveLibraryItem', bot: 'rae', path: '/home/rae/notes.md' }, { do: 'previewLibraryItem', bot: 'rae', url: 'https://example.com/' }
     ]) expect(parseCommand(raw), JSON.stringify(raw)).toBeNull()
   })

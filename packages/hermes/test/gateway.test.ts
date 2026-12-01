@@ -324,6 +324,19 @@ describe("the scripted gateway lists a bot's chats", () => {
     expect((await call('session.list', { profile: 'research', scope: 'stored' })).result?.sessions, 'a picker field only for a picker').not.toContainEqual(expect.objectContaining({ preview: expect.anything() as unknown }))
   })
 
+  it("moves a chat seeded with active_after_ms to the top that long after the profile's first transcript read", async () => {
+    const clock = manualClock(1_795_260_000_000)
+    const chats = { research: WITH_CHATS.header.chats!.research!.map(seed => (seed.id === DOWNLOADS ? { ...seed, active_after_ms: 1000 } : seed)) }
+    const { call } = await rawSocket({ clock }, { ...WITH_CHATS, header: { ...WITH_CHATS.header, chats } })
+    await clock.advance(5000)
+    expect(ids(await call('session.list', { profile: 'research', scope: 'stored' })), 'no transcript read yet').toEqual([REMINDER, INVOICES, DOWNLOADS])
+    await call('session.transcript', { profile: 'research', session_id: INVOICES, order: 'latest', limit: 500 })
+    await clock.advance(999)
+    expect(ids(await call('session.list', { profile: 'research', scope: 'stored' }))).toEqual([REMINDER, INVOICES, DOWNLOADS])
+    await clock.advance(1)
+    expect(ids(await call('session.list', { profile: 'research', scope: 'stored' }))).toEqual([DOWNLOADS, REMINDER, INVOICES])
+  })
+
   it('lists a hidden Bot Chat only when the call asks for hidden chats', async () => {
     const { call } = await rawSocket({}, WITH_BOTS)
     expect(ids(await call('session.list', { profile: 'research', scope: 'stored' }))).toEqual([])
