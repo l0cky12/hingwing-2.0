@@ -11,6 +11,7 @@ const ICONS: { readonly [A in MenuAction]: ReactNode } = {
   open: <svg {...ICON}><path d={BUBBLE} /></svg>,
   new: <svg {...ICON}><path d={BUBBLE} /><path d="M12 7v6M9 10h6" /></svg>,
   edit: <Icon name="edit" />,
+  duplicate: <Icon name="copy" />,
   memory: <svg {...ICON}><path d="M6 3h9l3 3v15H6z" /><path d="M15 3v3h3M8 11h8M8 15h6" /></svg>,
   pin: <Icon name="pin" />,
   unpin: <Icon name="unpin" />,

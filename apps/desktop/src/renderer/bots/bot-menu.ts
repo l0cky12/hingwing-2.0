@@ -5,15 +5,15 @@ import type { BotPlace } from './sidebar-view'
 
 /** Set on this computer alone, at once, with no call to Hermes. */
 export type SwitchAction = 'read' | 'unread' | 'mute' | 'unmute'
-export type MenuAction = 'open' | 'new' | 'edit' | 'memory' | BotMark | SwitchAction | 'delete'
+export type MenuAction = 'open' | 'new' | 'edit' | 'memory' | 'duplicate' | BotMark | SwitchAction | 'delete'
 export type GroupAction = Extract<MenuAction, 'open' | 'edit' | 'delete'>
 type OffSide = Exclude<MenuAction, 'memory' | 'read' | 'unmute'>
 
 export const MENUS: { readonly [P in BotPlace]: readonly (readonly OffSide[])[] } = {
-  section: [['open', 'new'], ['unread', 'mute'], ['edit'], ['pin', 'hide'], ['delete']],
-  pinned: [['open', 'new'], ['unread', 'mute'], ['edit'], ['unpin', 'hide'], ['delete']],
-  card: [['open', 'new'], ['unread', 'mute'], ['edit'], ['hide']],
-  hidden: [['open', 'new'], ['unread', 'mute'], ['edit'], ['show'], ['delete']]
+  section: [['open', 'new'], ['unread', 'mute'], ['edit', 'duplicate'], ['pin', 'hide'], ['delete']],
+  pinned: [['open', 'new'], ['unread', 'mute'], ['edit', 'duplicate'], ['unpin', 'hide'], ['delete']],
+  card: [['open', 'new'], ['unread', 'mute'], ['edit', 'duplicate'], ['hide']],
+  hidden: [['open', 'new'], ['unread', 'mute'], ['edit', 'duplicate'], ['show'], ['delete']]
 }
 
 const flipped = (action: OffSide, status: BotStatus): MenuAction =>
@@ -39,6 +39,7 @@ const LABELS: { readonly [A in MenuAction]: string } = {
   new: 'New chat',
   edit: 'Edit…',
   memory: 'Memory…',
+  duplicate: 'Duplicate',
   read: 'Mark as read',
   unread: 'Mark as unread',
   mute: 'Mute notifications',
@@ -66,11 +67,15 @@ export interface MenuItem<A extends MenuAction = MenuAction> {
 /**
  * Memory… sits beside Edit… only for the default bot. The call edits the home the socket was launched with, which is that bot.
  * Delete… is blocked on the default bot, and on every bot while Hermes can't delete one for Highwing (`deletes`).
+ * Duplicate is blocked while the link is down, since it asks Hermes to make the copy.
  */
-export const botMenuOf = (bot: Bot, place: BotPlace, featured: boolean, deletes: boolean, status: BotStatus): readonly (readonly MenuItem[])[] => {
-  const deleteBlock = featured || !deletes ? deleteRefusal(bot, featured) : null
+export const botMenuOf = (bot: Bot, place: BotPlace, featured: boolean, deletes: boolean, status: BotStatus, link: Link | undefined): readonly (readonly MenuItem[])[] => {
+  const blocks: { readonly [A in MenuAction]?: string | null } = {
+    delete: featured || !deletes ? deleteRefusal(bot, featured) : null,
+    duplicate: link?.state === 'online' ? null : NEW_GROUP_BLOCKS.offline
+  }
   return MENUS[place].map(group => group.flatMap((action): MenuAction[] => (featured && action === 'edit' ? [action, 'memory'] : [flipped(action, status)]))
-    .map(action => ({ action, label: LABELS[action], block: action === 'delete' ? deleteBlock : null })))
+    .map(action => ({ action, label: LABELS[action], block: blocks[action] ?? null })))
 }
 
 export const groupMenuOf = (link: Link | undefined): readonly (readonly MenuItem<GroupAction>[])[] => {

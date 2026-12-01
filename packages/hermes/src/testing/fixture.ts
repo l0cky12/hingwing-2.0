@@ -2,6 +2,7 @@
  * `@highwing/hermes/testing`: a recorded or generated gateway, played back through the real client.
  */
 import { readFileSync } from 'node:fs'
+import { PICTURE_MAX_BYTES, pictureDataUrlOf } from '../domain/bots'
 import { pythonStrip } from '../domain/memory'
 import { APPROVAL_MODES, type ApprovalMode, type SessionId } from '../domain/session'
 import { systemClock, type Reach } from '../wire/link'
@@ -132,6 +133,10 @@ export interface Fixture {
     readonly configureClash?: string | { readonly title: string; readonly times: number }
     /** Every `profiles.set_asset` that stores a picture fails with 5065 and these words, as Hermes does when it cannot write the file. */
     readonly assetFails?: string
+    /** profile -> the picture Hermes holds for it, a PNG, JPEG or WebP data URL. A profile not here has none until one is stored. */
+    readonly pictures?: { readonly [profile: string]: string }
+    /** What every `setup.runtime_check` answers, e.g. `{ ok: false, error }` for a bot with no model it can use. Absent: a Hermes without the call. */
+    readonly runtimeCheck?: { readonly ok: boolean; readonly provider?: string; readonly model?: string; readonly error?: string }
     /**
      * What `image.generate` answers, and what `pet.generate` draws from when `pets` is set. Absent: the gateway refuses
      * `image.generate` as an unknown method, as a Hermes without it does, and `pet.generate` finds no image backend.
@@ -827,8 +832,15 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   if (configureClash !== undefined && (typeof clashTitle !== 'string' || clashTitle.trim() === '' || !Number.isSafeInteger(clashTimes) || (clashTimes as number) < 1)) {
     return '"configureClash" must be the title another client writes, or { title, times }'
   }
-  const { assetFails } = value
+  const { assetFails, pictures, runtimeCheck } = value
   if (assetFails !== undefined && (typeof assetFails !== 'string' || assetFails.trim() === '')) return '"assetFails" must be the words a failed write gives'
+  if (pictures !== undefined && !(isObject(pictures) && Object.values(pictures).every(picture => typeof picture === 'string' && pictureDataUrlOf(picture, PICTURE_MAX_BYTES) !== null))) {
+    return '"pictures" must map a profile to a PNG, JPEG or WebP data URL'
+  }
+  if (runtimeCheck !== undefined && !(isObject(runtimeCheck) && typeof runtimeCheck.ok === 'boolean'
+    && ['provider', 'model', 'error'].every(key => runtimeCheck[key] === undefined || typeof runtimeCheck[key] === 'string'))) {
+    return '"runtimeCheck" must be { ok, provider?, model?, error? }'
+  }
   const { images, pets, oneshot, display, memory } = value
   if (images !== undefined && !isImages(images)) return '"images" must be { available, picture?, error?, delay_ms? }'
   if (display !== undefined && !isDisplay(display)) return '"display" must map a profile to { running, thumbnail?, missing?, blocker?, install? } with "thumbnail" a data URL, "missing" a list of programs and "install" { sudo?, lines?, code?, ms? }'
@@ -946,6 +958,8 @@ function parseHeader(value: unknown): Fixture['header'] | string {
     ...(skills === undefined ? {} : { skills: skills as NonNullable<Fixture['header']['skills']> }),
     ...(skillsElsewhere === undefined ? {} : { skillsElsewhere: skillsElsewhere as NonNullable<Fixture['header']['skillsElsewhere']> }), ...(configureClash === undefined ? {} : { configureClash: configureClash as string | { title: string; times: number } }),
     ...(assetFails === undefined ? {} : { assetFails }),
+    ...(pictures === undefined ? {} : { pictures: pictures as Record<string, string> }),
+    ...(runtimeCheck === undefined ? {} : { runtimeCheck: runtimeCheck as NonNullable<Fixture['header']['runtimeCheck']> }),
     ...(images === undefined ? {} : { images }), ...(display === undefined ? {} : { display }), ...(pets === undefined ? {} : { pets }), ...(oneshot === undefined ? {} : { oneshot }), ...(vault === undefined ? {} : { vault }),
     ...(backups === undefined ? {} : { backups }),
     ...(connectors === undefined ? {} : { connectors }),

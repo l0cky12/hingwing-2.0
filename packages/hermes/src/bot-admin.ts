@@ -1,5 +1,5 @@
 import { refusalOf } from './actor'
-import { DELETE_BOT_MS, GENERATED_MAX_BYTES, MARK_SETS, parseBotDeleted, PICTURE_RULE, profilePath, PROFILES_PATH, PETS_PER_DRAW, type BotCreated, type BotDeleted, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId } from './domain/bots'
+import { copyIdOf, DELETE_BOT_MS, FRESH_START, GENERATED_MAX_BYTES, MARK_SETS, parseBotDeleted, PICTURE_RULE, profilePath, PROFILES_PATH, PETS_PER_DRAW, type BotCreated, type BotDeleted, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type BotStart, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId } from './domain/bots'
 import type { Backup, BotModelSettings, Command, ModelMenu, ModelSaved, Outcome, Refusal } from './domain/command'
 import type { BotManagers } from './domain/passwords'
 import type { Plugin, PluginInstalled, PluginSwitched } from './domain/plugins'
@@ -14,8 +14,8 @@ import type { Added, ServerSetup, Tested, ToolServer } from './domain/tool-serve
 import { NOT_CONNECTED } from './open'
 import { METHOD_NOT_FOUND, Offline, RpcRefusal, TicketRefused, TimedOut, type CallHermes, type Connection } from './wire/link'
 import {
-  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDrafts, parsePetPicture, parsePets,
-  parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
+  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseBots, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDrafts, parsePetPicture, parsePets,
+  parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseRuntimeCheck, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
 } from './wire/parse'
 
 export type Wire = Pick<Connection, 'call' | 'as'>
@@ -58,21 +58,68 @@ export async function guarded<T>(reasons: Reasons, work: () => Promise<Outcome<T
   }
 }
 
-function createParams({ name, description, model, persona }: BotDraft) {
+function createParams({ name, description, model, persona }: BotDraft, start: BotStart) {
   return {
     name: name.trim(),
     ...(description.trim() === '' ? {} : { description: description.trim() }),
     ...(persona.trim() === '' ? {} : { soul: persona }),
-    ...(model === null ? {} : { model: model.id, provider: model.provider })
+    ...(model === null ? {} : { model: model.id, provider: model.provider }),
+    ...(start.from === 'bot' ? { clone_from: start.bot } : start.skills ? {} : { no_skills: true }),
+    share_auth: start.shareKeys,
+    mirror_credentials: start.shareKeys
   }
 }
 
+/**
+ * Whether the bot has a model it can use, for the profile's own pin and keys. Routed to the bot, since the canonical
+ * check answers only for its own profile (gateway/session_readiness.py:18-26). Any failure, a Hermes without the call
+ * included, says nothing, as Hermes desktop reads an errored check as unknown (tui_gateway/methods_config.py:31-43).
+ */
+export const modelProblem = (conn: Wire, bot: BotId): Promise<string | null> =>
+  conn.as(bot).call('setup.runtime_check', { profile: bot }).then(parseRuntimeCheck, () => null)
+
+const warnedOf = <T extends { readonly warnings: readonly string[] }>(made: T, set: Outcome<unknown>, words: string): T =>
+  (set.ok ? made : { ...made, warnings: [...made.warnings, `${words} ${set.refusal.message}`] })
+
 /** Hermes copies the launch profile's credentials into the new bot unless told not to, so a new bot has a provider. */
-export async function createBot(conn: Wire, draft: BotDraft, picture: string | null): Promise<Outcome<BotCreated>> {
-  const made = await guarded(CREATE_REASONS, async () => ({ ok: true, value: parseCreated(await conn.call('profiles.create', createParams(draft))) }))
-  if (!made.ok || picture === null) return made
-  const set = await setBotPicture(conn, made.value.bot, picture)
-  return set.ok ? made : { ok: true, value: { ...made.value, warnings: [...made.value.warnings, `its picture wasn't saved. ${set.refusal.message}`] } }
+export async function createBot(conn: Wire, draft: BotDraft, picture: string | null, start: BotStart = FRESH_START): Promise<Outcome<BotCreated>> {
+  const made = await guarded(CREATE_REASONS, async () => ({ ok: true, value: parseCreated(await conn.call('profiles.create', createParams(draft, start))) }))
+  if (!made.ok) return made
+  const pictured = picture === null ? made.value : warnedOf(made.value, await setBotPicture(conn, made.value.bot, picture), "its picture wasn't saved.")
+  return { ok: true, value: { ...pictured, unready: await modelProblem(conn, pictured.bot) } }
+}
+
+const NOT_COPIED = new Set(['chat', 'created', 'pinned', 'hidden', 'image'])
+const lookOf = (meta: { readonly [key: string]: unknown }) => Object.fromEntries(Object.entries(meta).filter(([key]) => !NOT_COPIED.has(key)))
+const NO_PICTURE: Outcome<never> = { ok: false, refusal: { kind: 'rejected', message: 'Hermes sent no picture for it.' } }
+
+/**
+ * A copy of `source` under the first id no profile has, read from the live roster so a copy made elsewhere is counted: its config,
+ * keys, persona, skills and memory through `clone_from`, then its description, its look titled "<name> (copy)" and its picture.
+ * Once the copy exists, a look or picture Hermes doesn't take is a warning, as createBot's picture is.
+ */
+export async function duplicateBot(conn: Wire, source: BotId): Promise<Outcome<BotCreated>> {
+  const read = await guarded(CREATE_REASONS, async () => ({ ok: true, value: await conn.call('profiles.list', LIST_ROWS) }))
+  if (!read.ok) return read
+  const facts = parseBots(read.value)
+  const original = facts.find(bot => bot.id === source)
+  const record = parseBotRecord(read.value, source)
+  if (original === undefined || record === null) return GONE
+  const copy = copyIdOf(source, new Set(facts.map(bot => bot.id)))
+  const made = await guarded(CREATE_REASONS, async () => ({
+    ok: true,
+    value: parseCreated(await conn.call('profiles.create', { name: copy, clone_from: source, ...(original.description === null ? {} : { description: original.description }) }))
+  }))
+  if (!made.ok) return made
+  const bot = made.value.bot
+  const looked = await guarded(EDIT_REASONS, async () => {
+    const params = { name: bot, ...recordWrite(lookOf(record.meta), { title: `${record.name} (copy)` }, null) }
+    return edited(parseConfigured(await conn.call('profiles.configure', params), ['ui_meta']), ['ui_meta'])
+  })
+  const picture = original.picture ? await botPicture(conn, source) : null
+  const pictured = picture === null ? DONE : !picture.ok ? picture : picture.value === null ? NO_PICTURE : await setBotPicture(conn, bot, picture.value)
+  const copied = warnedOf(warnedOf(made.value, looked, "its name and look weren't copied."), pictured, "its picture wasn't copied.")
+  return { ok: true, value: { ...copied, unready: await modelProblem(conn, bot) } }
 }
 
 /** With no session Hermes reads the profile's own config (tui_gateway/methods_complete.py:297-299, :320-334), so a bot with no chat has a list. */

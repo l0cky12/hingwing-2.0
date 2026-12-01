@@ -26,7 +26,7 @@ describe('createFromTemplate through the hub', () => {
   it("makes the profile, turns on the tools, sets the approval mode and adds the nightly job, each for the new bot, then opens it", async () => {
     const { clock, hermes, calls } = await launched(WITH_SETUP)
     const template = hermes.run(AUDITOR)
-    expect(await template).toEqual({ ok: true, value: { bot: 'billing-auditor', warnings: [] } })
+    expect(await template).toEqual({ ok: true, value: { bot: 'billing-auditor', warnings: [], unready: null } })
     expect(calls('profiles.create')).toMatchObject([{ params: { name: 'billing-auditor', soul: expect.stringContaining('You audit one code repository'), description: 'Checks a code repository every night and reports problems.' } }])
     expect(calls('profiles.configure')).toEqual([{ method: 'profiles.configure', params: { name: 'billing-auditor', enabled_toolsets: ['terminal', 'file', 'web', 'memory'] } }])
     expect(calls('config.set')).toEqual([{ method: 'config.set', params: { key: 'approval_mode', value: 'smart', profile: 'billing-auditor' } }])
@@ -39,7 +39,7 @@ describe('createFromTemplate through the hub', () => {
 
   it("stores the template's face as the new bot's picture, and lists the bot with that picture", async () => {
     const { clock, hermes, calls } = await launched(WITH_SETUP)
-    expect(await hermes.run(BUILDER)).toEqual({ ok: true, value: { bot: 'builder', warnings: [] } })
+    expect(await hermes.run(BUILDER)).toEqual({ ok: true, value: { bot: 'builder', warnings: [], unready: null } })
     expect(calls('profiles.set_asset')).toEqual([{ method: 'profiles.set_asset', params: { name: 'builder', asset: 'avatar', data: PICTURE } }])
     await clock.advance(0)
     const bots = hermes.bots.get()
@@ -48,7 +48,7 @@ describe('createFromTemplate through the hub', () => {
 
   it('sends no job for a template with no schedule', async () => {
     const { hermes, calls } = await launched(WITH_SETUP)
-    expect(await hermes.run(BUILDER)).toEqual({ ok: true, value: { bot: 'builder', warnings: [] } })
+    expect(await hermes.run(BUILDER)).toEqual({ ok: true, value: { bot: 'builder', warnings: [], unready: null } })
     expect(calls('cron.manage').filter(call => call.params?.action === 'add')).toEqual([])
     expect(calls('profiles.configure')).toHaveLength(1)
   })
@@ -72,7 +72,7 @@ describe('createFromTemplate through the hub', () => {
     const { hermes, calls } = await launched({ ...WITH_BOTS, header: { ...WITH_BOTS.header, yolo: false, approvals: 'smart' } })
     expect(await hermes.run(AUDITOR)).toEqual({
       ok: true,
-      value: { bot: 'billing-auditor', warnings: ["the nightly job wasn't added. This Hermes can't schedule jobs from Highwing."] }
+      value: { bot: 'billing-auditor', warnings: ["the nightly job wasn't added. This Hermes can't schedule jobs from Highwing."], unready: null }
     })
     expect(calls('config.set')).toHaveLength(1)
     expect(hermes.open.get().shown).not.toMatchObject({ bot: 'billing-auditor' })
@@ -87,7 +87,8 @@ describe('createFromTemplate through the hub', () => {
         warnings: [
           "its approval mode wasn't set. This Hermes can't set a bot's approval mode from Highwing.",
           "the nightly job wasn't added. This Hermes can't schedule jobs from Highwing."
-        ]
+        ],
+        unready: null
       }
     })
   })
@@ -95,7 +96,7 @@ describe('createFromTemplate through the hub', () => {
   it('does not add the job a second time when the bot already has one of that name', async () => {
     const held = { job_id: 'a1', name: 'Nightly audit', schedule: '0 2 * * *', enabled: true, state: 'scheduled' }
     const { hermes, calls } = await launched({ ...WITH_SETUP, header: { ...WITH_SETUP.header, cron: { jobs: [], profiles: { 'billing-auditor': [held] } } } })
-    expect(await hermes.run(AUDITOR)).toMatchObject({ ok: true, value: { warnings: [] } })
+    expect(await hermes.run(AUDITOR)).toMatchObject({ ok: true, value: { warnings: [], unready: null } })
     expect(calls('cron.manage').filter(call => call.params?.action === 'add')).toEqual([])
   })
 

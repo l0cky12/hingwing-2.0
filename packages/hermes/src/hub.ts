@@ -3,7 +3,7 @@ import { DONE, refused, SessionActor, type Upload } from './actor'
 import { activityDesk, busyOf, type Attached } from './activity'
 import { appSignIn, connectApp, listApps, removeApp } from './apps'
 import {
-  addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
+  addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, duplicateBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
   installPlugin, listPlugins, listToolsets, readComputerUse, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, readToolsetSetup, setSkill, setToolset, skillText, startToolsetSetup, toolServers
 } from './bot-admin'
 import { NOTHING_UNREAD, type BotStatuses, type Unread } from './domain/activity'
@@ -710,8 +710,8 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'readMessages') {
       return conn.reach === 'host' && bots.get().state === 'loading' ? refused('rejected', STILL_LISTING) : readMessages(searchPlaces(), command.step, desk.listed)
     }
-    if (command.do === 'createBot') {
-      const made = await createBot(conn, command.draft, command.picture)
+    if (command.do === 'createBot' || command.do === 'duplicateBot') {
+      const made = command.do === 'createBot' ? await createBot(conn, command.draft, command.picture, command.start) : await duplicateBot(conn, command.bot)
       // A 5062 may have made the profile, so the roster is read after any attempt.
       roster.ask()
       if (made.ok) await desk.ask({ kind: 'bot', bot: made.value.bot })

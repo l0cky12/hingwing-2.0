@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import gallery from '../../../fixtures/pets/gallery.json' with { type: 'json' }
-import { PETS_PER_DRAW, type BotDraft, type BotId, type PetSketch, type PetSketchId } from '../src/domain/bots'
+import { FRESH_START, PETS_PER_DRAW, type BotDraft, type BotId, type PetSketch, type PetSketchId } from '../src/domain/bots'
 import { openHermes } from '../src/hub'
 import { manualClock } from '../src/testing/clock'
 import { noCall, scriptedDialer, type Fixture, type Images } from '../src/testing/fixture'
@@ -34,7 +34,7 @@ async function launched(header: Partial<Fixture['header']>) {
     return bots.state === 'listed' ? [bots.roster.featured, ...bots.roster.sections.flatMap(section => section.bots)].find(held => held?.id === bot)?.picture : undefined
   }
   const make = async () => {
-    const made = hermes.run({ do: 'createBot', draft: DRAFT, picture: null })
+    const made = hermes.run({ do: 'createBot', draft: DRAFT, picture: null, start: FRESH_START })
     await clock.advance(0)
     expect(await made).toMatchObject({ ok: true, value: { bot: RAE } })
   }

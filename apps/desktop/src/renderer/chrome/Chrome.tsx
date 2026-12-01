@@ -106,7 +106,7 @@ export function ChatBar({ bar, shown, group, target, children }: ChatBarProps) {
   return (
     <>
       <Bar ref={bar} where={where === '' ? null : where} shown={pilled}>{children}</Bar>
-      <BotPanel panel={panel} current={bot} onClose={close} />
+      <BotPanel panel={panel} current={bot} onClose={close} onOpen={bot => void open(bot)} />
     </>
   )
 }

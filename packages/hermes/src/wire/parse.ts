@@ -37,7 +37,7 @@ import type {
   PreviewClosePayload, PreviewOpenPayload, ProcessEntry, ProcessListResult, ProfilesConfigureResult, ProfilesCreateResult, ProfilesDescribeResult,
   PluginsManageResult, ProfilesGetAssetResult, ProjectsTreeResult, ProjectTreeLane, ProjectTreeNode, ProjectTreeRepo, ProjectTreeSession, RequestCancelPayload, RollbackCheckpoint,
   RollbackDiffResult, RollbackListResult, RollbackRestoreResult, SecretRequestParams, SessionContextBreakdownResult, SessionControlDispatch,
-  SessionControlSnapshot, SessionLiveInfo, SessionMutateResult, SessionStats, SessionTitlePayload, SessionUsagePayload, SideAgentCompletePayload,
+  SessionControlSnapshot, SessionLiveInfo, SessionMutateResult, SessionStats, SessionTitlePayload, SessionUsagePayload, SetupRuntimeCheckResult, SideAgentCompletePayload,
   StatusUpdatePayload, StoredTranscriptResult, StoredTranscriptRow, StreamDeltaPayload, ToolsetsListResult,
   SubagentEventPayload, SudoRequestParams, TodoUpdatedPayload, ToolCompletePayload, ToolGeneratingPayload, ToolProgressPayload, ToolStartPayload, Usage,
   VaultCodeRequestParams, VaultListResult, VaultSaveLoginRequestParams, VaultSourcesResult, VaultUnlockRequestParams
@@ -1542,13 +1542,17 @@ export const parsePicture = (reply: ProfilesGetAssetResult): string | null =>
  * `profiles.create`'s reply. Its `name` echoes the typed one, so the bot is the last segment of `path`,
  * the profile directory Hermes made (tui_gateway/methods_profiles.py:341-347).
  */
-export function parseCreated(reply: ProfilesCreateResult): BotCreated {
+export function parseCreated(reply: ProfilesCreateResult): Omit<BotCreated, 'unready'> {
   const [leaf] = isString(reply.path) ? reply.path.split(/[\\/]/).filter(segment => segment !== '').reverse() : []
   return {
     bot: (leaf ?? canonicalBotId(isString(reply.name) ? reply.name : '')) as BotId,
     warnings: Array.isArray(reply.warnings) ? reply.warnings.flatMap(warning => words(warning) ?? []) : []
   }
 }
+
+/** `setup.runtime_check` (tui_gateway/methods_config.py:425-479): `ok` false with Hermes's words when the profile's model can't be served. */
+export const parseRuntimeCheck = (reply: SetupRuntimeCheckResult): string | null =>
+  (isObject(reply) && reply.ok === false ? words(reply.error) ?? 'Hermes found no model it can use.' : null)
 
 /** `image.generate` with `probe` answers `available` alone (tui_gateway/methods_images.py:69-70). */
 export const parseImageProbe = (reply: ImageGenerateResult): boolean => isObject(reply) && reply.available === true

@@ -1,7 +1,7 @@
-import type { Bot, BotActivity, BotCreated, BotDeleted, BotDetails, BotDraft, BotId, BotMark, Bots, BotStatuses, CommandOutcome, GroupDraft, GroupId, Groups, Link, Marked, ModelMenu, OpenChat } from '@highwing/hermes/domain'
+import type { Bot, BotActivity, BotCreated, BotDeleted, BotDetails, BotId, BotMark, Bots, BotStatuses, CommandOutcome, GroupDraft, GroupId, Groups, Link, Marked, ModelMenu, OpenChat } from '@highwing/hermes/domain'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { faceOf, statusIn } from '@highwing/hermes/domain'
+import { botsIn, faceOf, statusIn } from '@highwing/hermes/domain'
 import { GroupEditor } from '../groups/GroupEditor'
 import { GroupForm } from '../groups/GroupForm'
 import { groupRowsOf, type GroupRowView } from '../groups/group-rows'
@@ -45,7 +45,8 @@ export function BotsSidebar({ head, compact, foot = null }: { readonly head: Rea
       onNew={bot => run({ do: 'open', ref: { kind: 'new', bot, draftId: crypto.randomUUID() }, upFront: true })}
       onMark={(bot, mark) => run({ do: 'markBot', bot, mark })}
       onSwitch={(bot, action) => run(SWITCH_COMMANDS[action](bot))}
-      onCreate={(draft, picture) => run({ do: 'createBot', draft, picture })}
+      onCreate={(draft, picture, start) => run({ do: 'createBot', draft, picture, start })}
+      onDuplicate={bot => run({ do: 'duplicateBot', bot })}
       onCreateGroup={draft => run({ do: 'createGroup', draft })}
       onOpenGroup={group => void run({ do: 'open', ref: { kind: 'group', group } })}
       onRenameGroup={(group, name) => run({ do: 'renameGroup', group, name })}
@@ -80,7 +81,8 @@ interface BotsPanelProps extends BotEditCalls {
   readonly onNew: (bot: BotId) => Promise<CommandOutcome<unknown>>
   readonly onMark: (bot: BotId, mark: BotMark) => Promise<CommandOutcome<Marked>>
   readonly onSwitch: (bot: BotId, action: SwitchAction) => Promise<CommandOutcome<unknown>>
-  readonly onCreate: (draft: BotDraft, picture: string) => Promise<CommandOutcome<BotCreated>>
+  readonly onCreate: NewBotFormProps['onCreate']
+  readonly onDuplicate: (bot: BotId) => Promise<CommandOutcome<BotCreated>>
   readonly onCreateGroup: (draft: GroupDraft) => Promise<CommandOutcome>
   readonly onOpenGroup: (group: GroupId) => void
   readonly onRenameGroup: (group: GroupId, name: string) => Promise<CommandOutcome>
@@ -259,7 +261,7 @@ function useMarks({ bots, onMark, onRefused, onLanded }: MarkCalls) {
 const NO_BOX: Box = { left: 0, top: 0, right: 0, bottom: 0 }
 
 export function BotsPanel({
-  head = <h2>Bots</h2>, compact, onCompact, bots, open, link, groups, activity, drafts, onOpen, onNewChat, onNew, onMark, onSwitch, onCreate, onCreateGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCanDeleteBots, onDeleteBot, onModels, onDrawPicture, looks, foot = null, ...editor
+  head = <h2>Bots</h2>, compact, onCompact, bots, open, link, groups, activity, drafts, onOpen, onNewChat, onNew, onMark, onSwitch, onCreate, onDuplicate, onCreateGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCanDeleteBots, onDeleteBot, onModels, onDrawPicture, looks, foot = null, ...editor
 }: BotsPanelProps) {
   const [refused, setRefused] = useState<string | null>(null)
   const [form, setForm] = useState<{ readonly models: ModelMenu | 'loading' } | null>(null)
@@ -279,6 +281,7 @@ export function BotsPanel({
   const [hidden, setHidden] = useState(HIDDEN_CLOSED)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [said, setSaid] = useState<{ readonly words: string } | null>(null)
+  const [copying, setCopying] = useState<BotId | null>(null)
   const sidebar = useRef<HTMLElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
@@ -337,11 +340,21 @@ export function BotsPanel({
     setForm({ models: 'loading' })
     void onModels().then(outcome => { if (outcome.ok) setForm(held => held && { models: outcome.value }) })
   }
-  const create = async (draft: BotDraft, picture: string) => {
+  const create: NewBotFormProps['onCreate'] = async (draft, picture, start) => {
     setMade(null)
-    const outcome = await onCreate(draft, picture)
+    const outcome = await onCreate(draft, picture, start)
     if (outcome.ok) setMade(outcome.value)
     return outcome
+  }
+  const duplicate = async (bot: Bot) => {
+    setMade(null)
+    setRefused(null)
+    setCopying(bot.id)
+    const outcome = await onDuplicate(bot.id)
+    setCopying(held => (held === bot.id ? null : held))
+    if (!outcome.ok) return setRefused(outcome.refusal.message)
+    setMade(outcome.value)
+    setSaid({ words: `Made ${outcome.value.bot}, a copy of ${bot.name}.` })
   }
   const describe = async (bot: BotId) => {
     const outcome = await editor.onDescribe(bot)
@@ -413,6 +426,7 @@ export function BotsPanel({
     new: bot => void onNew(bot.id).then(outcome => setRefused(outcome.ok ? null : outcome.refusal.message)),
     edit: bot => void describe(bot.id),
     memory: () => setMemory(true),
+    duplicate: bot => void duplicate(bot),
     pin: bot => mark(bot, 'pin'),
     unpin: bot => mark(bot, 'unpin'),
     hide: bot => mark(bot, 'hide'),
@@ -487,7 +501,7 @@ export function BotsPanel({
     const row = rows.find(held => held.bot.id === owner.bot)
     return row && (
       <RowMenu
-        key={key} name={row.bot.name} items={botMenuOf(row.bot, row.place, bots?.state === 'listed' && bots.roster.featured?.id === row.bot.id, deletes, statusIn(activity, row.bot.id))} more={moreOf(owner)} anchor={() => anchorOf(opener, row.place, measure(owner))}
+        key={key} name={row.bot.name} items={botMenuOf(row.bot, row.place, bots?.state === 'listed' && bots.roster.featured?.id === row.bot.id, deletes, statusIn(activity, row.bot.id), link)} more={moreOf(owner)} anchor={() => anchorOf(opener, row.place, measure(owner))}
         onChoose={action => choose(row.bot, action)} onBlocked={refuseFromMenu} onClose={closeMenu}
       />
     )
@@ -498,7 +512,7 @@ export function BotsPanel({
     const status = statusIn(activity, row.bot.id)
     return (
       <BotRow
-        key={row.bot.id} row={row} compact={compact} line={lineOf(row.bot, drafts, selected)} current={selected === row.bot.id} busy={opening === row.bot.id || marks.busy.has(row.bot.id) || (deletingBot?.phase === 'deleting' && deletingBot.bot.id === row.bot.id)} activity={faceOf(status)} muted={status.muted}
+        key={row.bot.id} row={row} compact={compact} line={lineOf(row.bot, drafts, selected)} current={selected === row.bot.id} busy={opening === row.bot.id || copying === row.bot.id || marks.busy.has(row.bot.id) || (deletingBot?.phase === 'deleting' && deletingBot.bot.id === row.bot.id)} activity={faceOf(status)} muted={status.muted}
         menuBy={menuBy(owner)} onPick={() => void pick(row.bot.id)} onMenu={opener => openMenu(owner, opener)}
       />
     )
@@ -591,10 +605,19 @@ export function BotsPanel({
             {made.warnings.map((warning, at) => <span key={at}>Hermes made {made.bot}, with a warning: {warning}</span>)}
           </p>
         )}
+        {made !== null && made.unready !== null && (
+          <p className="bots-refused bots-warned" role="status">
+            <span>{made.bot} has no model it can use yet. {made.unready}</span>
+            <button type="button" aria-label={`Edit ${made.bot}…`} onClick={() => void describe(made.bot)}>Edit…</button>
+          </p>
+        )}
         {foot}
       </aside>
       {form !== null && (
-        <NewBotForm problemOf={name => nameProblem(name, bots)} models={form.models} looks={looks} onCreate={create} onDrawPicture={onDrawPicture} onClose={() => setForm(null)} />
+        <NewBotForm
+          problemOf={name => nameProblem(name, bots)} sources={bots?.state === 'listed' ? botsIn(bots.roster) : []} models={form.models} looks={looks} onCreate={create} onDrawPicture={onDrawPicture}
+          onClose={() => setForm(null)}
+        />
       )}
       {grouping && <GroupForm offered={seatableIn(bots, groups)} listed={groups?.state === 'listed' ? groups.rows.map(row => row.id) : []} onCreate={onCreateGroup} onClose={closeGroupForm} />}
       {editing !== null && (
