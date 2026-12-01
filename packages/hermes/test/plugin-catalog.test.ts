@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { parsePluginCatalog, pluginsView, type CatalogPlugin, type Plugin } from '../src/domain/plugins'
 
+const NOTHING = { tools: [], hooks: [], middleware: [], needsEnv: [] }
 const offered = (name: string, fields: Partial<CatalogPlugin> = {}): CatalogPlugin => ({
-  name, description: '', tier: 'community', category: 'tools', maintainer: 'someone', version: '1.0.0', platforms: [], stars: null, featured: null, repo: `https://github.com/someone/${name}`, image: null, ...fields
+  name, description: '', tier: 'community', category: 'tools', maintainer: 'someone', version: '1.0.0', platforms: [], stars: null, featured: null, repo: `https://github.com/someone/${name}`, image: null, adds: NOTHING, knownIssues: [], docsUrl: '', ...fields
 })
-const installed = (name: string, catalogName: string | null = null, description = ''): Plugin => ({ name, key: name, version: '1.0.0', description, source: 'user', enabled: true, catalogName })
+const installed = (name: string, catalogName: string | null = null, description = ''): Plugin => ({ name, key: name, version: '1.0.0', description, source: 'user', enabled: true, catalogName, updateAvailable: false, tools: [], notEnabled: false })
 const names = (plugins: readonly { readonly name: string }[]) => plugins.map(plugin => plugin.name)
 
 describe('parsePluginCatalog', () => {
@@ -16,8 +17,17 @@ describe('parsePluginCatalog', () => {
     }])).toEqual([{
       name: 'mem0', description: 'Mem0 memory provider.', tier: 'community', category: 'memory', maintainer: 'mem0ai', version: '1.3.0',
       platforms: ['linux', 'macos'], stars: 69507, featured: 2, repo: 'https://github.com/mem0ai/mem0',
-      image: 'https://raw.githubusercontent.com/mem0ai/mem0/main/docs/images/banner.png'
+      image: 'https://raw.githubusercontent.com/mem0ai/mem0/main/docs/images/banner.png', adds: NOTHING, knownIssues: [], docsUrl: ''
     }])
+  })
+
+  it('reads what a plugin adds and needs, its known issues and its documentation address, and drops a documentation address that is not https', () => {
+    const [kept, plain] = parsePluginCatalog([
+      { name: 'a', tier: 'official', docsUrl: 'https://docs.example.com/a', knownIssues: ['Slow first start.', ' ', 4], capabilities: { providesTools: ['t1', ''], providesHooks: ['h'], providesMiddleware: ['m'], requiresEnv: ['KEY'] } },
+      { name: 'b', tier: 'official', docsUrl: 'http://docs.example.com/b', capabilities: 'none' }
+    ])!
+    expect(kept).toMatchObject({ docsUrl: 'https://docs.example.com/a', knownIssues: ['Slow first start.'], adds: { tools: ['t1'], hooks: ['h'], middleware: ['m'], needsEnv: ['KEY'] } })
+    expect(plain).toMatchObject({ docsUrl: '', knownIssues: [], adds: NOTHING })
   })
 
   it('drops a row with no name or a tier it does not know, keeps the first row of a name, and fills what a row leaves out', () => {
@@ -25,7 +35,7 @@ describe('parsePluginCatalog', () => {
       { name: ' ', tier: 'official' }, { tier: 'official' }, { name: 'odd', tier: 'experimental' }, 'stray', null,
       { name: 'kept', tier: 'verified', stars: -3, featured: 1.5, platforms: ['macos', 7, ''] },
       { name: 'kept', tier: 'official', description: 'a second row' }
-    ])).toEqual([{ name: 'kept', description: '', tier: 'verified', category: '', maintainer: '', version: '', platforms: ['macos'], stars: null, featured: null, repo: '', image: null }])
+    ])).toEqual([{ name: 'kept', description: '', tier: 'verified', category: '', maintainer: '', version: '', platforms: ['macos'], stars: null, featured: null, repo: '', image: null, adds: NOTHING, knownIssues: [], docsUrl: '' }])
   })
 
   it('keeps art only at an https address on a GitHub host', () => {

@@ -13,7 +13,16 @@ export interface Plugin {
   readonly source: string
   readonly enabled: boolean
   readonly catalogName: string | null
+  /** The catalog pins a newer commit than the one installed, or the last update check found a git install behind. */
+  readonly updateAvailable: boolean
+  /** The tools the plugin's own code registered, as Hermes lists them. */
+  readonly tools: readonly string[]
+  /** Hermes lists it as `not enabled`: installed, and never turned on. A plugin the user switched off is `disabled`, which is not this. */
+  readonly notEnabled: boolean
 }
+
+/** Hermes removes only what sits under its plugins folder (`dashboard_remove_user_plugin`): `user`, or `git` when that install is a checkout. */
+export const isRemovable = (plugin: Plugin) => plugin.source === 'user' || plugin.source === 'git'
 
 export const CATALOG_TIERS = ['official', 'verified', 'community'] as const
 export type CatalogTier = typeof CATALOG_TIERS[number]
@@ -34,6 +43,19 @@ export interface CatalogPlugin {
   readonly featured: number | null
   readonly repo: string
   readonly image: string | null
+  /** What the plugin says it adds to the bot and needs from it. */
+  readonly adds: PluginAdds
+  readonly knownIssues: readonly string[]
+  /** An https address, or empty. */
+  readonly docsUrl: string
+}
+
+/** The catalog's `capabilities`: `providesTools`, `providesHooks`, `providesMiddleware` and `requiresEnv`. */
+export interface PluginAdds {
+  readonly tools: readonly string[]
+  readonly hooks: readonly string[]
+  readonly middleware: readonly string[]
+  readonly needsEnv: readonly string[]
 }
 
 /** What Hermes says after it installed a catalog plugin. `missingEnv`: settings it needs before it works. */
@@ -50,6 +72,11 @@ const isRow = (raw: unknown): raw is Row => typeof raw === 'object' && raw !== n
 const textOf = (raw: unknown) => (typeof raw === 'string' ? raw.trim() : '')
 const rankOf = (raw: unknown) => (Number.isSafeInteger(raw) && (raw as number) >= 0 ? (raw as number) : null)
 const tierOf = (raw: unknown) => CATALOG_TIERS.find(tier => tier === raw)
+const namesOf = (raw: unknown): readonly string[] => (Array.isArray(raw) ? raw.map(textOf).filter(item => item !== '') : [])
+const webAddress = (raw: unknown) => {
+  const url = URL.parse(textOf(raw))
+  return url?.protocol === 'https:' ? url.href : ''
+}
 
 /** Only the hosts Hermes desktop trusts for a card's art. */
 function imageOf(raw: unknown): string | null {
@@ -70,10 +97,13 @@ export function parsePluginCatalog(raw: unknown): readonly CatalogPlugin[] | nul
     const name = textOf(row.name)
     const tier = tierOf(row.tier)
     if (name === '' || tier === undefined || byName.has(name)) continue
+    const caps: Row = isRow(row.capabilities) ? row.capabilities : {}
     byName.set(name, {
       name, description: textOf(row.description), tier, category: textOf(row.category), maintainer: textOf(row.maintainer), version: textOf(row.version),
       platforms: Array.isArray(row.platforms) ? row.platforms.map(textOf).filter(platform => platform !== '') : [],
-      stars: rankOf(row.stars), featured: rankOf(row.featured), repo: textOf(row.repo), image: imageOf(row.image)
+      stars: rankOf(row.stars), featured: rankOf(row.featured), repo: textOf(row.repo), image: imageOf(row.image),
+      adds: { tools: namesOf(caps.providesTools), hooks: namesOf(caps.providesHooks), middleware: namesOf(caps.providesMiddleware), needsEnv: namesOf(caps.requiresEnv) },
+      knownIssues: namesOf(row.knownIssues), docsUrl: webAddress(row.docsUrl)
     })
   }
   return [...byName.values()]
@@ -116,4 +146,28 @@ export function pluginsView(installed: readonly Plugin[], catalog: readonly Cata
 export interface PluginSwitched {
   readonly plugins: readonly Plugin[]
   readonly restart: boolean
+}
+
+/** One finding of the scan Hermes runs on every update (`scan_blocked_result`, hermes_cli/plugins_cmd_install.py:363-374). `where` is `file:line`, or empty. */
+export interface ScanFinding {
+  readonly severity: string
+  readonly where: string
+  readonly words: string
+}
+
+/**
+ * What `plugins.manage` `update` answers. `consent_required` and `scan_blocked` change nothing: a re-pin that widens the plugin lists what it
+ * would gain in `lines`, and a scan block lists its `findings`. Only a `caution` verdict can be forced, a `dangerous` one never updates.
+ */
+export type PluginUpdated =
+  | { readonly kind: 'updated'; readonly name: string; readonly restartRequired: boolean; readonly warnings: readonly string[] }
+  | { readonly kind: 'unchanged'; readonly name: string }
+  | { readonly kind: 'consent'; readonly name: string; readonly lines: readonly string[] }
+  | { readonly kind: 'blocked'; readonly name: string; readonly verdict: 'caution' | 'dangerous'; readonly findings: readonly ScanFinding[]; readonly words: string }
+
+/** Which refusal the user accepted on a retry. */
+export type UpdateAllowance = 'capabilities' | 'force'
+
+export interface PluginRemoved {
+  readonly name: string
 }

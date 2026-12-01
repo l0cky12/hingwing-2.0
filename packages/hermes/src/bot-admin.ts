@@ -2,7 +2,7 @@ import { refusalOf } from './actor'
 import { DELETE_BOT_MS, GENERATED_MAX_BYTES, MARK_SETS, parseBotDeleted, PICTURE_RULE, profilePath, PROFILES_PATH, PETS_PER_DRAW, type BotCreated, type BotDeleted, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId } from './domain/bots'
 import type { Backup, BotModelSettings, Command, ModelMenu, ModelSaved, Outcome, Refusal } from './domain/command'
 import type { BotManagers } from './domain/passwords'
-import type { Plugin, PluginInstalled, PluginSwitched } from './domain/plugins'
+import type { Plugin, PluginInstalled, PluginRemoved, PluginSwitched, PluginUpdated, UpdateAllowance } from './domain/plugins'
 import { parseTaskModels, SET_MODEL_PATH, TASK_MODELS_PATH, type TaskModel } from './domain/task-models'
 import {
   COMPUTER_USE_STATUS_PATH, parseComputerUseStatus, parseSetupRun, parseSetupStarted, SETUP_PROGRESS_PATH, toolsetSetupPath, type ComputerUseStatus, type SetupRun
@@ -15,7 +15,7 @@ import { NOT_CONNECTED } from './open'
 import { METHOD_NOT_FOUND, Offline, RpcRefusal, TicketRefused, TimedOut, type CallHermes, type Connection } from './wire/link'
 import {
   descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDrafts, parsePetPicture, parsePets,
-  parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
+  parsePicture, parsePluginInstalled, parsePluginRemoved, parsePlugins, parsePluginUpdated, parseRestartNeeded, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
 } from './wire/parse'
 
 export type Wire = Pick<Connection, 'call' | 'as'>
@@ -561,6 +561,29 @@ const INSTALL_REASONS: Reasons = {
 
 export const installPlugin = (conn: Wire, bot: BotId | null, name: string): Promise<Outcome<PluginInstalled>> =>
   guarded(INSTALL_REASONS, async () => parsePluginInstalled(await scoped(conn, bot).call('plugins.manage', { action: 'install', catalog_name: name, enable: true }), name))
+
+const NO_PLUGIN_UPDATE: Refusal = { kind: 'unsupported', message: "This Hermes can't update plugins." }
+const UPDATE_REASONS: Reasons = {
+  [METHOD_NOT_FOUND]: () => NO_PLUGIN_UPDATE,
+  // An older Hermes answers any action it lacks as unknown (tui_gateway/methods_tools.py:1415-1421).
+  4017: () => NO_PLUGIN_UPDATE,
+  4021: message => ({ kind: 'rejected', message })
+}
+
+const RETRY_FLAGS: { readonly [A in UpdateAllowance]: { readonly [flag: string]: true } } = { capabilities: { accept_capabilities: true }, force: { force: true } }
+
+export const updatePlugin = (conn: Wire, bot: BotId | null, key: string, allow: UpdateAllowance | null): Promise<Outcome<PluginUpdated>> =>
+  guarded(UPDATE_REASONS, async () => parsePluginUpdated(await scoped(conn, bot).call('plugins.manage', { action: 'update', name: key, ...(allow === null ? {} : RETRY_FLAGS[allow]) }), key))
+
+const NO_PLUGIN_REMOVE: Refusal = { kind: 'unsupported', message: "This Hermes can't remove plugins." }
+const PLUGIN_REMOVE_REASONS: Reasons = {
+  [METHOD_NOT_FOUND]: () => NO_PLUGIN_REMOVE,
+  4017: () => NO_PLUGIN_REMOVE,
+  5026: message => ({ kind: 'rejected', message })
+}
+
+export const removePlugin = (conn: Wire, bot: BotId | null, key: string): Promise<Outcome<PluginRemoved>> =>
+  guarded(PLUGIN_REMOVE_REASONS, async () => parsePluginRemoved(await scoped(conn, bot).call('plugins.manage', { action: 'remove', name: key }), key))
 
 const TOOLSET_REASONS: Reasons = { [METHOD_NOT_FOUND]: () => ({ kind: 'unsupported', message: "This Hermes can't list its tools." }) }
 

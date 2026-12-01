@@ -613,10 +613,12 @@ const BUSY_MODES: readonly unknown[] = ['interrupt', 'steer', 'queue']
 
 const refusal = (reason: string, data: Obj = {}): { error: WireError } => ({ error: { code: 4001, message: reason, data: { reason, ...data } } })
 
-type PluginState = Omit<PluginSeed, 'key' | 'status'> & { readonly key: string; status: PluginSeed['status']; readonly catalog_name?: string }
+type PluginState = Omit<PluginSeed, 'key' | 'status' | 'update_available'> & { readonly key: string; status: PluginSeed['status']; update_available?: boolean }
 
-const pluginRow = ({ name, key, version, description, source, status, catalog_name }: PluginState) =>
-  ({ name, key, version, description, source, status, portable: false, install_dir: '', has_desktop_half: false, servers: [], tools: [], ...(catalog_name === undefined ? {} : { catalog_name }) })
+const pluginRow = ({ name, key, version, description, source, status, catalog_name, update_available, tools }: PluginState) => ({
+  name, key, version, description, source, status, portable: false, install_dir: '', has_desktop_half: false, servers: [], tools: tools ?? [],
+  ...(catalog_name === undefined ? {} : { catalog_name }), ...(update_available === true ? { update_available: true } : {})
+})
 
 /** gateway/session_controls.py:386-392 */
 const unknownMethod = (method: string) => new Refused('unknown_method', { code: -32601, message: `unknown method: ${method}`, data: { reason: 'unknown_method' } })
@@ -2551,6 +2553,8 @@ export class ScriptedGateway {
     const rows = [...shared, ...installed]
     if (action === 'toggle') return this.togglePlugin(rows, params)
     if (action === 'install') return this.installPlugin(rows, installed, params, routed)
+    if (action === 'update') return this.updatePlugin(rows, params)
+    if (action === 'remove') return this.removePlugin(shared, installed, params)
     if (action !== 'list') throw new Refused('unplayed_action', { code: 4019, message: `the scripted gateway plays no plugins.manage ${String(action)}` })
     const listed = rows.map(pluginRow)
     const userCount = listed.filter(row => row.source !== 'bundled').length
@@ -2568,6 +2572,42 @@ export class ScriptedGateway {
     const changed = row.status !== status
     row.status = status
     return { ok: true, unchanged: !changed, restart_required: changed && (status === 'disabled' || row.restart_required === true), gateway_reloaded: false, activation: null, name: row.key, plugin: pluginRow(row) }
+  }
+
+  /** `_plugins_update` (tui_gateway/methods_tools.py:1824-1848) over `dashboard_update_user_plugin` (hermes_cli/plugins_cmd_update.py:339-380). A refusal changes nothing. */
+  private updatePlugin(rows: readonly PluginState[], params: Obj): unknown {
+    if (this.fixture.header.listOnly === true) throw new Refused('unknown_action', { code: 4017, message: 'unknown plugins action: update' })
+    const name = isString(params.name) ? params.name.trim() : ''
+    if (name === '') throw new Refused('invalid_params', { code: 4019, message: "plugins.update requires a 'name'" })
+    const row = rows.find(plugin => (plugin.key === name || plugin.name === name) && plugin.source !== 'bundled')
+    if (row === undefined) throw new Refused('not_installed', { code: 4021, message: `Plugin '${name}' was not found under /home/hermes/.hermes/plugins.` })
+    const script = row.update
+    if (script !== undefined && 'refuse' in script) throw new Refused('update_failed', { code: 4021, message: script.refuse })
+    if (script !== undefined && 'consent' in script && params.accept_capabilities !== true) {
+      return { ok: false, name: row.name, sha: 'f'.repeat(40), error: `Updating '${row.name}' adds ${script.consent.join('; ')}. Confirm to continue.`, consent_required: true, delta: {}, delta_lines: [...script.consent] }
+    }
+    if (script !== undefined && 'scan' in script && !(params.force === true && script.scan === 'caution')) {
+      return {
+        ok: false, name: row.name, error: `Security scan blocked the update of '${row.name}'.`, scan_blocked: true, scan_verdict: script.scan,
+        scan_findings: script.findings.map(finding => ({ pattern_id: 'scripted', category: 'scripted', ...finding }))
+      }
+    }
+    if (row.update_available !== true) return { ok: true, unchanged: true, name: row.name, warnings: [] }
+    row.update_available = false
+    return { ok: true, unchanged: false, name: row.name, warnings: [], ...(script !== undefined && 'restart' in script ? { restart_required: true } : {}) }
+  }
+
+  /** `_plugins_remove` (tui_gateway/methods_tools.py:1851-1859) over `dashboard_remove_user_plugin` (hermes_cli/plugins_cmd_remove.py:144-155). */
+  private removePlugin(shared: PluginState[], installed: PluginState[], params: Obj): unknown {
+    if (this.fixture.header.listOnly === true) throw new Refused('unknown_action', { code: 4017, message: 'unknown plugins action: remove' })
+    const name = isString(params.name) ? params.name.trim() : ''
+    if (name === '') throw new Refused('invalid_params', { code: 4019, message: "plugins.remove requires a 'name'" })
+    const named = (plugin: PluginState) => plugin.key === name || plugin.name === name
+    if ([...shared, ...installed].some(plugin => named(plugin) && plugin.source === 'bundled')) throw new Refused('bundled', { code: 5026, message: 'Bundled plugins cannot be removed from the dashboard.' })
+    const list = [shared, installed].find(rows => rows.some(named))
+    if (list === undefined) throw new Refused('not_installed', { code: 5026, message: `Plugin '${name}' was not found under /home/hermes/.hermes/plugins.` })
+    list.splice(list.findIndex(named), 1)
+    return { ok: true, name }
   }
 
   private installPlugin(rows: readonly PluginState[], installed: readonly PluginState[], params: Obj, routed: string): unknown {

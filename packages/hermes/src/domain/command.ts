@@ -7,7 +7,7 @@ import type { MessagesRead } from './messages'
 import type { ChatRef, Unstarted } from './open'
 import type { BotManagers, ManagerName } from './passwords'
 import type { PathMatch } from './path'
-import type { Plugin, PluginInstalled, PluginSwitched } from './plugins'
+import type { Plugin, PluginInstalled, PluginRemoved, PluginSwitched, PluginUpdated, UpdateAllowance } from './plugins'
 import type { TaskModel } from './task-models'
 import type { ComputerUseStatus, SetupRun } from './computer-use'
 import type { ToolsetsRead, ToolsetSwitched } from './toolsets'
@@ -250,6 +250,13 @@ export type Command =
    */
   | { readonly do: 'installPlugin'; readonly bot: BotId | null; readonly name: string }
   /**
+   * Updates the plugin `key` names, as `hermes plugins update` does. A refusal Hermes answers before it changes anything (the update would widen what the
+   * plugin may do, or the scan blocked it) comes back as the value, and the caller asks again with `allow` saying which one the user accepted.
+   */
+  | { readonly do: 'updatePlugin'; readonly bot: BotId | null; readonly key: string; readonly allow: UpdateAllowance | null }
+  /** Takes the plugin `key` names off Hermes's machine. Hermes refuses a bundled plugin. */
+  | { readonly do: 'removePlugin'; readonly bot: BotId | null; readonly key: string }
+  /**
    * The toolsets of `bot`, or of the launch profile for null, each on or off in that profile's config. A Hermes that cannot switch them
    * answers the older read, the toolsets of the chat `sessionId` names or, when it is null or a chat Hermes does not hold, of the launch
    * profile, with `locked` saying why none has a switch.
@@ -392,6 +399,8 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'plugins' } ? readonly Plugin[]
   : C extends { do: 'setPlugin' } ? PluginSwitched
   : C extends { do: 'installPlugin' } ? PluginInstalled
+  : C extends { do: 'updatePlugin' } ? PluginUpdated
+  : C extends { do: 'removePlugin' } ? PluginRemoved
   : C extends { do: 'tools' } ? ToolsetsRead
   : C extends { do: 'setToolset' } ? ToolsetSwitched
   : C extends { do: 'computerUse' } ? ComputerUseStatus

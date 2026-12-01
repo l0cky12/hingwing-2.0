@@ -409,10 +409,26 @@ export interface PluginSeed {
   readonly key?: string
   readonly version: string
   readonly description: string
-  readonly source: 'bundled' | 'user' | 'entrypoint'
+  readonly source: 'bundled' | 'user' | 'git' | 'entrypoint'
   readonly status: 'enabled' | 'disabled' | 'not enabled'
   readonly restart_required?: boolean
+  /** The row says an update is waiting (`update_available`), and a plain update clears it. */
+  readonly update_available?: boolean
+  readonly catalog_name?: string
+  readonly tools?: readonly string[]
+  /** What `update` answers, as `_plugins_update` does (tui_gateway/methods_tools.py:1824-1848). Absent: it updates, or is unchanged when no update is waiting. */
+  readonly update?: PluginUpdateScript
 }
+
+/**
+ * `consent`: the first `update` answers `consent_required` with these `delta_lines`, and one with `accept_capabilities` updates. `scan`: it answers `scan_blocked`
+ * with the verdict and findings, and a `caution` one updates on `force`. `refuse`: error 4021 with these words. `restart`: the update needs a restart.
+ */
+export type PluginUpdateScript =
+  | { readonly consent: readonly string[] }
+  | { readonly scan: 'caution' | 'dangerous'; readonly findings: readonly { readonly severity: string; readonly file: string; readonly line: number; readonly description: string }[] }
+  | { readonly refuse: string }
+  | { readonly restart: true }
 
 /** One row of `tools.list`. Its `tool_count` is the number of `tools`. */
 export interface ToolsetSeed {
@@ -693,13 +709,28 @@ const isMcpScript = (value: unknown): value is McpScript =>
   && isObject(value.servers) && Object.values(value.servers).every(seeds => Array.isArray(seeds) && seeds.every(isMcpServerSeed))
   && (value.probes === undefined || (isObject(value.probes) && Object.values(value.probes).every(isMcpProbe)))
 
-const PLUGIN_SOURCES: readonly unknown[] = ['bundled', 'user', 'entrypoint']
+const PLUGIN_SOURCES: readonly unknown[] = ['bundled', 'user', 'git', 'entrypoint']
 const PLUGIN_STATUSES: readonly unknown[] = ['enabled', 'disabled', 'not enabled']
 
+const isTextList = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every(item => typeof item === 'string' && item !== '')
+
+const isScanScript = (value: Readonly<Record<string, unknown>>) =>
+  Object.keys(value).every(key => key === 'scan' || key === 'findings') && (value.scan === 'caution' || value.scan === 'dangerous') && Array.isArray(value.findings)
+  && value.findings.every(finding => isObject(finding) && isText(finding.description) && isText(finding.severity) && typeof finding.file === 'string' && Number.isSafeInteger(finding.line))
+
+const isUpdateScript = (value: unknown): value is PluginUpdateScript => {
+  if (!isObject(value)) return false
+  if ('scan' in value) return isScanScript(value)
+  if (Object.keys(value).length !== 1) return false
+  return 'consent' in value ? isTextList(value.consent) : 'refuse' in value ? isText(value.refuse) : 'restart' in value && value.restart === true
+}
+
 const isPluginSeed = (value: unknown): value is PluginSeed =>
-  isObject(value) && Object.keys(value).every(key => ['name', 'key', 'version', 'description', 'source', 'status', 'restart_required'].includes(key)) && typeof value.name === 'string' && value.name !== ''
+  isObject(value) && Object.keys(value).every(key => ['name', 'key', 'version', 'description', 'source', 'status', 'restart_required', 'update_available', 'catalog_name', 'tools', 'update'].includes(key)) && typeof value.name === 'string' && value.name !== ''
   && (value.key === undefined || (typeof value.key === 'string' && value.key !== '')) && typeof value.version === 'string' && typeof value.description === 'string'
   && PLUGIN_SOURCES.includes(value.source) && PLUGIN_STATUSES.includes(value.status) && (value.restart_required === undefined || typeof value.restart_required === 'boolean')
+  && (value.update_available === undefined || typeof value.update_available === 'boolean') && (value.catalog_name === undefined || isText(value.catalog_name))
+  && (value.tools === undefined || isTextList(value.tools)) && (value.update === undefined || isUpdateScript(value.update))
 
 const isToolsetSeed = (value: unknown): value is ToolsetSeed =>
   isObject(value) && Object.keys(value).every(key => ['name', 'description', 'enabled', 'tools'].includes(key)) && typeof value.name === 'string' && value.name !== ''
@@ -849,7 +880,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   }
   const { plugins } = value
   if (plugins !== undefined && !(Array.isArray(plugins) && plugins.every(isPluginSeed))) {
-    return '"plugins" must be a list of { name, key?, version, description, source, status, restart_required? }, with "source" bundled, user or entrypoint and "status" enabled, disabled or "not enabled"'
+    return '"plugins" must be a list of { name, key?, version, description, source, status, restart_required?, update_available?, catalog_name?, tools?, update? }, with "source" bundled, user, git or entrypoint, "status" enabled, disabled or "not enabled", and "update" one of { consent }, { scan, findings }, { refuse } or { restart }'
   }
   const { pluginCatalog, pluginRefusals } = value
   if (pluginCatalog !== undefined && !(Array.isArray(pluginCatalog) && pluginCatalog.every(row => isObject(row) && isText(row.name)))) return '"pluginCatalog" must be a list of catalog rows, each with a "name"'

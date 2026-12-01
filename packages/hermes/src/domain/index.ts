@@ -21,7 +21,7 @@ export {
 export type { Added, Header, ServerSetup, ServerState, Tested, ToolServer } from './tool-servers'
 export type { PathMatch } from './path'
 export { isManagerName, MANAGER_NAMES, MANAGERS, type BotManagers, type FirstTime, type Manager, type ManagerFacts, type ManagerName, type ManagerState } from './passwords'
-export { CATALOG_TIERS, parsePluginCatalog, pluginsView, type CatalogPlugin, type CatalogTier, type Plugin, type PluginInstalled, type PluginsView, type PluginSwitched } from './plugins'
+export { CATALOG_TIERS, isRemovable, parsePluginCatalog, pluginsView, type CatalogPlugin, type CatalogTier, type Plugin, type PluginAdds, type PluginInstalled, type PluginRemoved, type PluginsView, type PluginSwitched, type PluginUpdated, type ScanFinding, type UpdateAllowance } from './plugins'
 export {
   COMPUTER_USE, computerUseHint, computerUseLine, CUA_DRIVER, parseComputerUseStatus, parseSetupRun, setupSucceeded, type ComputerUseStatus, type DoctorCheck, type SetupRun
 } from './computer-use'

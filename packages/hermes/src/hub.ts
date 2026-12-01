@@ -4,7 +4,7 @@ import { activityDesk, busyOf, type Attached } from './activity'
 import { appSignIn, connectApp, listApps, removeApp } from './apps'
 import {
   addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
-  installPlugin, listPlugins, listToolsets, readComputerUse, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, readToolsetSetup, setSkill, setToolset, skillText, startToolsetSetup, toolServers
+  installPlugin, listPlugins, removePlugin, updatePlugin, listToolsets, readComputerUse, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, readToolsetSetup, setSkill, setToolset, skillText, startToolsetSetup, toolServers
 } from './bot-admin'
 import { NOTHING_UNREAD, type BotStatuses, type Unread } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
@@ -768,6 +768,8 @@ export function openHermes(options: HermesOptions): Hermes {
     if (command.do === 'plugins') return listPlugins(conn, command.bot)
     if (command.do === 'setPlugin') return setPlugin(conn, command.bot, command.key, command.enabled)
     if (command.do === 'installPlugin') return installPlugin(conn, command.bot, command.name)
+    if (command.do === 'updatePlugin') return updatePlugin(conn, command.bot, command.key, command.allow)
+    if (command.do === 'removePlugin') return removePlugin(conn, command.bot, command.key)
     if (command.do === 'tools') return listToolsets(conn, options.call, command.bot, command.sessionId)
     if (command.do === 'taskModels') return readTaskModels(options.call, command.bot)
     if (command.do === 'setTaskModel') return setTaskModel(options.call, command.bot, command.task, command.model, command.confirm === true)

@@ -21,7 +21,7 @@ import type { PathMatch } from '../domain/path'
 import { MANAGER_NAMES, MANAGERS, type BotManagers, type ManagerName, type ManagerState } from '../domain/passwords'
 import type { RelayState } from '../domain/relay'
 import type { Lease, ScreenFacts, ScreenSetup } from '../domain/screen'
-import type { Plugin, PluginInstalled } from '../domain/plugins'
+import type { Plugin, PluginInstalled, PluginRemoved, PluginUpdated, ScanFinding } from '../domain/plugins'
 import type { ServerState, Tested, ToolServer } from '../domain/tool-servers'
 import type { Toolset } from '../domain/toolsets'
 import type { Routine, RoutineAction, RoutineId } from '../domain/routines'
@@ -1709,7 +1709,8 @@ export function parseToolServers(listed: McpServersListResult, status: McpServer
 }
 
 /**
- * `plugins.manage` `list` (tui_gateway/methods_tools.py:1665-1702). `status` is `_plugin_status`'s word (hermes_cli/plugins_cmd.py:933-946):
+ * `plugins.manage` `list` (tui_gateway/methods_tools.py:1665-1702). `update_available` and `catalog_name` come only on a catalog install or a git install the
+ * update check found behind (hermes_cli/plugins_cmd_catalog.py:953-970), and `tools` is what the plugin's own code registered. `status` is `_plugin_status`'s word (hermes_cli/plugins_cmd.py:933-946):
  * `enabled`, `disabled` or `not enabled`, and only the first is on. A row with no name is dropped.
  */
 export function parsePlugins(reply: PluginsManageResult): readonly Plugin[] {
@@ -1717,7 +1718,11 @@ export function parsePlugins(reply: PluginsManageResult): readonly Plugin[] {
   return (Array.isArray(rows) ? rows.filter(isObject) : []).flatMap(row => {
     const name = words(row.name)
     if (name === null) return []
-    return [{ name, key: words(row.key) ?? name, version: trimmed(row.version) ?? '', description: trimmed(row.description) ?? '', source: trimmed(row.source) ?? '', enabled: row.status === 'enabled', catalogName: words(row.catalog_name) }]
+    return [{
+      name, key: words(row.key) ?? name, version: trimmed(row.version) ?? '', description: trimmed(row.description) ?? '', source: trimmed(row.source) ?? '',
+      enabled: row.status === 'enabled', catalogName: words(row.catalog_name), updateAvailable: row.update_available === true,
+      tools: (Array.isArray(row.tools) ? row.tools : []).flatMap(tool => words(tool) ?? []), notEnabled: row.status === 'not enabled'
+    }]
   })
 }
 
@@ -1729,10 +1734,9 @@ export const parseRestartNeeded = (reply: PluginsManageResult): boolean => isObj
  */
 export function parsePluginInstalled(reply: PluginsManageResult, asked: string): CommandOutcome<PluginInstalled> {
   if (!isObject(reply) || reply.ok !== true) return { ok: false, refusal: { kind: 'rejected', message: (isObject(reply) ? words(reply.error) : null) ?? `Hermes didn't install ${asked}.` } }
-  const named = (raw: unknown) => (isStrings(raw) ? raw.flatMap(item => words(item) ?? []) : [])
   return {
     ok: true,
-    value: { name: words(reply.plugin_name) ?? asked, enabled: reply.enabled === true, restartRequired: reply.restart_required === true, missingEnv: named(reply.missing_env), warnings: named(reply.warnings) }
+    value: { name: words(reply.plugin_name) ?? asked, enabled: reply.enabled === true, restartRequired: reply.restart_required === true, missingEnv: namedList(reply.missing_env), warnings: namedList(reply.warnings) }
   }
 }
 
@@ -1748,6 +1752,41 @@ export function parseToolsets(reply: ToolsetsListResult): readonly Toolset[] {
     const tools = (Array.isArray(row.tools) ? row.tools : []).flatMap(tool => words(tool) ?? [])
     return [{ name, label: name, place: null, description: trimmed(row.description) ?? '', tools, toolCount: isCount(row.tool_count) ? row.tool_count : tools.length, enabled: row.enabled === true }]
   })
+}
+
+const namedList = (raw: unknown) => (isStrings(raw) ? raw.flatMap(item => words(item) ?? []) : [])
+
+function scanFinding(raw: unknown): ScanFinding | null {
+  if (!isObject(raw)) return null
+  const description = words(raw.description)
+  if (description === null) return null
+  const file = words(raw.file)
+  return { severity: words(raw.severity) ?? '', where: file === null ? '' : isCount(raw.line) && raw.line > 0 ? `${file}:${raw.line}` : file, words: description }
+}
+
+/**
+ * `plugins.manage` `update` (tui_gateway/methods_tools.py:1824-1848). A refusal Hermes sends before it changes anything comes as an ok reply: `consent_required` with
+ * `delta_lines`, or `scan_blocked` with `scan_verdict` and `scan_findings`. A verdict other than `caution` is treated as `dangerous`, which no retry overrides.
+ * Any other failure is error 4021, which the caller turns into a refusal, so `ok: false` here is only a reply that says so without it.
+ */
+export function parsePluginUpdated(reply: PluginsManageResult, asked: string): CommandOutcome<PluginUpdated> {
+  const said: Obj = isObject(reply) ? reply : {}
+  const name = words(said.name) ?? asked
+  if (said.consent_required === true) return { ok: true, value: { kind: 'consent', name, lines: namedList(said.delta_lines) } }
+  if (said.scan_blocked === true) {
+    const findings = (Array.isArray(said.scan_findings) ? said.scan_findings : []).flatMap(finding => scanFinding(finding) ?? [])
+    return { ok: true, value: { kind: 'blocked', name, verdict: said.scan_verdict === 'caution' ? 'caution' : 'dangerous', findings, words: words(said.error) ?? `Hermes's scan blocked the update of ${name}.` } }
+  }
+  if (said.ok !== true) return { ok: false, refusal: { kind: 'rejected', message: words(said.error) ?? `Hermes didn't update ${asked}.` } }
+  if (said.unchanged === true) return { ok: true, value: { kind: 'unchanged', name } }
+  return { ok: true, value: { kind: 'updated', name, restartRequired: said.restart_required === true, warnings: namedList(said.warnings) } }
+}
+
+/** `plugins.manage` `remove` (tui_gateway/methods_tools.py:1851-1859). A refused remove is error 5026. */
+export function parsePluginRemoved(reply: PluginsManageResult, asked: string): CommandOutcome<PluginRemoved> {
+  return isObject(reply) && reply.ok === true
+    ? { ok: true, value: { name: words(reply.name) ?? asked } }
+    : { ok: false, refusal: { kind: 'rejected', message: (isObject(reply) ? words(reply.error) : null) ?? `Hermes didn't remove ${asked}.` } }
 }
 
 const REASON_MAX = 200
