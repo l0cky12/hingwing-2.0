@@ -606,7 +606,7 @@ export function BotsPanel({
           </p>
         )}
         {made !== null && made.unready !== null && (
-          <p className="bots-refused bots-warned bots-unready" role="status">
+          <p className="bots-refused bots-warned" role="status">
             <span>{made.bot} has no model it can use yet. {made.unready}</span>
             <button type="button" aria-label={`Edit ${made.bot}…`} onClick={() => void describe(made.bot)}>Edit…</button>
           </p>

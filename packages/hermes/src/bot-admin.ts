@@ -1,5 +1,5 @@
 import { refusalOf } from './actor'
-import { DELETE_BOT_MS, FRESH_START, GENERATED_MAX_BYTES, MARK_SETS, parseBotDeleted, PICTURE_RULE, profilePath, PROFILES_PATH, PETS_PER_DRAW, type Bot, type BotCreated, type BotDeleted, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type BotStart, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId } from './domain/bots'
+import { copyIdOf, DELETE_BOT_MS, FRESH_START, GENERATED_MAX_BYTES, MARK_SETS, parseBotDeleted, PICTURE_RULE, profilePath, PROFILES_PATH, PETS_PER_DRAW, type BotCreated, type BotDeleted, type BotDetails, type BotDraft, type BotEdit, type BotId, type BotMark, type BotStart, type PetChoice, type PetDrawn, type PetIdea, type PetPick, type PetSketch, type PetSketchId } from './domain/bots'
 import type { Backup, BotModelSettings, Command, ModelMenu, ModelSaved, Outcome, Refusal } from './domain/command'
 import type { BotManagers } from './domain/passwords'
 import type { Plugin, PluginInstalled, PluginSwitched } from './domain/plugins'
@@ -14,7 +14,7 @@ import type { Added, ServerSetup, Tested, ToolServer } from './domain/tool-serve
 import { NOT_CONNECTED } from './open'
 import { METHOD_NOT_FOUND, Offline, RpcRefusal, TicketRefused, TimedOut, type CallHermes, type Connection } from './wire/link'
 import {
-  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDrafts, parsePetPicture, parsePets,
+  descriptionOf, parseBackupChain, parseBotAt, parseBotManagers, parseBotRecord, parseBots, parseCatalog, parseCliFailure, parseConfigured, parseConfigValue, parseConfirmAsked, parseCreated, parseConfigStamp, parseDetails, parseGenerated, parseImageProbe, parseModelMenu, parsePetDrafts, parsePetPicture, parsePets,
   parsePicture, parsePluginInstalled, parsePlugins, parseRestartNeeded, parseRuntimeCheck, parseSkillStates, parseSkillText, parseTested, parseToolsets, parseToolServers, type BackupEntry, type Configured, type ConfigValue
 } from './wire/parse'
 
@@ -91,30 +91,34 @@ export async function createBot(conn: Wire, draft: BotDraft, picture: string | n
 
 const NOT_COPIED = new Set(['chat', 'created', 'pinned', 'hidden', 'image'])
 const lookOf = (meta: { readonly [key: string]: unknown }) => Object.fromEntries(Object.entries(meta).filter(([key]) => !NOT_COPIED.has(key)))
+const NO_PICTURE: Outcome<never> = { ok: false, refusal: { kind: 'rejected', message: 'Hermes sent no picture for it.' } }
 
 /**
- * A copy of `source`: its config, keys, persona, skills and memory through `clone_from`, then its description, its look titled
- * "<name> (copy)" and its picture. Once the copy exists, a look or picture Hermes doesn't take is a warning, as createBot's picture is.
+ * A copy of `source` under the first id no profile has, read from the live roster so a copy made elsewhere is counted: its config,
+ * keys, persona, skills and memory through `clone_from`, then its description, its look titled "<name> (copy)" and its picture.
+ * Once the copy exists, a look or picture Hermes doesn't take is a warning, as createBot's picture is.
  */
-export async function duplicateBot(conn: Wire, source: Bot, copy: BotId): Promise<Outcome<BotCreated>> {
+export async function duplicateBot(conn: Wire, source: BotId): Promise<Outcome<BotCreated>> {
+  const read = await guarded(CREATE_REASONS, async () => ({ ok: true, value: await conn.call('profiles.list', LIST_ROWS) }))
+  if (!read.ok) return read
+  const facts = parseBots(read.value)
+  const original = facts.find(bot => bot.id === source)
+  const record = parseBotRecord(read.value, source)
+  if (original === undefined || record === null) return GONE
+  const copy = copyIdOf(source, new Set(facts.map(bot => bot.id)))
   const made = await guarded(CREATE_REASONS, async () => ({
     ok: true,
-    value: parseCreated(await conn.call('profiles.create', { name: copy, clone_from: source.id, ...(source.description === null ? {} : { description: source.description }) }))
+    value: parseCreated(await conn.call('profiles.create', { name: copy, clone_from: source, ...(original.description === null ? {} : { description: original.description }) }))
   }))
   if (!made.ok) return made
   const bot = made.value.bot
   const looked = await guarded(EDIT_REASONS, async () => {
-    const record = parseBotRecord(await conn.call('profiles.list', LIST_ROWS), source.id)
-    if (record === null) return GONE
     const params = { name: bot, ...recordWrite(lookOf(record.meta), { title: `${record.name} (copy)` }, null) }
     return edited(parseConfigured(await conn.call('profiles.configure', params), ['ui_meta']), ['ui_meta'])
   })
-  let copied = warnedOf(made.value, looked, "its name and look weren't copied.")
-  if (source.picture) {
-    const picture = await botPicture(conn, source.id)
-    const set = !picture.ok ? picture : picture.value === null ? DONE : await setBotPicture(conn, bot, picture.value)
-    copied = warnedOf(copied, set, "its picture wasn't copied.")
-  }
+  const picture = original.picture ? await botPicture(conn, source) : null
+  const pictured = picture === null ? DONE : !picture.ok ? picture : picture.value === null ? NO_PICTURE : await setBotPicture(conn, bot, picture.value)
+  const copied = warnedOf(warnedOf(made.value, looked, "its name and look weren't copied."), pictured, "its picture wasn't copied.")
   return { ok: true, value: { ...copied, unready: await modelProblem(conn, bot) } }
 }
 

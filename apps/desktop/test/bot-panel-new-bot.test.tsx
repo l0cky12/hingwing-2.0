@@ -211,6 +211,13 @@ describe("the open bot's profile panel", () => {
     await screen().find(({ type }) => type === 'NewBotForm')!.props.onCreate!({ name: 'Sam', description: '', model: null, persona: '' }, 'data:image/png;base64,')
     const warned = screen().find(({ type, props }) => type === 'p' && props['role'] === 'status' && textOf(props.children).includes('sam'))
     expect(textOf(warned?.props.children)).toBe('sam has no model it can use yet. No usable credentials found for acme.')
+    expect(button('Edit sam…'), 'no Edit… until the roster lists the new bot').toBeUndefined()
+
+    seen.topics = { ...seen.topics, bots: listed(fact('rae', 'Rae'), fact('sam', 'sam')) }
+    button('Edit sam…')!.props.onClick!()
+    await settle()
+    expect(seen.commands.at(-1)).toEqual({ do: 'describeBot', bot: 'sam' })
+    expect(button('Upload picture'), "the panel is open on the new bot's details").toBeDefined()
   })
 
   it('keeps an unsaved edit in the profile through a New bot form that is cancelled', async () => {

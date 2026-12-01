@@ -1655,7 +1655,7 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .bots-refused { margin: 0; padding: 10px 20px 14px; font-size: var(--text-sm); color: var(--brick); border-top: 1px solid var(--rule); }
 .bots-warned { color: var(--caution); }
 .bots-warned span { display: block; }
-.bots-unready button { margin-top: 6px; padding: 3px 10px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-sm); }
+.bots-warned button { margin-top: 6px; padding: 3px 10px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-sm); }
 .new-holder { display: contents; }
 .new-holder > button[aria-expanded="true"] { background: var(--sheet); color: var(--ink); }
 .new-menu { top: 50px; right: 12px; min-width: 210px; }

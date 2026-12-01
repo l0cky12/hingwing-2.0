@@ -200,6 +200,21 @@ describe('duplicateBot through the hub', () => {
     expect(rowOf(hermes, 'research-2')).toMatchObject({ pinned: false, hidden: false })
   })
 
+  it('counts a copy Hermes made since the roster was last read', async () => {
+    const { hermes } = await launched(WITH_BOTS)
+    await hermes.run({ do: 'duplicateBot', bot: RESEARCH })
+    expect(await hermes.run({ do: 'duplicateBot', bot: RESEARCH }), 'the hub has not read its roster again yet').toMatchObject({ ok: true, value: { bot: 'research-3' } })
+  })
+
+  it("says the picture wasn't copied when Hermes lists one it then doesn't send", async () => {
+    const profiles = WITH_BOTS.header.profiles as { profiles: { name: string }[] }
+    const advertised = { ...profiles, profiles: profiles.profiles.map(row => (row.name === 'research' ? { ...row, has_avatar: true } : row)) }
+    const { hermes, calls } = await launched({ ...WITH_BOTS, header: { ...WITH_BOTS.header, profiles: advertised } })
+    expect(await hermes.run({ do: 'duplicateBot', bot: RESEARCH }))
+      .toEqual({ ok: true, value: { bot: 'research-2', warnings: ["its picture wasn't copied. Hermes sent no picture for it."], unready: null } })
+    expect(calls('profiles.set_asset')).toEqual([])
+  })
+
   it('takes the next free id once the first is taken', async () => {
     const { clock, hermes } = await launched(WITH_BOTS)
     await hermes.run({ do: 'duplicateBot', bot: RESEARCH })
@@ -233,7 +248,7 @@ describe('duplicateBot through the hub', () => {
 
   it('refuses a bot Hermes no longer lists, with nothing sent', async () => {
     const { hermes, calls } = await launched(WITH_BOTS)
-    expect(await hermes.run({ do: 'duplicateBot', bot: 'gone' as BotId })).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Hermes no longer lists that bot.' } })
+    expect(await hermes.run({ do: 'duplicateBot', bot: 'gone' as BotId })).toEqual({ ok: false, refusal: { kind: 'rejected', message: 'Hermes no longer has this bot.' } })
     expect(calls('profiles.create')).toEqual([])
   })
 

@@ -9,7 +9,7 @@ import {
 import { NOTHING_UNREAD, type BotStatuses, type Unread } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
 import { BOT_TEMPLATES, templatePlan } from './domain/bot-templates'
-import { botsIn, copyIdOf, homeBotOf, MARK_SETS, type Bot, type BotId, type Bots } from './domain/bots'
+import { botsIn, homeBotOf, MARK_SETS, type Bot, type BotId, type Bots } from './domain/bots'
 import type { Command, Outcome, ResultOf } from './domain/command'
 import type { GroupChat, Groups } from './domain/groups'
 import type { Job } from './domain/jobs'
@@ -238,7 +238,6 @@ const COMMAND_WITH_ATTACHMENTS = "A command can't carry attachments. Remove them
 /** A socket that reaches every bot searches them all, so a search waits for the list of them. */
 const STILL_LISTING = 'Highwing is still listing your bots.'
 const DEFAULT_STAYS = "The default bot can't be deleted."
-const NO_SOURCE = 'Hermes no longer lists that bot.'
 
 export function openHermes(options: HermesOptions): Hermes {
   const clock = options.clock ?? systemClock
@@ -675,13 +674,6 @@ export function openHermes(options: HermesOptions): Hermes {
     return slashLineOf(command.text, slash.get()) !== null
   }
 
-  const duplicated = (bot: BotId) => {
-    const listed = bots.get()
-    const source = listed.state === 'listed' ? botsIn(listed.roster).find(held => held.id === bot) : undefined
-    if (listed.state !== 'listed' || source === undefined) return Promise.resolve(refused('rejected', NO_SOURCE))
-    return duplicateBot(conn, source, copyIdOf(bot, new Set(botsIn(listed.roster).map(held => held.id))))
-  }
-
   const run = async (command: Command): Promise<Outcome<unknown>> => {
     if (command.do === 'send' || command.do === 'start') {
       if (await carriesCommand(command)) return refused('rejected', COMMAND_WITH_ATTACHMENTS)
@@ -719,7 +711,7 @@ export function openHermes(options: HermesOptions): Hermes {
       return conn.reach === 'host' && bots.get().state === 'loading' ? refused('rejected', STILL_LISTING) : readMessages(searchPlaces(), command.step, desk.listed)
     }
     if (command.do === 'createBot' || command.do === 'duplicateBot') {
-      const made = command.do === 'createBot' ? await createBot(conn, command.draft, command.picture, command.start) : await duplicated(command.bot)
+      const made = command.do === 'createBot' ? await createBot(conn, command.draft, command.picture, command.start) : await duplicateBot(conn, command.bot)
       // A 5062 may have made the profile, so the roster is read after any attempt.
       roster.ask()
       if (made.ok) await desk.ask({ kind: 'bot', bot: made.value.bot })

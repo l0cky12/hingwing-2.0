@@ -1,5 +1,6 @@
 import type { Bot, BotCreated, BotDetails, BotDraft, BotId, BotStart, ModelMenu, SessionId } from '@highwing/hermes/domain'
 import { botsIn } from '@highwing/hermes/domain'
+import { botIn } from './roster-view'
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { editRoutine, pickBotPicture, run, runAt, useTopic } from '../store'
 import { Avatar } from './Avatar'
@@ -108,10 +109,11 @@ export function TabRow<T extends string>({ tabs, selected, onSelect }: TabRowPro
 }
 
 /** `current` is the roster's entry for the open chat's bot, which shows a picture changed in the panel. */
-export function BotPanel({ panel, current, onClose }: { readonly panel: Panel; readonly current: Bot | null; readonly onClose: () => void }) {
+/** `onOpen` opens the panel on another bot, as the new bot's Edit… does. */
+export function BotPanel({ panel, current, onClose, onOpen }: { readonly panel: Panel; readonly current: Bot | null; readonly onClose: () => void; readonly onOpen: (bot: Bot) => void }) {
   if (panel.at === 'open') {
     const bot = current?.id === panel.bot.id ? current : panel.bot
-    return <OpenPanel key={bot.id} bot={bot} details={panel.details} onClose={onClose} />
+    return <OpenPanel key={bot.id} bot={bot} details={panel.details} onClose={onClose} onOpen={onOpen} />
   }
   return panel.at === 'refused' ? <Refused bot={panel.bot} words={panel.words} onClose={onClose} /> : null
 }
@@ -120,7 +122,7 @@ export function BotPanel({ panel, current, onClose }: { readonly panel: Panel; r
  * The Details form stays mounted under another tab and under the New bot form, so an edit not yet saved is still there on the way back.
  * New bot… is off while Save is out: a save that lands closes the panel, and would take an open New bot form with it.
  */
-function OpenPanel({ bot, details, onClose }: { readonly bot: Bot; readonly details: BotDetails; readonly onClose: () => void }) {
+function OpenPanel({ bot, details, onClose, onOpen }: { readonly bot: Bot; readonly details: BotDetails; readonly onClose: () => void; readonly onOpen: (bot: Bot) => void }) {
   const [tab, setTab] = useState<TabId>('details')
   const [making, setMaking] = useState<ModelMenu | 'loading' | null>(null)
   const [made, setMade] = useState<BotCreated | null>(null)
@@ -136,10 +138,14 @@ function OpenPanel({ bot, details, onClose }: { readonly bot: Bot; readonly deta
     return outcome
   }
   const tabs = <TabRow tabs={TABS} selected={tab} onSelect={setTab} />
+  const newBot = made === null ? null : botIn(bots, made.bot)
   const warned = made !== null && (made.warnings.length > 0 || made.unready !== null) && (
     <p className="form-refused bots-warned" role="status">
       {made.warnings.map((warning, at) => <span key={at}>Hermes made {made.bot}, with a warning: {warning}</span>)}
       {made.unready !== null && <span>{made.bot} has no model it can use yet. {made.unready}</span>}
+      {made.unready !== null && newBot !== null && (
+        <button type="button" aria-label={`Edit ${made.bot}…`} onClick={() => { onClose(); onOpen(newBot) }}>Edit…</button>
+      )}
     </p>
   )
   return (

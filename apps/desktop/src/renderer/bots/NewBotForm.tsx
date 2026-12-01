@@ -19,7 +19,7 @@ export interface NewBotFormProps {
 
 const UNDRAWN: Submitted = { ok: false, refusal: { kind: 'rejected', message: "Highwing couldn't draw that picture. Pick another one." } }
 const FRESH = ''
-const SHARE_OFF = "Off: Hermes gives the new bot none of its main keys, logins or model, so you add the bot's own."
+const SHARE_OFF = "Off: Hermes copies none of its main keys, logins or model into the new bot, which can still read the main sign-ins. A bot started from another keeps that bot's keys."
 
 export function NewBotForm({ problemOf, sources, models, looks, onCreate, onDrawPicture, onClose }: NewBotFormProps) {
   const drawPet = useDrawPetQuietly(onDrawPicture)
@@ -44,6 +44,7 @@ export function NewBotForm({ problemOf, sources, models, looks, onCreate, onDraw
         <select id={`${ids}-start`} value={start.from === 'bot' ? start.bot : FRESH} onChange={event => startFrom(event.target.value)}>
           <option value={FRESH}>A fresh bot</option>
           {sources.map(bot => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
+          {start.from === 'bot' && source === null && <option value={start.bot}>{start.bot}, no longer listed</option>}
         </select>
       </div>
       <div className="field">
