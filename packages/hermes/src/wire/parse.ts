@@ -587,7 +587,7 @@ function outcomeOf(p: ReturnType<typeof fields<CanonicalComplete>>): Outcome {
   const said = surface === null ? null : fields<ErrorSurface>(surface)
   return {
     kind: 'failed',
-    message: stripAnsi(p.optStr('error') || p.optStr('text') || '').replace(WARNING_SIGN, '').trim(),
+    message: stripAnsi(p.optStr('error') || p.optStr('text') || '').trim().replace(WARNING_SIGN, ''),
     code: said?.optStr('code') ?? null,
     retryable: said?.optBool('retryable') ?? p.optBool('recoverable') ?? false
   }

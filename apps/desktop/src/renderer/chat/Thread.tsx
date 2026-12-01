@@ -307,7 +307,7 @@ function FailureText({ turnKey, detail, open, onToggle }: { readonly turnKey: st
   const shown = isOpen(open, key, false)
   return (
     <div className="end-detail">
-      <button type="button" className="end-details" aria-expanded={shown} aria-controls={body} onClick={() => onToggle(key)}>Details<span className="chev" aria-hidden="true" /></button>
+      <button type="button" className="end-detail-toggle" aria-expanded={shown} aria-controls={body} onClick={() => onToggle(key)}>Details<span className="chev" aria-hidden="true" /></button>
       <p id={body} hidden={!shown} data-find={key}>{detail.text}</p>
     </div>
   )

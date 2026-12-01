@@ -63,7 +63,7 @@ describe("Hermes's text under a failed turn", () => {
   })
 
   it('folds a long text behind Details until it is opened', () => {
-    expect(draw({ turn: failing(true) })).toMatch(/<button type="button" class="end-details" aria-expanded="false" aria-controls="([^"]+)">Details.*<p id="\1" hidden="" data-find="t1 detail">/)
+    expect(draw({ turn: failing(true) })).toMatch(/<button type="button" class="end-detail-toggle" aria-expanded="false" aria-controls="([^"]+)">Details.*<p id="\1" hidden="" data-find="t1 detail">/)
     const opened = draw({ turn: failing(true), open: { ...NONE_OPEN, opened: new Set(['t1 detail']) } })
     expect(opened).toContain('aria-expanded="true"')
     expect(opened).toMatch(/<p id="[^"]+" data-find="t1 detail">No module named anthropic/)

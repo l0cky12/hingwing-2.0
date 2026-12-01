@@ -205,6 +205,7 @@ describe('parseEvent outside the happy path', () => {
       .toMatchObject({ outcome: { kind: 'failed', message: 'no credentials', code: 'auth_permanent' } })
     expect(complete({ text: '⚠️ No module named anthropic', status: 'error', failure_reason: 'auth_permanent', error_surface: { layer: 'auth', code: 'auth_permanent', retryable: false } }))
       .toMatchObject({ outcome: { kind: 'failed', message: 'No module named anthropic', code: 'auth_permanent' } })
+    expect(complete({ text: '\n  ⚠️ No module named anthropic', status: 'error' })).toMatchObject({ outcome: { kind: 'failed', message: 'No module named anthropic' } })
     expect(complete({ text: null, outcome: 'failed', status: 'error' })).toMatchObject({ outcome: { kind: 'failed', message: '' } })
     expect(complete({ text: null, outcome: 'cancelled', status: 'interrupted' })).toMatchObject({ outcome: { kind: 'stopped' } })
     expect(complete({ text: '', content: '', admission_id: 'a2', outcome: 'cancelled' })).toMatchObject({ outcome: { kind: 'stopped' }, finalText: null })
