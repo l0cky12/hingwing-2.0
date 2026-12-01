@@ -6,6 +6,7 @@ import { openHermes } from '../src/hub'
 import { STATUS_BUSY } from '../src/activity'
 import { manualClock } from '../src/testing/clock'
 import { noCall, scriptedDialer, type Fixture } from '../src/testing/fixture'
+import type { Dialer, WireSocket } from '../src/wire/link'
 import { BOUND, callsIn, SESSION, WITH_CHATS } from './support/errand'
 
 const EGGBOT = 'dr-eggbot' as BotId
@@ -16,24 +17,44 @@ const SLOW: Fixture = { ...WITH_CHATS, header: { ...WITH_CHATS.header, turnMs: {
 const OLD: Fixture = { ...SLOW, header: { ...SLOW.header, activeList: false } }
 
 const HOME = 'default' as BotId
+const RESEARCH = 'research' as BotId
 
 const facesOf = (statuses: BotStatuses) => Object.fromEntries(Object.keys(statuses).map(bot => [bot, faceOf(statusIn(statuses, bot as BotId))]))
 
 interface Kept { readonly unread?: Unread; readonly muted?: readonly BotId[]; readonly lastBot?: BotId }
 
-function open(fixture: Fixture, from: Kept = {}) {
+/** Holds each frame `holds` picks until `release`, as a slow Hermes answers it late. */
+function holding(dial: Dialer, holds: (text: string) => boolean) {
+  const held: (() => void)[] = []
+  const holdingDial: Dialer = async request => {
+    const socket = await dial(request)
+    return {
+      reach: socket.reach,
+      send: text => (holds(text) ? void held.push(() => socket.send(text)) : socket.send(text)),
+      close: () => socket.close(),
+      get onText() { return socket.onText },
+      set onText(listener) { socket.onText = listener },
+      get onClose() { return socket.onClose },
+      set onClose(listener) { socket.onClose = listener }
+    } satisfies WireSocket
+  }
+  return { dial: holdingDial, release: () => held.splice(0).forEach(send => send()) }
+}
+
+function open(fixture: Fixture, from: Kept = {}, holds: (text: string) => boolean = () => false) {
   const clock = manualClock()
   const script = scriptedDialer(fixture, { clock })
+  const slow = holding(script, holds)
   const unreads: Unread[] = []
   const mutes: (readonly BotId[])[] = []
   const hermes = openHermes({
-    call: noCall, dial: script, clock, client: { name: 'highwing-test', version: '0' },
+    call: noCall, dial: slow.dial, clock, client: { name: 'highwing-test', version: '0' },
     unread: { kept: from.unread ?? { chats: [], marked: [] }, keep: unread => void unreads.push(unread) },
     muted: { bots: from.muted ?? [], keep: bots => void mutes.push(bots) },
     lastBot: { bot: from.lastBot ?? null, keep: () => {} }
   })
   const asked = () => callsIn(script.received).filter(call => call.method === 'session.active_list')
-  return { clock, hermes, unreads, mutes, asked, writes: () => unreads.map(unread => unread.chats), faces: () => facesOf(hermes.activity.get()), status: (bot: BotId) => statusIn(hermes.activity.get(), bot) }
+  return { clock, hermes, unreads, mutes, asked, release: slow.release, writes: () => unreads.map(unread => unread.chats), faces: () => facesOf(hermes.activity.get()), status: (bot: BotId) => statusIn(hermes.activity.get(), bot) }
 }
 
 /** Opens dr eggbot, sends in its Bot Chat, and moves the window to the default bot's chat while the turn runs. */
@@ -137,6 +158,22 @@ describe('marks and mutes', () => {
     await opened.hermes.run({ do: 'open', ref: { kind: 'bot', bot: EGGBOT } })
     await opened.hermes.run({ do: 'setBotUnread', bot: EGGBOT, unread: true })
     expect(await opened.hermes.run({ do: 'open', ref: { kind: 'link', sessionId: 'gone-chat' as SessionId } })).toEqual({ ok: true, value: null })
+    expect(opened.hermes.open.get().shown).toMatchObject({ bot: EGGBOT })
+    expect(opened.status(EGGBOT).unread).toBe(true)
+  })
+
+  it("keeps the mark on the bot on screen when an earlier click's slow lookup answers", async () => {
+    const lookup = (text: string) => text.includes('"title":"Bot Chat"') && text.includes('"profile":"research"')
+    const opened = open(WITH_CHATS, {}, lookup)
+    await opened.clock.advance(0)
+    let answered = false
+    const research = opened.hermes.run({ do: 'open', ref: { kind: 'bot', bot: RESEARCH } }).finally(() => { answered = true })
+    await opened.clock.advance(0)
+    await opened.hermes.run({ do: 'open', ref: { kind: 'bot', bot: EGGBOT } })
+    await opened.hermes.run({ do: 'setBotUnread', bot: EGGBOT, unread: true })
+    expect(answered, 'the lookup is still out').toBe(false)
+    opened.release()
+    expect(await research).toEqual({ ok: true, value: null })
     expect(opened.hermes.open.get().shown).toMatchObject({ bot: EGGBOT })
     expect(opened.status(EGGBOT).unread).toBe(true)
   })

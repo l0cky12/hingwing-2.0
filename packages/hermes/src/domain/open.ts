@@ -92,6 +92,22 @@ export interface Desk {
 /** The chat with one bot that the pane shows. null: nothing is open, or a group chat is. */
 export const shownChat = (open: OpenChat | undefined): Shown | null => (open?.shown?.kind === 'group' ? null : open?.shown ?? null)
 
+/** Whether `shown` is the chat `ref` asked for. An answer to an older click, or a link to a chat Hermes no longer has, leaves another chat shown. */
+export function shows(shown: Shown, ref: ChatRef): boolean {
+  switch (ref.kind) {
+    case 'bot':
+      return shown.kind === 'bot' && shown.bot === ref.bot
+    case 'new':
+      return shown.kind === 'new' && shown.draftId === ref.draftId
+    case 'chat':
+    case 'run':
+    case 'link':
+      return shown.sessionId === ref.sessionId
+    case 'group':
+      return false
+  }
+}
+
 /** The bot whose chats the Chats column lists and a new chat starts with. null: the socket's own profile. A group chat answers the bot it was opened over. */
 export const shownBot = (open: OpenChat | undefined): BotId | null => {
   const shown = open?.shown ?? null
