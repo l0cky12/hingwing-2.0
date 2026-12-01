@@ -1,5 +1,5 @@
-import type { Bot, BotActivity, BotCreated, BotDeleted, BotDetails, BotDraft, BotId, BotMark, Bots, BotStatuses, CommandOutcome, GroupDraft, GroupId, Groups, Link, Marked, ModelMenu, OpenChat } from '@highwing/hermes/domain'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import type { Bot, BotActivity, BotCreated, BotDeleted, BotDetails, BotDraft, BotId, BotMark, Bots, BotStatuses, CommandOutcome, GroupDraft, GroupId, Groups, Link, Marked, ModelMenu, OpenChat, Side } from '@highwing/hermes/domain'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { faceOf, statusIn } from '@highwing/hermes/domain'
 import { GroupEditor } from '../groups/GroupEditor'
@@ -22,14 +22,16 @@ import { NewBotForm, type NewBotFormProps } from './NewBotForm'
 import { BotDeleteDialog, DeleteDialog } from './DeleteDialog'
 import { MemoryDialog } from './MemoryDialog'
 import { isMenuKey, type Box, type Opener } from '../chrome/popup-menu'
-import { afterDelete, anchorOf, botMenuOf, DELETE_WORDS, groupMenuOf, sameOwner, SWITCH_COMMANDS, SWITCH_SAID, type BotDelete, type GroupAction, type MenuAction, type MenuOwner, type OpenMenu, type SwitchAction } from './bot-menu'
+import { afterDelete, anchorOf, botMenuOf, DELETE_WORDS, groupMenuOf, sameOwner, SWITCH_COMMANDS, SWITCH_SAID, type BotDelete, type GroupAction, type ChosenAction, type MenuOwner, type OpenMenu, type SectionPick, type SwitchAction } from './bot-menu'
 import { afterBotOf, afterGroupOf, elementIn, fallbackOf, focusIn, moreOf, openerTarget, rowOf, stayedIn, type FocusTarget } from './focus'
-import { busyIn, focusAfter, runsAt, SAID, type MarkRun } from './marks'
+import { busyIn, focusAfter, runsAt, SAID, type MarkRun, type PendingRun } from './marks'
 import { NewMenu } from './NewMenu'
 import { newGroupBlock, plusMenuOf, seatableIn, type PlusItem } from './plus-menu'
-import { botIn, listOf, selectedIn } from './roster-view'
+import { botIn, listOf, NEW_BOT_BLOCKS, selectedIn } from './roster-view'
 import { RowMenu } from './RowMenu'
-import { drawnAbove, drawnAboveGroups, HIDDEN_CLOSED, hiddenTriggers, lineOf, nextHidden, rowsIn, sidebarOf, type BotLine, type Row, type RowGroup } from './sidebar-view'
+import { botMove, botSectionItems, joinNote, SECTION_WORDS, sectionMenuOf, sectionMove, sectionsIn, type DropTarget, type MoveAction, type SectionAction, type SectionCalls, type SectionRun } from './sections-view'
+import { SECTION_CALLS, SectionDialog, useBotDrag } from './Sections'
+import { drawnAbove, drawnAboveGroups, drawnAboveSection, HIDDEN_CLOSED, hiddenTriggers, lineOf, nextHidden, rowsIn, sidebarOf, type BotLine, type Row, type RowGroup } from './sidebar-view'
 
 const CARET_KEYS: ReadonlySet<string> = new Set(['PageUp', 'PageDown', 'End'])
 const SAID_MS = 5_000
@@ -44,6 +46,7 @@ export function BotsSidebar({ head, compact, foot = null }: { readonly head: Rea
       onNewChat={() => void run(newChatIn(open, crypto.randomUUID()))}
       onNew={bot => run({ do: 'open', ref: { kind: 'new', bot, draftId: crypto.randomUUID() }, upFront: true })}
       onMark={(bot, mark) => run({ do: 'markBot', bot, mark })}
+      sections={SECTION_CALLS}
       onSwitch={(bot, action) => run(SWITCH_COMMANDS[action](bot))}
       onCreate={(draft, picture) => run({ do: 'createBot', draft, picture })}
       onCreateGroup={draft => run({ do: 'createGroup', draft })}
@@ -79,6 +82,7 @@ interface BotsPanelProps extends BotEditCalls {
   readonly onNewChat: () => void
   readonly onNew: (bot: BotId) => Promise<CommandOutcome<unknown>>
   readonly onMark: (bot: BotId, mark: BotMark) => Promise<CommandOutcome<Marked>>
+  readonly sections: SectionCalls
   readonly onSwitch: (bot: BotId, action: SwitchAction) => Promise<CommandOutcome<unknown>>
   readonly onCreate: (draft: BotDraft, picture: string) => Promise<CommandOutcome<BotCreated>>
   readonly onCreateGroup: (draft: GroupDraft) => Promise<CommandOutcome>
@@ -178,11 +182,14 @@ interface BotRowProps {
   readonly activity: BotActivity | null
   readonly muted: boolean
   readonly menuBy: Opener['by'] | null
+  readonly headingKey?: string
+  readonly drag?: 'dragged' | Side | null
+  readonly onPress?: (event: PointerEvent) => void
   readonly onPick: () => void
   readonly onMenu: (opener: Opener) => void
 }
 
-function BotRow({ row: { bot, place }, compact, line, current, busy, activity, muted, menuBy, onPick, onMenu }: BotRowProps) {
+function BotRow({ row: { bot, place }, compact, line, current, busy, activity, muted, menuBy, headingKey, drag = null, onPress, onPick, onMenu }: BotRowProps) {
   const tip = compact ? bot.name : undefined
   const preview = useId()
   const status = useId()
@@ -193,6 +200,7 @@ function BotRow({ row: { bot, place }, compact, line, current, busy, activity, m
   return (
     <div
       className={place === 'card' ? 'bot-row bot-row-feature' : 'bot-row'} data-place={place} data-menu={menuBy !== null || undefined} data-activity={activity ?? undefined} data-muted={muted || undefined}
+      data-drag-bot={headingKey === undefined ? undefined : bot.id} data-drag-key={headingKey} data-drag={drag ?? undefined}
       {...openers}
     >
       {place === 'card'
@@ -206,7 +214,7 @@ function BotRow({ row: { bot, place }, compact, line, current, busy, activity, m
           </button>
         : <button
             type="button" className="bot" data-bot={bot.id} aria-label={bot.name} aria-describedby={said === null ? preview : `${status} ${preview}`}
-            aria-current={current || undefined} aria-busy={busy || undefined} title={tip} onClick={onPick}
+            aria-current={current || undefined} aria-busy={busy || undefined} title={tip} onClick={onPick} onPointerDown={onPress}
           >
             <span className="bot-face"><Avatar bot={bot} size={32} /><ActivityMark activity={activity} /><MutedMark muted={muted} /></span>
             {said}
@@ -225,21 +233,45 @@ function BotRow({ row: { bot, place }, compact, line, current, busy, activity, m
   )
 }
 
-interface MarkCalls {
-  readonly bots: Bots | undefined
-  readonly onMark: BotsPanelProps['onMark']
-  readonly onRefused: (words: string | null) => void
-  readonly onLanded: (run: MarkRun, newest: boolean) => void
+interface SectionHeadProps {
+  readonly group: RowGroup
+  readonly menuBy: Opener['by'] | null
+  readonly dropping: boolean
+  readonly onMenu: (opener: Opener) => void
 }
 
-function useMarks({ bots, onMark, onRefused, onLanded }: MarkCalls) {
-  const [runs, setRuns] = useState<readonly MarkRun[]>([])
+function SectionHead({ group, menuBy, dropping, onMenu }: SectionHeadProps) {
+  const openers = useMenuOpeners('data-section-more', onMenu)
+  const more = `More for section ${group.heading}`
+  return (
+    <div className="section-head" data-section-head={group.key} data-menu={menuBy !== null || undefined} data-drop={dropping || undefined} {...(group.section === null ? {} : openers)}>
+      <h3>{group.heading}</h3>
+      {group.section !== null && (
+        <button
+          type="button" className="bot-more" data-section-more={group.section} data-opener={menuBy === 'more' || undefined} aria-label={more} title={more}
+          aria-haspopup="menu" aria-expanded={menuBy !== null} onClick={() => onMenu({ by: 'more' })}
+        >
+          ⋯
+        </button>
+      )}
+    </div>
+  )
+}
+
+interface RunCalls<R> {
+  readonly bots: Bots | undefined
+  readonly onRefused: (words: string | null) => void
+  readonly onLanded: (run: R, newest: boolean) => void
+}
+
+function usePendingRuns<R extends PendingRun>({ bots, onRefused, onLanded }: RunCalls<R>) {
+  const [runs, setRuns] = useState<readonly R[]>([])
   const newest = useRef(0)
-  const start = (bot: Bot, mark: BotMark, rows: readonly BotId[], since: number) => {
+  const start = (begun: (id: number) => R, call: () => Promise<CommandOutcome<Marked>>) => {
     const id = ++newest.current
-    setRuns(held => [...held, { id, bot: bot.id, name: bot.name, mark, rows, since, edition: null }])
+    setRuns(held => [...held, begun(id)])
     onRefused(null)
-    void onMark(bot.id, mark).then(outcome => {
+    void call().then(outcome => {
       if (outcome.ok) setRuns(held => held.map(run => (run.id === id ? { ...run, edition: outcome.value.edition } : run)))
       else {
         setRuns(held => held.filter(run => run.id !== id))
@@ -253,13 +285,13 @@ function useMarks({ bots, onMark, onRefused, onLanded }: MarkCalls) {
     for (const run of landed) onLanded(run, run.id === newest.current)
     setRuns(waiting)
   }, [runs, bots])
-  return { busy: busyIn(runs), start }
+  return { runs, start }
 }
 
 const NO_BOX: Box = { left: 0, top: 0, right: 0, bottom: 0 }
 
 export function BotsPanel({
-  head = <h2>Bots</h2>, compact, onCompact, bots, open, link, groups, activity, drafts, onOpen, onNewChat, onNew, onMark, onSwitch, onCreate, onCreateGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCanDeleteBots, onDeleteBot, onModels, onDrawPicture, looks, foot = null, ...editor
+  head = <h2>Bots</h2>, compact, onCompact, bots, open, link, groups, activity, drafts, onOpen, onNewChat, onNew, onMark, sections, onSwitch, onCreate, onCreateGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCanDeleteBots, onDeleteBot, onModels, onDrawPicture, looks, foot = null, ...editor
 }: BotsPanelProps) {
   const [refused, setRefused] = useState<string | null>(null)
   const [form, setForm] = useState<{ readonly models: ModelMenu | 'loading' } | null>(null)
@@ -271,6 +303,8 @@ export function BotsPanel({
   const [editingGroup, setEditingGroup] = useState<GroupRowView | null>(null)
   const [deletingGroup, setDeletingGroup] = useState<GroupRowView | null>(null)
   const [deletingBot, setDeletingBot] = useState<BotDelete | null>(null)
+  const [naming, setNaming] = useState<{ readonly for: 'new'; readonly bot: Bot } | { readonly for: 'rename'; readonly section: string } | null>(null)
+  const [deletingSection, setDeletingSection] = useState<string | null>(null)
   /** Whether this Hermes deletes bots for Highwing. false until it says so on this connection. */
   const [deletes, setDeletes] = useState(false)
   /** A group whose delete Hermes has not answered yet, or a bot Hermes deleted, and where focus goes once its row leaves. */
@@ -362,13 +396,22 @@ export function BotsPanel({
   }
   const stayed = () => sidebar.current !== null && stayedIn(sidebar.current, document.activeElement)
 
-  const marks = useMarks({
-    bots, onMark, onRefused: setRefused,
+  const marks = usePendingRuns<MarkRun>({
+    bots, onRefused: setRefused,
     onLanded: (landed, newest) => {
       setSaid({ words: SAID[landed.mark](landed.name) })
       if (newest && stayed()) focus(focusAfter(landed, view), 'scroll')
     }
   })
+  const edits = usePendingRuns<SectionRun>({
+    bots, onRefused: setRefused,
+    onLanded: (landed, newest) => {
+      setSaid({ words: landed.said })
+      if (newest && stayed()) focus(fallbackOf(landed.focus, view), 'scroll')
+    }
+  })
+  const busy = new Set([...busyIn(marks.runs), ...edits.runs.flatMap(run => run.busy)])
+  const since = bots?.state === 'listed' ? bots.edition : 0
 
   const closeMenu = (how: 'escape' | 'tab' | 'away' | 'moved') => {
     if (menu === null) return
@@ -382,6 +425,7 @@ export function BotsPanel({
   }
   // Group chats are drawn between Pinned and the sections, so a change there moves the rows below them too.
   const placeOf = (owner: MenuOwner) => {
+    if (owner.kind === 'section') return drawnAboveSection(view, owner.section)
     if (owner.kind === 'bot') {
       const above = drawnAbove(view, owner.bot)
       return above === null ? null : `${groupRows.map(row => row.id).join(' ')}\n${above}`
@@ -402,13 +446,46 @@ export function BotsPanel({
   const boxOf = (target: FocusTarget): Box => (sidebar.current === null ? undefined : elementIn(sidebar.current, target))?.getBoundingClientRect() ?? NO_BOX
   const measure = (owner: MenuOwner) => ({ row: boxOf(rowOf(owner)), more: compact ? null : boxOf(moreOf(owner)) })
 
-  const mark = (bot: Bot, chosen: BotMark) =>
-    marks.start(bot, chosen, rows.filter(row => row.place !== 'hidden').map(row => row.bot.id), bots?.state === 'listed' ? bots.edition : 0)
+  const mark = (bot: Bot, chosen: BotMark) => {
+    const shown = rows.filter(row => row.place !== 'hidden').map(row => row.bot.id)
+    marks.start(id => ({ id, bot: bot.id, name: bot.name, mark: chosen, rows: shown, since, edition: null }), () => onMark(bot.id, chosen))
+  }
+  const edit = (change: Pick<SectionRun, 'busy' | 'said' | 'focus'>, call: () => Promise<CommandOutcome<Marked>>) =>
+    edits.start(id => ({ ...change, id, since, edition: null }), call)
+  const fileUnder = (bot: Bot, section: string | null) =>
+    edit(
+      { busy: [bot.id], said: section === null ? SECTION_WORDS.unfiled(bot.name) : SECTION_WORDS.filed(bot.name, section), focus: { to: 'row', bot: bot.id } },
+      () => sections.file(bot.id, section)
+    )
+  const moveBot = (bot: Bot, action: MoveAction) => {
+    const to = botMove(view, bot.id, action)
+    if (to !== null) edit({ busy: [], said: SECTION_WORDS.moved(bot.name, action), focus: { to: 'row', bot: bot.id } }, () => sections.placeBot(bot.id, to.beside, to.side))
+  }
+  const moveSection = (section: string, action: MoveAction) => {
+    const to = sectionMove(view, section, action)
+    if (to !== null) edit({ busy: [], said: SECTION_WORDS.moved(section, action), focus: { to: 'section-more', section } }, () => sections.placeSection(section, to.beside, to.side))
+  }
+  const membersOf = (section: string) => (bots?.state === 'listed' ? bots.roster.sections.find(held => held.name === section)?.bots ?? [] : []).map(bot => bot.id)
+  const rename = (section: string, name: string) =>
+    edit({ busy: membersOf(section), said: SECTION_WORDS.renamed(section, name), focus: { to: 'section-more', section: name } }, () => sections.refile(section, name))
+  const deleteSection = (section: string) => {
+    const members = membersOf(section)
+    edit({ busy: members, said: SECTION_WORDS.deleted(section), focus: members[0] === undefined ? { to: 'search' } : { to: 'row', bot: members[0] } }, () => sections.refile(section, null))
+  }
+  const { drag, press } = useBotDrag((id: BotId, target: DropTarget) => {
+    const bot = botIn(bots, id)
+    if (bot === null) return
+    if (target.on === 'row') return edit({ busy: [], said: SECTION_WORDS.placed(bot.name), focus: { to: 'row', bot: id } }, () => sections.placeBot(id, target.bot, target.side))
+    const group = view.show === 'groups' ? view.groups.find(held => held.key === target.key) : undefined
+    if (group === undefined) return
+    if (link?.state === 'online') fileUnder(bot, group.section)
+    else setRefused(NEW_BOT_BLOCKS.offline)
+  })
   const flip = (bot: Bot, action: SwitchAction) => {
     setRefused(null)
     void onSwitch(bot.id, action).then(outcome => (outcome.ok ? setSaid({ words: SWITCH_SAID[action](bot.name) }) : setRefused(outcome.refusal.message)))
   }
-  const ACTIONS: { readonly [A in MenuAction]: (bot: Bot) => void } = {
+  const ACTIONS: { readonly [A in ChosenAction]: (bot: Bot) => void } = {
     open: bot => void pick(bot.id),
     new: bot => void onNew(bot.id).then(outcome => setRefused(outcome.ok ? null : outcome.refusal.message)),
     edit: bot => void describe(bot.id),
@@ -421,12 +498,31 @@ export function BotsPanel({
     unread: bot => flip(bot, 'unread'),
     mute: bot => flip(bot, 'mute'),
     unmute: bot => flip(bot, 'unmute'),
+    up: bot => moveBot(bot, 'up'),
+    down: bot => moveBot(bot, 'down'),
     delete: bot => setDeletingBot({ bot, phase: 'asking' })
   }
-  const choose = (bot: Bot, action: MenuAction) => {
+  const choose = (bot: Bot, action: ChosenAction) => {
     setMenu(null)
     focus([{ to: 'row', bot: bot.id }], 'scroll')
     ACTIONS[action](bot)
+  }
+  const pickSection = (bot: Bot, to: SectionPick) => {
+    setMenu(null)
+    focus([{ to: 'row', bot: bot.id }], 'scroll')
+    if (to.to === 'new') setNaming({ for: 'new', bot })
+    else fileUnder(bot, to.to === 'none' ? null : to.name)
+  }
+  const SECTION_ACTIONS: { readonly [A in SectionAction]: (section: string) => void } = {
+    edit: section => setNaming({ for: 'rename', section }),
+    up: section => moveSection(section, 'up'),
+    down: section => moveSection(section, 'down'),
+    delete: setDeletingSection
+  }
+  const chooseForSection = (section: string, action: SectionAction) => {
+    setMenu(null)
+    focus([{ to: 'section-more', section }], 'scroll')
+    SECTION_ACTIONS[action](section)
   }
   /** A dialog closes here, and the browser gives focus back to the row Edit… or Delete… focused, if it is still there. */
   const closeDialog = (close: () => void, row: FocusTarget) => {
@@ -465,7 +561,8 @@ export function BotsPanel({
     if (next === null) closeDialog(() => setDeletingBot(null), row)
     else setDeletingBot(next)
   }
-  const stillListed = (owner: MenuOwner) => (owner.kind === 'group' ? groupRows.some(row => row.id === owner.group) : botIn(bots, owner.bot) !== null)
+  const stillListed = (owner: MenuOwner) =>
+    (owner.kind === 'group' ? groupRows.some(row => row.id === owner.group) : owner.kind === 'bot' ? botIn(bots, owner.bot) !== null : sectionsIn(bots).includes(owner.section))
   useLayoutEffect(() => {
     // The dialog that says what is left to run holds focus until it closes.
     if (leaving === null || stillListed(leaving.owner) || deletingBot !== null) return
@@ -484,22 +581,36 @@ export function BotsPanel({
         />
       )
     }
+    if (owner.kind === 'section') {
+      const { section } = owner
+      return (
+        <RowMenu
+          key={key} name={`section ${section}`} items={sectionMenuOf(view, section, link)} more={moreOf(owner)} anchor={() => anchorOf(opener, 'section', measure(owner))}
+          onChoose={action => chooseForSection(section, action)} onBlocked={refuseFromMenu} onClose={closeMenu}
+        />
+      )
+    }
     const row = rows.find(held => held.bot.id === owner.bot)
-    return row && (
+    if (row === undefined) return undefined
+    const featured = bots?.state === 'listed' && bots.roster.featured?.id === row.bot.id
+    return (
       <RowMenu
-        key={key} name={row.bot.name} items={botMenuOf(row.bot, row.place, bots?.state === 'listed' && bots.roster.featured?.id === row.bot.id, deletes, statusIn(activity, row.bot.id))} more={moreOf(owner)} anchor={() => anchorOf(opener, row.place, measure(owner))}
-        onChoose={action => choose(row.bot, action)} onBlocked={refuseFromMenu} onClose={closeMenu}
+        key={key} name={row.bot.name} items={botMenuOf(row.bot, row.place, featured, deletes, statusIn(activity, row.bot.id), botSectionItems(view, bots, row.bot, link))} more={moreOf(owner)}
+        anchor={() => anchorOf(opener, row.place, measure(owner))} onChoose={action => choose(row.bot, action)} onPick={to => pickSection(row.bot, to)} onBlocked={refuseFromMenu} onClose={closeMenu}
       />
     )
   }
 
-  const drawRow = (row: Row) => {
+  const drawRow = (row: Row, headingKey?: string) => {
     const owner: MenuOwner = { kind: 'bot', bot: row.bot.id }
     const status = statusIn(activity, row.bot.id)
+    const { id } = row.bot
+    const dragged = drag === null ? null : drag.bot === id ? 'dragged' : drag.target?.on === 'row' && drag.target.bot === id ? drag.target.side : null
     return (
       <BotRow
-        key={row.bot.id} row={row} compact={compact} line={lineOf(row.bot, drafts, selected)} current={selected === row.bot.id} busy={opening === row.bot.id || marks.busy.has(row.bot.id) || (deletingBot?.phase === 'deleting' && deletingBot.bot.id === row.bot.id)} activity={faceOf(status)} muted={status.muted}
-        menuBy={menuBy(owner)} onPick={() => void pick(row.bot.id)} onMenu={opener => openMenu(owner, opener)}
+        key={id} row={row} compact={compact} line={lineOf(row.bot, drafts, selected)} current={selected === id} busy={opening === id || busy.has(id) || (deletingBot?.phase === 'deleting' && deletingBot.bot.id === id)} activity={faceOf(status)} muted={status.muted}
+        menuBy={menuBy(owner)} onPick={() => void pick(id)} onMenu={opener => openMenu(owner, opener)}
+        {...(headingKey === undefined ? {} : { headingKey, drag: dragged, onPress: (event: PointerEvent) => press(id, headingKey, event) })}
       />
     )
   }
@@ -511,12 +622,19 @@ export function BotsPanel({
       />
     )
   }
-  const drawGroup = (group: RowGroup) => (
-    <section key={group.key}>
-      <h3>{group.heading}</h3>
-      {group.bots.map(bot => drawRow({ bot, place: group.place }))}
-    </section>
-  )
+  const drawGroup = (group: RowGroup) => {
+    if (group.place === 'pinned') return <section key={group.key}><h3>{group.heading}</h3>{group.bots.map(bot => drawRow({ bot, place: 'pinned' }))}</section>
+    const owner: MenuOwner | null = group.section === null ? null : { kind: 'section', section: group.section }
+    return (
+      <section key={group.key}>
+        <SectionHead
+          group={group} menuBy={owner === null ? null : menuBy(owner)} dropping={drag?.target?.on === 'heading' && drag.target.key === group.key}
+          onMenu={opener => { if (owner !== null) openMenu(owner, opener) }}
+        />
+        {group.bots.map(bot => drawRow({ bot, place: 'section' }, group.key))}
+      </section>
+    )
+  }
   const closeSearch = () => {
     // The Search bots button is back in the page only once this has rendered.
     flushSync(() => setQuery(null))
@@ -531,7 +649,7 @@ export function BotsPanel({
   }
   return (
     <>
-      <aside ref={sidebar} className="bots" aria-label="Bots" data-state={bots?.state ?? 'loading'}>
+      <aside ref={sidebar} className="bots" aria-label="Bots" data-state={bots?.state ?? 'loading'} data-dragging={drag !== null || undefined}>
         <div className="bots-head" onBlur={event => { if (query === '' && !event.currentTarget.contains(event.relatedTarget)) setQuery(null) }}>
           {query === null
             ? <>
@@ -619,6 +737,27 @@ export function BotsPanel({
           name={deletingGroup.name} words={DELETE_WORDS.group}
           onCancel={() => closeDialog(() => setDeletingGroup(null), { to: 'group', group: deletingGroup.id })}
           onConfirm={() => void deleteGroup(deletingGroup)}
+        />
+      )}
+      {naming?.for === 'new' && (
+        <SectionDialog
+          title="New section" submitLabel="Create" current={null} noteOf={typed => joinNote(typed, null, sectionsIn(bots))}
+          onSubmit={name => { closeDialog(() => setNaming(null), { to: 'row', bot: naming.bot.id }); fileUnder(naming.bot, name) }}
+          onClose={() => closeDialog(() => setNaming(null), { to: 'row', bot: naming.bot.id })}
+        />
+      )}
+      {naming?.for === 'rename' && (
+        <SectionDialog
+          title="Rename section" submitLabel="Save" current={naming.section} noteOf={typed => joinNote(typed, naming.section, sectionsIn(bots))}
+          onSubmit={name => { closeDialog(() => setNaming(null), { to: 'section-more', section: naming.section }); rename(naming.section, name) }}
+          onClose={() => closeDialog(() => setNaming(null), { to: 'section-more', section: naming.section })}
+        />
+      )}
+      {deletingSection !== null && (
+        <DeleteDialog
+          name={deletingSection} words={SECTION_WORDS.deleting(deletingSection)}
+          onCancel={() => closeDialog(() => setDeletingSection(null), { to: 'section-more', section: deletingSection })}
+          onConfirm={() => { closeDialog(() => setDeletingSection(null), { to: 'section-more', section: deletingSection }); deleteSection(deletingSection) }}
         />
       )}
       {deletingBot !== null && (

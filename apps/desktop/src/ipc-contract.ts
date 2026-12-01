@@ -1,6 +1,6 @@
 import {
   APPROVAL_MODES, BOT_MARKS, BOT_TEMPLATES, BOT_TONES, EFFORTS, EXPORT_FORMATS, GROUP_NAME_MAX, GROUP_SIZE, isGroupId, isManagerName, isPetSlug, onThisComputer, PICK_MODES, PICTURE_MAX_BYTES, pictureDataUrlOf, PLAIN_CONTROLS, ROUTINE_ACTIONS, SCHEDULE_MAX, targetOf,
-  type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
+  type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Side, type Bots, type BranchId, type BusyMode, type ChatRef,
   type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
   type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
   type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenUse, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
@@ -533,6 +533,8 @@ export function poppedChatOf(search: string): PoppedChat | null {
   return filled(sessionId) ? { sessionId: sessionId as SessionId, bot: botIdOf(query.get('bot')) } : null
 }
 const isBotMark = (raw: unknown): raw is BotMark => (BOT_MARKS as readonly unknown[]).includes(raw)
+const isSectionName = (raw: unknown): raw is string => typeof raw === 'string' && raw !== '' && raw === raw.trim()
+const isSide = (raw: unknown): raw is Side => raw === 'before' || raw === 'after'
 const modelOptionOf = (raw: unknown): ModelOption | null =>
   isObject(raw) && filled(raw.id) && filled(raw.provider) && text(raw.providerName)
     ? { id: raw.id as ModelOption['id'], provider: raw.provider, providerName: raw.providerName }
@@ -1015,6 +1017,18 @@ export const validators: Validators = {
     const bot = botIdOf(raw.bot)
     return bot && isBotMark(raw.mark) ? { do: 'markBot', bot, mark: raw.mark } : null
   },
+  fileBot: raw => {
+    const bot = botIdOf(raw.bot)
+    return bot && (raw.section === null || isSectionName(raw.section)) ? { do: 'fileBot', bot, section: raw.section } : null
+  },
+  refileSection: raw =>
+    (isSectionName(raw.section) && (raw.name === null || isSectionName(raw.name)) ? { do: 'refileSection', section: raw.section, name: raw.name } : null),
+  placeBot: raw => {
+    const [bot, beside] = [botIdOf(raw.bot), botIdOf(raw.beside)]
+    return bot && beside && isSide(raw.side) ? { do: 'placeBot', bot, beside, side: raw.side } : null
+  },
+  placeSection: raw =>
+    (isSectionName(raw.section) && isSectionName(raw.beside) && isSide(raw.side) ? { do: 'placeSection', section: raw.section, beside: raw.beside, side: raw.side } : null),
   setBotMuted: raw => {
     const bot = botIdOf(raw.bot)
     return bot && typeof raw.muted === 'boolean' ? { do: 'setBotMuted', bot, muted: raw.muted } : null

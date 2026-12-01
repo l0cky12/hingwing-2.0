@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import edgeReply from '../../../fixtures/profiles/edge.json' with { type: 'json' }
 import rosterReply from '../../../fixtures/profiles/roster.json' with { type: 'json' }
-import { BOT_TONES, rosterOf, type Bot, type BotFacts, type Roster } from '../src/domain/bots'
+import { BOT_TONES, botPlaced, HERMES_ORDER, rosterOf, sectionPlaced, sectionRenamed, type Bot, type BotFacts, type BotId, type BotOrder, type Roster } from '../src/domain/bots'
 import type { CanonicalProfileRow, CanonicalProfilesResult } from '../src/wire/contract.generated'
 import { parseBots, parseTitled } from '../src/wire/parse'
 
@@ -196,7 +196,7 @@ describe('avatar tones', () => {
     for (let round = 0; round < 200; round++) {
       const facts: BotFacts[] = Array.from({ length: 1 + Math.floor(random() * 24) }, (_, at) => ({
         id: `bot-${at}` as BotFacts['id'], name: `Bot ${at}`, isDefault: random() < 0.1, preview: null, description: null, chat: null, picture: false,
-        pinned: random() < 0.2, hidden: random() < 0.2, section: (['Work', 'Home', null] as const)[Math.floor(random() * 3)] ?? null
+        pinned: random() < 0.2, hidden: random() < 0.2, section: (['Work', 'Home', null] as const)[Math.floor(random() * 3)] ?? null, sectionId: null
       }))
       const roster = rosterOf(facts)
       const rows = roster.sections.flatMap(section => section.bots)
@@ -213,5 +213,67 @@ describe('avatar tones', () => {
     const plain = { profiles: [row('a'), row('b'), row('c', filed({ sectionName: 'Work' })), row('d')] }
     const marked = { profiles: [row('a', filed({ hidden: true })), row('b', filed({ pinned: true })), row('c', filed({ sectionName: 'Work', hidden: true, pinned: true })), row('d')] }
     expect(tones(marked)).toEqual(tones(plain))
+  })
+})
+
+describe("the user's own order", () => {
+  const REPLY = { profiles: [
+    row('main', { is_default: true }), row('loose'), row('w1', filed({ sectionId: 'sec-w', sectionName: 'Work' })), row('h1', filed({ sectionId: 'sec-h', sectionName: 'Home' })),
+    row('w2', filed({ sectionId: 'sec-w', sectionName: 'Work' })), row('w3', filed({ sectionId: 'sec-w', sectionName: 'Work' })), row('p1', filed({ sectionName: 'Play' })), row('stray')
+  ] } as CanonicalProfilesResult
+  const facts = parseBots(REPLY)
+  const drawn = (order: BotOrder) => rosterOf(facts, order).sections.map(section => [section.name, section.bots.map(bot => bot.id)])
+  const ids = (...bots: string[]) => bots as BotId[]
+
+  it("reads each bot's section id beside its section name, and none from a record that holds none", () => {
+    expect(facts.map(bot => [bot.id, bot.section, bot.sectionId])).toEqual([
+      ['main', null, null], ['loose', null, null], ['w1', 'Work', 'sec-w'], ['h1', 'Home', 'sec-h'], ['w2', 'Work', 'sec-w'], ['w3', 'Work', 'sec-w'], ['p1', 'Play', null], ['stray', null, null]
+    ])
+  })
+
+  it("is Hermes's order until the user moves something", () => {
+    expect(drawn(HERMES_ORDER)).toEqual([['Work', ['w1', 'w2', 'w3']], ['Home', ['h1']], ['Play', ['p1']], [null, ['loose', 'stray']]])
+    expect(rosterOf(facts, HERMES_ORDER)).toEqual(rosterOf(facts))
+  })
+
+  it("puts the sections and bots it names first, the rest after them in Hermes's order, and the bots in no section last", () => {
+    expect(drawn({ sections: ['Play', 'Gone', 'Work'], bots: ids('w3', 'gone', 'stray', 'w1') })).toEqual([
+      ['Play', ['p1']], ['Work', ['w3', 'w1', 'w2']], ['Home', ['h1']], [null, ['stray', 'loose']]
+    ])
+  })
+
+  it("keeps each bot's tone when the order changes", () => {
+    const tones = (order: BotOrder) => Object.fromEntries(inOrder(rosterOf(facts, order)).map(bot => [bot.id, bot.tone]))
+    expect(tones({ sections: ['Play', 'Home'], bots: ids('w3', 'w2', 'stray') })).toEqual(tones(HERMES_ORDER))
+  })
+
+  it('places a bot before or after another, naming every bot as drawn so a later bot comes after them', () => {
+    const roster = rosterOf(facts)
+    const up = botPlaced(roster, HERMES_ORDER, 'w3' as BotId, 'w1' as BotId, 'before')
+    expect(up).toEqual({ sections: [], bots: ['w3', 'w1', 'w2', 'h1', 'p1', 'loose', 'stray'] })
+    expect(drawn(up as BotOrder)[0]).toEqual(['Work', ['w3', 'w1', 'w2']])
+    const down = botPlaced(rosterOf(facts, up as BotOrder), up as BotOrder, 'w3' as BotId, 'w2' as BotId, 'after')
+    expect(down?.bots.slice(0, 3)).toEqual(['w1', 'w2', 'w3'])
+    const later = [...facts, { ...(facts[2] as BotFacts), id: 'w0' as BotId }]
+    expect(rosterOf(later, up as BotOrder).sections[0]?.bots.map(bot => bot.id)).toEqual(['w3', 'w1', 'w2', 'w0'])
+  })
+
+  it('places a section among the named sections, and leaves the order alone for a bot or a section the roster lacks', () => {
+    const roster = rosterOf(facts)
+    const order = sectionPlaced(roster, HERMES_ORDER, 'Play', 'Work', 'before')
+    expect(order).toEqual({ sections: ['Play', 'Work', 'Home'], bots: [] })
+    expect(sectionPlaced(rosterOf(facts, order as BotOrder), order as BotOrder, 'Play', 'Home', 'after')?.sections).toEqual(['Work', 'Home', 'Play'])
+    expect(sectionPlaced(roster, HERMES_ORDER, 'Gone', 'Work', 'before')).toBeNull()
+    expect(sectionPlaced(roster, HERMES_ORDER, 'Work', 'Work', 'before')).toBeNull()
+    expect(botPlaced(roster, HERMES_ORDER, 'w1' as BotId, 'gone' as BotId, 'after')).toBeNull()
+    expect(botPlaced(roster, HERMES_ORDER, 'main' as BotId, 'w1' as BotId, 'after'), 'the default bot has no place among the sections').toBeNull()
+  })
+
+  it('keeps a renamed section in its place, and drops the name of one that was deleted or joined a section with a place', () => {
+    const order: BotOrder = { sections: ['Play', 'Work', 'Home'], bots: [] }
+    expect(sectionRenamed(order, 'Work', 'Office').sections).toEqual(['Play', 'Office', 'Home'])
+    expect(sectionRenamed(order, 'Work', 'Home').sections).toEqual(['Play', 'Home'])
+    expect(sectionRenamed(order, 'Work', null).sections).toEqual(['Play', 'Home'])
+    expect(sectionRenamed(order, 'Gone', 'Office'), 'a section with no place changes nothing').toBe(order)
   })
 })

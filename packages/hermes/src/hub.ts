@@ -3,13 +3,13 @@ import { DONE, refused, SessionActor, type Upload } from './actor'
 import { activityDesk, busyOf, type Attached } from './activity'
 import { appSignIn, connectApp, listApps, removeApp } from './apps'
 import {
-  addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, generatePicture, listPets, markBot, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
-  installPlugin, listPlugins, listToolsets, readComputerUse, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, readToolsetSetup, setSkill, setToolset, skillText, startToolsetSetup, toolServers
+  addToolServer, botModels, botModelSettings, botPicture, canGeneratePicture, createBot, configStamp, deleteBot, deleteBotsOffered, describeBot, editBot, fileBot, generatePicture, listPets, markBot, newSectionId, passwordManagers, petDraws, petPicture, readSkills, removeToolServer, setBotBackup, setBotModel,
+  installPlugin, listPlugins, listToolsets, readComputerUse, readTaskModels, resetTaskModels, setTaskModel, setBotPicture, setPlugin, readToolsetSetup, setSkill, setToolset, skillText, type Filing, startToolsetSetup, toolServers
 } from './bot-admin'
 import { NOTHING_UNREAD, type BotStatuses, type Unread } from './domain/activity'
 import { listMemory, removeMemory, saveMemory } from './memory'
 import { BOT_TEMPLATES, templatePlan } from './domain/bot-templates'
-import { botsIn, homeBotOf, MARK_SETS, type Bot, type BotId, type Bots } from './domain/bots'
+import { botPlaced, botsIn, homeBotOf, MARK_SETS, sectionPlaced, sectionRenamed, type Bot, type BotId, type BotOrder, type Bots, type Marked } from './domain/bots'
 import type { Command, Outcome, ResultOf } from './domain/command'
 import type { GroupChat, Groups } from './domain/groups'
 import type { Job } from './domain/jobs'
@@ -180,6 +180,8 @@ export interface HermesOptions {
   readonly muted?: { readonly bots: readonly BotId[]; keep(bots: readonly BotId[]): void }
   /** The bot this connection showed last run, which launch opens again, and where each bot shown since goes. Default: none kept. */
   readonly lastBot?: { readonly bot: BotId | null; keep(bot: BotId): void }
+  /** The order the user gave this connection's sections and bots, and where each change goes. Default: Hermes's order, not kept. */
+  readonly order?: { readonly kept: BotOrder; keep(order: BotOrder): void }
 }
 
 /** How long a session nothing retains stays attached. */
@@ -238,6 +240,8 @@ const COMMAND_WITH_ATTACHMENTS = "A command can't carry attachments. Remove them
 /** A socket that reaches every bot searches them all, so a search waits for the list of them. */
 const STILL_LISTING = 'Highwing is still listing your bots.'
 const DEFAULT_STAYS = "The default bot can't be deleted."
+const NO_SECTION = 'No bot is in that section now.'
+const NOT_LISTED = 'Hermes no longer lists that bot or section.'
 
 export function openHermes(options: HermesOptions): Hermes {
   const clock = options.clock ?? systemClock
@@ -482,7 +486,7 @@ export function openHermes(options: HermesOptions): Hermes {
     const ids = listed.state === 'listed' ? botsIn(listed.roster).map(bot => bot.id) : null
     if (conn.reach === 'host' && ids !== null) list.warm(ids)
     activities.roster(ids)
-  })
+  }, options.order?.kept)
   const bots = feed<Bots>(roster.bots)
 
   const attachedChats = () => {
@@ -674,6 +678,21 @@ export function openHermes(options: HermesOptions): Hermes {
     return slashLineOf(command.text, slash.get()) !== null
   }
 
+  const kept = (order: BotOrder): BotOrder => {
+    if (order !== roster.order) options.order?.keep(order)
+    return order
+  }
+
+  const refile = async (ids: readonly BotId[], to: Filing | null, order: BotOrder): Promise<Outcome<Marked>> => {
+    for (const bot of ids) {
+      const filed = await fileBot(conn, bot, to)
+      if (filed.ok) continue
+      roster.ask()
+      return filed
+    }
+    return { ok: true, value: { edition: roster.refiled(ids, to, kept(order)) } }
+  }
+
   const run = async (command: Command): Promise<Outcome<unknown>> => {
     if (command.do === 'send' || command.do === 'start') {
       if (await carriesCommand(command)) return refused('rejected', COMMAND_WITH_ATTACHMENTS)
@@ -815,6 +834,25 @@ export function openHermes(options: HermesOptions): Hermes {
       if (marked.ok) return { ok: true, value: { edition: roster.confirm(command.bot, MARK_SETS[command.mark]) } }
       roster.ask()
       return marked
+    }
+    if (command.do === 'fileBot') {
+      return refile([command.bot], command.section === null ? null : { id: roster.sectionId(command.section) ?? newSectionId(clock.now()), name: command.section }, roster.order)
+    }
+    if (command.do === 'refileSection') {
+      const { section, name } = command
+      const listed = bots.get()
+      const members = listed.state === 'listed' ? listed.roster.sections.find(held => held.name === section)?.bots ?? [] : []
+      if (members.length === 0) return refused('rejected', NO_SECTION)
+      const to = name === null ? null : { id: roster.sectionId(name) ?? roster.sectionId(section) ?? newSectionId(clock.now()), name }
+      return refile(members.map(bot => bot.id), to, sectionRenamed(roster.order, section, name))
+    }
+    if (command.do === 'placeBot' || command.do === 'placeSection') {
+      const listed = bots.get()
+      if (listed.state !== 'listed') return refused('rejected', STILL_LISTING)
+      const next = command.do === 'placeBot'
+        ? botPlaced(listed.roster, roster.order, command.bot, command.beside, command.side)
+        : sectionPlaced(listed.roster, roster.order, command.section, command.beside, command.side)
+      return next === null ? refused('rejected', NOT_LISTED) : { ok: true, value: { edition: roster.reorder(kept(next)) } }
     }
     if (command.do === 'takeControl' || command.do === 'handBack') return screens.control(command.bot, command.do === 'takeControl')
     if (command.do === 'checkScreen') return screens.check(command.bot)

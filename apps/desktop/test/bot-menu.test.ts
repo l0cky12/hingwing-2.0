@@ -20,15 +20,15 @@ const blocks = (place: BotPlace, featured: boolean, deletes: boolean) =>
 const SWITCHES = ['Mark as unread', 'Mute notifications']
 
 describe("a bot's menu", () => {
-  it('offers a normal row Open chat and New chat, Mark as unread and Mute notifications, Edit…, then Pin to top and Hide from list', () => {
-    expect(words('section')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Pin to top', 'Hide from list'], ['Delete…']])
+  it('offers a normal row Open chat and New chat, Mark as unread and Mute notifications, Edit…, Pin to top and Hide from list, then Section and the two moves', () => {
+    expect(words('section')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Pin to top', 'Hide from list'], ['Section', 'Move up', 'Move down'], ['Delete…']])
   })
 
-  it('offers Unpin on a pinned row, no Pin on the default bot, and Show in list on a hidden row', () => {
-    expect(words('pinned')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Unpin', 'Hide from list'], ['Delete…']])
+  it('offers Unpin on a pinned row, no Pin on the default bot, Show in list on a hidden row, and Section on every bot but the default one', () => {
+    expect(words('pinned')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Unpin', 'Hide from list'], ['Section'], ['Delete…']])
     expect(words('card', true)).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Memory…'], ['Hide from list']])
     expect(words('hidden', true)).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…', 'Memory…'], ['Show in list'], ['Delete…']])
-    expect(words('hidden')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Show in list'], ['Delete…']])
+    expect(words('hidden')).toEqual([['Open chat', 'New chat'], SWITCHES, ['Edit…'], ['Show in list'], ['Section'], ['Delete…']])
   })
 
   it('offers Mark as read while the bot holds anything unread and Unmute while it is muted, whatever its face shows', () => {

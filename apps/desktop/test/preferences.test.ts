@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { BotId, SessionId } from '@highwing/hermes/domain'
-import { ACCENT, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import { ACCENT, BOT_ORDERS, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 import { expectMode } from './support/mode'
 
@@ -337,5 +337,24 @@ describe('a snooze or a wake', () => {
 
   it('drops every snooze whose time has passed', () => {
     expect(snoozed(held, { sessionId: chat('s3'), until: 4_000_000 }, 2_500_000)).toEqual({ s2: 3_000_000, s3: 4_000_000 })
+  })
+})
+
+describe('the bot-order.json preference', () => {
+  it("reads each connection's order of sections and bots, and none from a file holding an order it cannot read", () => {
+    const orders = { local: { sections: ['Work', 'Home'], bots: ['research', 'timothy'] }, 'ssh:box': { sections: [], bots: [] } }
+    expect(readPreference(BOT_ORDERS, text({ version: 1, orders }))).toEqual(orders)
+    for (const held of [{ local: { sections: ['Work'] } }, { local: { sections: [''], bots: [] } }, { local: { sections: [], bots: [7] } }, { local: ['research'] }, { local: null }, [], null]) {
+      expect(readPreference(BOT_ORDERS, text({ version: 1, orders: held })), JSON.stringify(held)).toEqual({})
+    }
+  })
+
+  it("starts with Hermes's order, and the next launch starts with the order kept", async () => {
+    const dir = emptyDir()
+    const store = await preferenceStore(dir, BOT_ORDERS)
+    expect(store.get()).toEqual({})
+    store.set({ local: { sections: ['Work'], bots: ['research' as BotId] } })
+    await store.settled()
+    expect((await preferenceStore(dir, BOT_ORDERS)).get()).toEqual({ local: { sections: ['Work'], bots: ['research'] } })
   })
 })

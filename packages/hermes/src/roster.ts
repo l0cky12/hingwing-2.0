@@ -1,4 +1,4 @@
-import { rosterOf, type BotFacts, type BotFlag, type BotId, type Bots } from './domain/bots'
+import { HERMES_ORDER, rosterOf, type BotFacts, type BotFlag, type BotId, type BotOrder, type Bots } from './domain/bots'
 import type { BotChats } from './domain/open'
 import type { Link } from './domain/session'
 import { METHOD_NOT_FOUND, Offline, RpcRefusal, type Connection } from './wire/link'
@@ -44,7 +44,16 @@ export interface BotList {
   ask(): void
   /** Sessions changed, so a preview may have. Asks again, except of a Hermes that has no `profiles.list`. */
   refresh(): void
+  /** Hermes saved the flag, so the roster shows it now, and Hermes is asked again. Answers the edition that holds it. */
   confirm(bot: BotId, set: { readonly flag: BotFlag; readonly on: boolean }): number
+  /** Hermes filed these bots under `section`, or under none for null. Drawn in `order`, in the same edition. Answers as `confirm`. */
+  refiled(bots: readonly BotId[], section: { readonly id: string; readonly name: string } | null, order: BotOrder): number
+  /** The order the sections and bots are drawn in. */
+  readonly order: BotOrder
+  /** Draws the same bots in `order`. Answers the edition that holds it. */
+  reorder(order: BotOrder): number
+  /** The id the section of that name is filed under: the first one a bot in it carries. null: no bot in it carries one. */
+  sectionId(name: string): string | null
   /** Hermes deleted this bot. It leaves the roster now, and an answer asked for before this is not shown. Asks again. */
   dropped(bot: BotId): void
 }
@@ -54,8 +63,9 @@ export interface BotList {
  * says when to ask. `changed` runs after every change of `bots` or `chats`, and never for an answer
  * that changed neither. One ask is in flight at a time, and asking during it runs one more after it.
  */
-export function botList(conn: Pick<Connection, 'call'>, changed: () => void): BotList {
+export function botList(conn: Pick<Connection, 'call'>, changed: () => void, kept: BotOrder = HERMES_ORDER): BotList {
   let held: Held = LOADING
+  let order = kept
   let bots: Bots = LOADING
   let chats: BotChats = {}
   let edition = 0
@@ -64,7 +74,7 @@ export function botList(conn: Pick<Connection, 'call'>, changed: () => void): Bo
   let again = false
 
   const take = (next: Held) => {
-    const drawn: Bots = next.state === 'listed' ? { state: 'listed', roster: rosterOf(next.facts), edition } : next
+    const drawn: Bots = next.state === 'listed' ? { state: 'listed', roster: rosterOf(next.facts, order), edition } : next
     const named = next.state === 'listed' ? chatsOf(next.facts) : chats
     held = next
     const moved = !same(drawn, bots)
@@ -101,6 +111,13 @@ export function botList(conn: Pick<Connection, 'call'>, changed: () => void): Bo
     if (held.state !== 'unsupported') ask()
   }
 
+  const saved = (ids: readonly BotId[], patch: Partial<BotFacts>) => {
+    writes++
+    if (held.state === 'listed') take({ state: 'listed', facts: held.facts.map(fact => (ids.includes(fact.id) ? { ...fact, ...patch } : fact)) })
+    ask()
+    return edition
+  }
+
   return {
     get bots() { return bots },
     get chats() { return chats },
@@ -110,12 +127,18 @@ export function botList(conn: Pick<Connection, 'call'>, changed: () => void): Bo
     },
     ask,
     refresh,
-    confirm: (bot, { flag, on }) => {
-      writes++
-      if (held.state === 'listed') take({ state: 'listed', facts: held.facts.map(fact => (fact.id === bot ? { ...fact, [flag]: on } : fact)) })
-      ask()
+    confirm: (bot, { flag, on }) => saved([bot], { [flag]: on }),
+    refiled: (bots, section, next) => {
+      order = next
+      return saved(bots, { section: section?.name ?? null, sectionId: section?.id ?? null })
+    },
+    get order() { return order },
+    reorder: next => {
+      order = next
+      take(held)
       return edition
     },
+    sectionId: name => (held.state === 'listed' ? held.facts.find(fact => fact.section === name && fact.sectionId !== null)?.sectionId ?? null : null),
     dropped: bot => {
       writes++
       if (held.state === 'listed') take({ state: 'listed', facts: held.facts.filter(fact => fact.id !== bot) })

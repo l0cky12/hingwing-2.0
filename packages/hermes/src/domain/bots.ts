@@ -29,6 +29,8 @@ export interface BotFacts {
   readonly isDefault: boolean
   /** null: Hermes puts this bot in no section. */
   readonly section: string | null
+  /** The id the Bots plugin files that section under. null: the record holds none. */
+  readonly sectionId: string | null
   /** One line from the bot's newest chat. null: it has no messages yet. */
   readonly preview: string | null
   /** What the bot is for, as its owner wrote it. null: nothing written. */
@@ -65,8 +67,9 @@ export interface BotSection {
 }
 
 /**
- * Every bot once, hidden ones included: the default bot, then each section from the top. No two neighbours in that
- * order share a tone, so hiding, showing or pinning a bot never recolours another.
+ * Every bot once, hidden ones included: the default bot, then each section from the top. Tones are handed out in
+ * Hermes's order, where no two neighbours share one, so hiding, showing, pinning or moving a bot never recolours another.
+ * Filing a bot under another section changes Hermes's order, so it can.
  */
 export interface Roster {
   /** Hermes's default profile, hidden or not. null when Hermes marks none. */
@@ -91,6 +94,21 @@ export type Bots =
    */
   | { readonly state: 'listed'; readonly roster: Roster; readonly edition: number }
 
+/**
+ * The order the user gave this Hermes's sections and bots. Hermes holds none, so Highwing keeps it on this computer.
+ * A section or a bot it doesn't name comes after the ones it names, in Hermes's order.
+ */
+export interface BotOrder {
+  /** Section names from the top. The bots in no section stay last. */
+  readonly sections: readonly string[]
+  /** Bots from the top, whatever section each is in. */
+  readonly bots: readonly BotId[]
+}
+
+export const HERMES_ORDER: BotOrder = { sections: [], bots: [] }
+
+export type Side = 'before' | 'after'
+
 export const BOT_MARKS = ['pin', 'unpin', 'hide', 'show'] as const
 export type BotMark = typeof BOT_MARKS[number]
 export type BotFlag = 'pinned' | 'hidden'
@@ -102,7 +120,7 @@ export const MARK_SETS: { readonly [M in BotMark]: { readonly flag: BotFlag; rea
   show: { flag: 'hidden', on: false }
 }
 
-/** Hermes saved the flag. The window's roster holds it once `bots.edition >= edition`. */
+/** The roster changed as asked: a flag or a section Hermes saved, or a new order. The window's roster holds it once `bots.edition >= edition`. */
 export interface Marked {
   readonly edition: number
 }
@@ -251,15 +269,53 @@ export const botsIn = ({ featured, sections }: Roster): readonly Bot[] => [...(f
 /** The bot of the socket's own profile: the roster's default bot. null while no roster names one. */
 export const homeBotOf = (bots: Bots): BotId | null => (bots.state === 'listed' ? bots.roster.featured?.id ?? null : null)
 
+const ranked = <T, K>(items: readonly T[], keyOf: (item: T) => K, order: readonly K[]): readonly T[] => {
+  const rank = new Map(order.map((key, at) => [key, at]))
+  const of = (item: T) => rank.get(keyOf(item)) ?? order.length
+  return [...items].sort((a, b) => of(a) - of(b))
+}
+
 /** Only the first default bot is featured. */
-export function rosterOf(facts: readonly BotFacts[]): Roster {
+export function rosterOf(facts: readonly BotFacts[], order: BotOrder = HERMES_ORDER): Roster {
   const featured = facts.find(bot => bot.isDefault) ?? null
   const rest = facts.filter(bot => bot !== featured)
   const names = [...new Set(rest.map(bot => bot.section))].sort((a, b) => Number(a === null) - Number(b === null))
-  const ordered = names.flatMap(name => rest.filter(bot => bot.section === name))
-  const bots = ordered.map((bot, at) => shown(bot, BOT_TONES[at % BOT_TONES.length] as BotTone))
+  const filed = names.flatMap(name => rest.filter(bot => bot.section === name))
+  const bots = filed.map((bot, at) => shown(bot, BOT_TONES[at % BOT_TONES.length] as BotTone))
+  const sections = names.map(name => ({ name, bots: ranked(bots.filter((_, at) => filed[at]?.section === name), bot => bot.id, order.bots) }))
   return {
     featured: featured === null ? null : shown(featured, 'ink'),
-    sections: names.map(name => ({ name, bots: bots.filter((_, at) => ordered[at]?.section === name) }))
+    sections: [...ranked(sections.filter(section => section.name !== null), section => section.name, order.sections), ...sections.filter(section => section.name === null)]
   }
+}
+
+const placed = <K>(shown: readonly K[], moved: K, beside: K, side: Side): readonly K[] | null => {
+  const rest = shown.filter(key => key !== moved)
+  const at = rest.indexOf(beside) + (side === 'after' ? 1 : 0)
+  return rest.length === shown.length || !rest.includes(beside) ? null : [...rest.slice(0, at), moved, ...rest.slice(at)]
+}
+
+/**
+ * The order with `bot` just before or after `beside`. It names every bot the roster lists, as drawn, so a bot Hermes
+ * adds later comes after them. null: the roster lists no such two bots.
+ */
+export function botPlaced(roster: Roster, order: BotOrder, bot: BotId, beside: BotId, side: Side): BotOrder | null {
+  const bots = placed(roster.sections.flatMap(section => section.bots.map(held => held.id)), bot, beside, side)
+  return bots && { ...order, bots }
+}
+
+/** As `botPlaced`, for a section among the named sections. */
+export function sectionPlaced(roster: Roster, order: BotOrder, section: string, beside: string, side: Side): BotOrder | null {
+  const sections = placed(roster.sections.flatMap(held => (held.name === null ? [] : [held.name])), section, beside, side)
+  return sections && { ...order, sections }
+}
+
+/**
+ * The order once a section takes a new name, so it keeps its place, or once it is deleted, for `to` null, so a later
+ * section of that name starts where a new one does. A section joining one that has a place takes that place.
+ */
+export function sectionRenamed(order: BotOrder, from: string, to: string | null): BotOrder {
+  if (!order.sections.includes(from)) return order
+  const joins = to === null || order.sections.includes(to)
+  return { ...order, sections: joins ? order.sections.filter(name => name !== from) : order.sections.map(name => (name === from ? to : name)) }
 }

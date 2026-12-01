@@ -1,6 +1,6 @@
 # Bots sidebar
 
-A column at the left of the window lists the bots of the Hermes that Highwing is connected to. The default bot sits at the top as a large avatar with a star. Bots pinned in Hermes sit under "Pinned" below it. The other bots sit under their sections, with the bots in no section last under "Unassigned". Bots hidden in Hermes sit at the bottom under a collapsed "Hidden (N)", drawn at lower emphasis when it is open. Each row shows the bot's initial, its name and one line from the chat a click on it opens. The bot whose chat is open is the selected one. Search narrows the list by name. The chat sits to the right of the column.
+A column at the left of the window lists the bots of the Hermes that Highwing is connected to. The default bot sits at the top as a large avatar with a star. Bots pinned in Hermes sit under "Pinned" below it. The other bots sit under their sections, with the bots in no section last under "Unassigned". The sections and the bots under each are in the order the user set, and in Hermes's order until then. [The bot menu](./bot-menu.md) covers filing a bot, a heading's menu, moving and dragging. Bots hidden in Hermes sit at the bottom under a collapsed "Hidden (N)", drawn at lower emphasis when it is open. Each row shows the bot's initial, its name and one line from the chat a click on it opens. The bot whose chat is open is the selected one. Search narrows the list by name. The chat sits to the right of the column.
 
 ## Sub-features
 

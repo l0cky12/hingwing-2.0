@@ -224,19 +224,18 @@ const MARK_REASONS: Reasons = { [METHOD_NOT_FOUND]: () => NO_CHANGES }
 const MARK_ATTEMPTS = 3
 const NO_PROFILE = 4064
 
-const didnt = (kind: 'conflict' | 'rejected', mark: BotMark, name: string): Outcome<never> =>
-  ({ ok: false, refusal: { kind, message: `Hermes didn't ${mark} ${name}. Try again.` } })
+const didnt = (kind: 'conflict' | 'rejected', verb: string, name: string): Outcome<never> =>
+  ({ ok: false, refusal: { kind, message: `Hermes didn't ${verb} ${name}. Try again.` } })
 
-export const markBot = (conn: Wire, bot: BotId, mark: BotMark): Promise<Outcome> =>
+const patchBot = (conn: Wire, bot: BotId, patch: { readonly [key: string]: unknown }, verb: string): Promise<Outcome> =>
   guarded(MARK_REASONS, async () => {
-    const { flag, on } = MARK_SETS[mark]
     const read = async () => parseBotRecord(await conn.call('profiles.list', LIST_ROWS), bot)
     let name: string = bot
     for (let attempt = 0; attempt < MARK_ATTEMPTS; attempt++) {
       const record = await read()
       if (record === null) return GONE
       name = record.name
-      const reply = await conn.call('profiles.configure', { name: bot, ...recordWrite(record.meta, { [flag]: on }, record.revision) }).catch(async (error: unknown) => {
+      const reply = await conn.call('profiles.configure', { name: bot, ...recordWrite(record.meta, patch, record.revision) }).catch(async (error: unknown) => {
         // Hermes also answers 4064 when the profile or its config is unavailable, so only a read that misses the bot means it is gone.
         if (error instanceof RpcRefusal && error.code === NO_PROFILE && (await read()) === null) return null
         throw error
@@ -246,12 +245,25 @@ export const markBot = (conn: Wire, bot: BotId, mark: BotMark): Promise<Outcome>
       switch (configured.is) {
         case 'saved': return DONE
         case 'clash': continue
-        case 'unsaved': return didnt('rejected', mark, name)
+        case 'unsaved': return didnt('rejected', verb, name)
         case 'unreported': return { ok: false, refusal: NO_CHANGES }
       }
     }
-    return didnt('conflict', mark, name)
+    return didnt('conflict', verb, name)
   })
+
+export const markBot = (conn: Wire, bot: BotId, mark: BotMark): Promise<Outcome> =>
+  patchBot(conn, bot, { [MARK_SETS[mark].flag]: MARK_SETS[mark].on }, mark)
+
+/** A section as the Bots plugin files a bot under it: both fields, written together (hermes-bots/user-sections.ts:286-306). */
+export interface Filing { readonly id: string; readonly name: string }
+
+/** An id as Hermes desktop mints one, from the time in ms and five random characters (hermes-bots/user-sections.ts:103-105). */
+export const newSectionId = (now: number): string => `sec-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+
+/** null files the bot under no section, which Hermes desktop writes as two nulls. */
+export const fileBot = (conn: Wire, bot: BotId, section: Filing | null): Promise<Outcome> =>
+  patchBot(conn, bot, { sectionId: section?.id ?? null, sectionName: section?.name ?? null }, 'file')
 
 export const setBotPicture = (conn: Wire, bot: BotId, data: string | null): Promise<Outcome> =>
   guarded(PICTURE_REASONS, async () => {

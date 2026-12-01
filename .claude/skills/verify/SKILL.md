@@ -152,6 +152,8 @@ Steps run in order. Each step's arguments are literal; quote names with spaces.
 | `select-words <text>` | text | triple-clicks that text in the thread, as a user selects a paragraph |
 | `wheel <role> <name> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels | moves the pointer over that control and turns the wheel by `dy`, so whatever scrolls under it scrolls |
 | `drag <role> <name> <dx> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels, pixels | presses the mouse at that element's middle, moves it by `dx` and `dy` in eight steps, and releases it |
+| `hold-drag <role> <name> <dx> <dy>` | as `drag` | does the same and keeps the mouse button down, so a `pointer-shot` shows the page mid-drag. Follow it with `release` |
+| `release` | none | releases the mouse button a `hold-drag` left down |
 | `hover-shot <text> <name>` | text, file stem | moves the pointer over that text in the thread and saves `<name>.png` and `<name>.aria.txt` as `shot` does, with the pointer left there, so the shot shows what hover reveals, such as a message's action row |
 | `hover <role> <name>` | ARIA role, exact accessible name or `/regex/` | moves the pointer onto that control and leaves it there, for what shows only after a delay, such as a link's preview card. `hover-shot` shoots at once |
 | `point-above <role> <name> <dy>` | ARIA role, exact accessible name or `/regex/`, pixels | moves the pointer onto that control, then straight up to `dy` px above its top edge, as a user moves onto the control's tooltip |

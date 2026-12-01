@@ -10,6 +10,8 @@ export interface PopupItem<A extends string> {
   readonly hint?: string
   /** Reads as unavailable and does nothing when chosen, yet the arrow keys still reach it, so a screen reader can read it. */
   readonly disabled?: boolean
+  /** One of several choices of which one holds: read as a radio item, and drawn with a check when it is the one. */
+  readonly checked?: boolean
   /** Choices that open in a menu beside this item. */
   readonly submenu?: readonly PopupItem<A>[]
   /** Why the item can't be used now, shown as its title and said to a screen reader. It stays focusable, and choosing it calls `onBlocked`. */
@@ -30,10 +32,11 @@ export interface PopupMenuProps<A extends string> {
   readonly onClose: (how: 'escape' | 'tab' | 'away') => void
 }
 
-const ITEMS = ':scope > [role="menuitem"]'
+const ITEMS = ':scope > :is([role="menuitem"], [role="menuitemradio"])'
 const itemsIn = (menu: HTMLElement | null) => [...(menu?.querySelectorAll<HTMLElement>(ITEMS) ?? [])]
 const viewport = () => ({ width: window.innerWidth, height: window.innerHeight })
 const Chevron = () => <svg {...ICON} className="popup-more"><path d="m9 6 6 6-6 6" /></svg>
+const Check = ({ shown }: { readonly shown: boolean }) => <svg {...ICON} className="popup-check">{shown && <path d="M20 6 9 17l-5-5" />}</svg>
 
 /**
  * A menu drawn over the page at `anchor`, its first item focused. The arrow keys, Home and End move, Escape and Tab
@@ -140,12 +143,13 @@ export function PopupMenu<A extends string>({ label, groups, className, anchor, 
     }
   }
 
-  const choice = (item: PopupItem<A>, kind: 'item' | 'choice') => {
+  const choice = (item: PopupItem<A>, kind: 'item' | 'choice', roomForCheck = false) => {
     const [hint, block] = [`${ids}-${item.id}`, `${ids}-${item.id}-block`]
     const described = [item.hint === undefined ? null : hint, item.block === undefined ? null : block].filter(id => id !== null).join(' ')
     return (
       <button
-        key={item.id} type="button" role="menuitem" tabIndex={-1} title={item.block} aria-disabled={item.block !== undefined || item.disabled || undefined}
+        key={item.id} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} tabIndex={-1} title={item.block}
+        aria-disabled={item.block !== undefined || item.disabled || undefined}
         aria-describedby={described === '' ? undefined : described}
         aria-haspopup={item.submenu === undefined ? undefined : 'menu'} aria-expanded={item.submenu === undefined ? undefined : open?.id === item.id}
         onClick={() => {
@@ -156,7 +160,7 @@ export function PopupMenu<A extends string>({ label, groups, className, anchor, 
         }}
         onPointerEnter={kind === 'item' ? event => onHover(item, event.currentTarget) : undefined}
       >
-        {item.icon}
+        {roomForCheck ? <Check shown={item.checked === true} /> : item.icon}
         {item.label}
         {item.hint !== undefined && <span className="popup-hint" id={hint} aria-hidden="true">{item.hint}</span>}
         {item.block !== undefined && <span className="sr" id={block} aria-hidden="true">{item.block}</span>}
@@ -177,7 +181,7 @@ export function PopupMenu<A extends string>({ label, groups, className, anchor, 
       </div>
       {opened?.submenu !== undefined && (
         <div ref={sub} className={`file-menu popup-menu ${className}`} role="menu" aria-label={opened.label} onKeyDown={onSubKey}>
-          {opened.submenu.map(item => choice(item, 'choice'))}
+          {opened.submenu.map(item => choice(item, 'choice', opened.submenu?.some(held => held.checked !== undefined)))}
         </div>
       )}
     </div>

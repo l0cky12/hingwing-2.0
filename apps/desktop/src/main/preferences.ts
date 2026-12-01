@@ -1,5 +1,5 @@
 import type { Feed } from '@highwing/hermes'
-import type { BotId } from '@highwing/hermes/domain'
+import type { BotId, BotOrder } from '@highwing/hermes/domain'
 import { open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE, isAppearance, type Appearance } from '../appearance'
@@ -50,6 +50,15 @@ export const MUTED_BOTS: Preference<MutedBots> = {
   file: 'muted-bots.json', key: 'bots',
   is: (raw): raw is MutedBots => raw !== null && typeof raw === 'object' && !Array.isArray(raw)
     && Object.values(raw).every(bots => Array.isArray(bots) && bots.every(bot => typeof bot === 'string' && bot !== '')),
+  fallback: {}
+}
+const isNames = (raw: unknown): raw is readonly string[] => Array.isArray(raw) && raw.every(name => typeof name === 'string' && name !== '')
+type BotOrders = { readonly [place: string]: BotOrder }
+/** The order the user gave each connection's sections and bots. Hermes keeps none. */
+export const BOT_ORDERS: Preference<BotOrders> = {
+  file: 'bot-order.json', key: 'orders',
+  is: (raw): raw is BotOrders => raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+    && Object.values(raw).every(order => order !== null && typeof order === 'object' && isNames((order as BotOrder).sections) && isNames((order as BotOrder).bots)),
   fallback: {}
 }
 export const SOUNDS: Preference<Sounds> = { file: 'sounds.json', key: 'sounds', is: isSounds, fallback: { muted: false, cue: 'chime' } }
