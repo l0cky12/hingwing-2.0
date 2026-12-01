@@ -389,7 +389,7 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
       {turn.time !== null && <p className="when">{turn.time}</p>}
       {turn.handed && <p className="handed-from" aria-hidden>{HANDED}</p>}
       <SentAttachments attachments={turn.attachments} />
-      {request !== null && (
+      {request !== null && request !== '' && (
         <p className={cx('request', turn.handed && 'handed')} data-find={fieldId(turn.key, 'request')}>
           <Asked message={request} />
           <span className="actions">
@@ -448,7 +448,7 @@ export function Pending({ row }: { readonly row: OutboxRow }) {
   return (
     <article className="turn pending">
       <SentAttachments attachments={row.attachments} />
-      <p className="request" data-find={fieldId(row.key, 'text')}><Asked message={row.text} /></p>
+      {row.text !== '' && <p className="request" data-find={fieldId(row.key, 'text')}><Asked message={row.text} /></p>}
       {row.status === 'failed'
         ? <p className="err" data-find={fieldId(row.key, 'detail')}>{row.detail}</p>
         : <p className="notice">Sending</p>}

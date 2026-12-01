@@ -464,8 +464,10 @@ export interface Bridge {
   attachPick(): Promise<readonly StageResult[]>
   /** Holds the image on the clipboard. No image there: an empty list. */
   attachPaste(): Promise<readonly StageResult[]>
-  /** Holds the files of a drop. The window never names a path: the bridge reads it from each `File`. */
-  attachDropped(files: readonly File[]): Promise<readonly StageResult[]>
+  /** Holds the files of a drop or a paste. The window never names a path: the bridge reads it from each `File`. */
+  attachFiles(files: readonly File[]): Promise<readonly StageResult[]>
+  /** Whether the `File` is one on this computer, such as a file copied in the file manager, and not one a page built, such as a copied picture. */
+  onDisk(file: File): boolean
   /** Hermes turns the recording into text, which comes back to the composer. Nothing goes to the chat. `epoch` is as for `run`. */
   transcribe(recording: Recording, epoch: number): Promise<CommandOutcome<string>>
   /**
@@ -486,7 +488,7 @@ export type ScreenFrame = 'open' | ArrayBuffer | { readonly closed: number }
 export const CHANNEL = {
   watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', inlinePage: 'highwing:inline-page', image: 'highwing:image', saveImage: 'highwing:save-image', copyImage: 'highwing:copy-image',
   drafts: 'highwing:drafts', keepDraft: 'highwing:keep-draft', pickPicture: 'highwing:pick-picture', choosePicture: 'highwing:choose-picture', attachPick: 'highwing:attach-pick',
-  attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', screenAutoStart: 'highwing:screen-auto-start', setScreenAutoStart: 'highwing:set-screen-auto-start', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
+  attachPaste: 'highwing:attach-paste', attachFiles: 'highwing:attach-files', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', screenAutoStart: 'highwing:screen-auto-start', setScreenAutoStart: 'highwing:set-screen-auto-start', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
 } as const
 
 const WEB_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:'])
@@ -520,6 +522,8 @@ type Obj = { readonly [key: string]: unknown }
 const isObject = (value: unknown): value is Obj => value !== null && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown): value is string => typeof value === 'string'
 const filled = (value: unknown): value is string => text(value) && value.trim() !== ''
+/** A message's words. Files can go with none. */
+const said = (value: unknown, attachments: readonly AttachmentId[]): value is string => (attachments.length > 0 ? text(value) : filled(value))
 const sessionIdOf = (raw: Obj) => (filled(raw.sessionId) ? (raw.sessionId as SessionId) : null)
 const botIdOf = (raw: unknown) => (filled(raw) ? (raw as BotId) : null)
 
@@ -679,12 +683,12 @@ export const validators: Validators = {
   start: raw => {
     const chat = unstartedOf(raw.chat)
     const attachments = attachmentIdsOf(raw.attachments)
-    return chat && attachments && filled(raw.text) ? { do: 'start', chat, text: raw.text, attachments } : null
+    return chat && attachments && said(raw.text, attachments) ? { do: 'start', chat, text: raw.text, attachments } : null
   },
   send: raw => {
     const sessionId = sessionIdOf(raw)
     const attachments = attachmentIdsOf(raw.attachments)
-    if (!sessionId || !attachments || !filled(raw.text)) return null
+    if (!sessionId || !attachments || !said(raw.text, attachments)) return null
     if (raw.busy === undefined) return { do: 'send', sessionId, text: raw.text, attachments }
     return text(raw.busy) && BUSY_MODES.includes(raw.busy) ? { do: 'send', sessionId, text: raw.text, attachments, busy: raw.busy as BusyMode } : null
   },

@@ -507,7 +507,7 @@ export function serveWindows(
     const pasted = trusted(event) ? await sources.pasted() : null
     return pasted === null ? [] : stageOneByOne([pasted])
   })
-  ipc.handle(CHANNEL.attachDrop, async (event, raw) => {
+  ipc.handle(CHANNEL.attachFiles, async (event, raw) => {
     const dropped = parseDropped(raw)
     return trusted(event) && dropped !== null ? stageOneByOne(dropped.map(({ name, path }) => path ?? notHere(name))) : []
   })
@@ -539,7 +539,7 @@ export function serveWindows(
       ipc.removeHandler(CHANNEL.choosePicture)
       ipc.removeHandler(CHANNEL.attachPick)
       ipc.removeHandler(CHANNEL.attachPaste)
-      ipc.removeHandler(CHANNEL.attachDrop)
+      ipc.removeHandler(CHANNEL.attachFiles)
     }
   }
 }

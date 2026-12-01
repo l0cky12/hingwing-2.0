@@ -845,6 +845,26 @@ const STEPS = {
       await ctx.page.keyboard.press('Control+V')
     }
   },
+  'paste-files': {
+    arity: 1,
+    run: async (ctx, paths) => {
+      const files = paths.split(',').map(path => resolve(process.cwd(), path))
+      const uris = files.map(file => pathToFileURL(file).href).join('\r\n')
+      await ctx.app.evaluate(({ clipboard, ClipboardItem }, held) =>
+        clipboard.write([new ClipboardItem({ 'text/uri-list': new Blob([held.uris], { type: 'text/uri-list' }), 'text/plain': new Blob([held.text], { type: 'text/plain' }) })]), { uris, text: files.join('\n') })
+      await ctx.page.getByLabel('Message Hermes', { exact: true }).focus({ timeout: ctx.timeout })
+      await ctx.page.keyboard.press('Control+V')
+    }
+  },
+  'paste-text': {
+    arity: 1,
+    run: async (ctx, path) => {
+      const text = readFileSync(resolve(process.cwd(), path), 'utf8')
+      await ctx.app.evaluate(({ clipboard }, held) => clipboard.writeText(held), text)
+      await ctx.page.getByLabel('Message Hermes', { exact: true }).focus({ timeout: ctx.timeout })
+      await ctx.page.keyboard.press('Control+V')
+    }
+  },
   put: {
     arity: 2,
     run: async (ctx, from, to) => {
