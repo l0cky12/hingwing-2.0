@@ -59,7 +59,7 @@ export function DraftSweep() {
   return null
 }
 
-export function ChatsSidebar({ head, foot = null }: { readonly head: ReactNode; readonly foot?: ReactNode }) {
+export function ChatsSidebar({ head, foot = null, hidden = false }: { readonly head: ReactNode; readonly foot?: ReactNode; readonly hidden?: boolean }) {
   const snoozes = useTopic('snoozes') ?? NO_SNOOZES
   const open = useTopic('open')
   return (
@@ -74,7 +74,7 @@ export function ChatsSidebar({ head, foot = null }: { readonly head: ReactNode; 
       onSnooze={(sessionId, until) => run({ do: 'snooze', sessionId, until })}
       onArchive={sessionId => run({ do: 'archive', sessionId, archived: true })}
       onDelete={sessionId => run({ do: 'remove', sessionId })}
-      foot={foot}
+      foot={foot} hidden={hidden}
     />
   )
 }
@@ -101,6 +101,7 @@ interface ChatsPanelProps extends RowActions {
   readonly snoozes: Snoozes
   readonly live: boolean
   readonly foot?: ReactNode
+  readonly hidden?: boolean
 }
 
 /** Where a row's word sent it: out of the list, or into a group. */
@@ -109,7 +110,7 @@ type Moved = 'gone' | ChatGroup
 /** The row whose menu is open, where it was in the list, and how far the list was scrolled. */
 interface OpenMenu { readonly id: SessionId; readonly opener: Opener; readonly at: number; readonly scrolled: number }
 
-export function ChatsPanel({ head, sidebar, open, now, drafts, snoozes, live, foot = null, ...actions }: ChatsPanelProps) {
+export function ChatsPanel({ head, sidebar, open, now, drafts, snoozes, live, foot = null, hidden = false, ...actions }: ChatsPanelProps) {
   const ids = useId()
   const view = chatsOf(sidebar, open, now, drafts, snoozes)
   const [said, setSaid] = useState<{ readonly words: string } | null>(null)
@@ -150,6 +151,10 @@ export function ChatsPanel({ head, sidebar, open, now, drafts, snoozes, live, fo
   })
 
   useEffect(() => {
+    if (hidden) closeMenu(false)
+  }, [hidden])
+
+  useEffect(() => {
     if (said === null) return
     const id = setTimeout(() => setSaid(null), SAVED_MS)
     return () => clearTimeout(id)
@@ -168,7 +173,7 @@ export function ChatsPanel({ head, sidebar, open, now, drafts, snoozes, live, fo
   const drawn = sections.flatMap(({ group, heading, rows: held }) =>
     heading === null ? held.map(item) : [<h3 key={`group:${group}`} className="chats-group">{heading}</h3>, ...held.map(item)])
   return (
-    <nav className="chats" aria-label="Chats">
+    <nav className="chats" aria-label="Chats" inert={hidden || undefined}>
       <div className="chats-head">{head}</div>
       <div
         ref={list} className="chats-list" tabIndex={-1} aria-busy={view.show === 'loading' || undefined}

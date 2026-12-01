@@ -1752,6 +1752,26 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .chat-name:focus { outline: none; border-color: var(--signal); box-shadow: var(--ring); }
 .chats-saved { flex: none; margin: 0 12px 12px 20px; }
 .chats-saved:empty { margin: 0; }
+@property --side { syntax: '<length>'; inherits: true; initial-value: 288px; }
+.window[data-list="hidden"] { --side: 0px; }
+.window[data-list="hidden"] .chats { overflow: hidden; border-right-width: 0; }
+/* The column shrinks to nothing under its contents, which keep their width and are clipped, so they do not reflow while it slides. */
+.chats > * { min-width: 287px; }
+@media (prefers-reduced-motion: no-preference) {
+  .window[data-list] { transition: --side var(--duration-fast) ease-out; }
+}
+.list-toggle { flex: none; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--graphite); }
+.list-toggle:hover { background: var(--sheet); color: var(--ink); }
+.chats-head .list-toggle { margin-left: auto; }
+.bar .list-toggle { margin-left: 0; border: 1px solid var(--rule); border-radius: var(--radius-pill); }
+.top .bar .list-toggle { background: color-mix(in srgb, var(--accent, var(--sheet)) 10%, var(--sheet)); box-shadow: var(--shadow-1); }
+.window[data-preview="page"] .list-toggle[data-show-chat-list] { display: none; }
+@media (max-width: 679px) {
+  .list-toggle[data-show-chat-list] { display: none; }
+}
+@media (forced-colors: active) {
+  .top .bar .list-toggle { border-color: CanvasText; }
+}
 @media (forced-colors: active) {
   .chat-row[aria-current] { border-left: 3px solid Highlight; padding-left: 9px; }
   .chat-row[aria-current]:focus-visible { border-left-width: 5px; padding-left: 7px; }

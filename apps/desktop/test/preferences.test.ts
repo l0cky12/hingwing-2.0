@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { BotId, SessionId } from '@highwing/hermes/domain'
-import { ACCENT, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
+import { ACCENT, CHAT_LIST, KEY_BINDINGS, LAST_BOTS, LINK_PREVIEWS, MODE, MUTED_BOTS, NOTICES, ON_CLOSE, preferenceStore, readPreference, SEND_KEY, SHOW_WORK, SIDEBAR_WIDTH, SNOOZES, snoozed, SOUNDS, SPELL_CHECK, THEME, type Preference } from '../src/main/preferences'
 import { sharedTempDir, tempDir } from '../../../scripts/temp-dir'
 import { expectMode } from './support/mode'
 
@@ -19,6 +19,7 @@ const CASES: readonly Case<string>[] = [
   { preference: THEME, values: ['system', 'dark', 'light'], unknown: 'sepia' },
   { preference: ACCENT, values: ['bot', 'ink', 'slate', 'plum', 'olive', 'mauve', 'umber'], unknown: 'teal' },
   { preference: SIDEBAR_WIDTH, values: ['full', 'compact'], unknown: 'narrow' },
+  { preference: CHAT_LIST, values: ['shown', 'hidden'], unknown: 'folded' },
   { preference: ON_CLOSE, values: ['quit', 'stay'], unknown: 'minimize' },
   { preference: SEND_KEY, values: ['enter', 'modEnter'], unknown: 'altEnter' },
   { preference: SHOW_WORK, values: ['all', 'replies', 'actions'], unknown: 'nothing' }
