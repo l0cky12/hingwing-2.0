@@ -570,6 +570,9 @@ function noticeOf(payload: Obj): ShownNotice {
   }
 }
 
+/** The sign the canonical route puts before a failure it words into `text` (`gateway/run_turn_runner.py:1570`, `locales/en.yaml:629`). */
+const WARNING_SIGN = /^\u26a0\ufe0f?\s*/
+
 /**
  * `status` is the contract's TurnStatus. Without one, `outcome` decides the way Hermes derives the
  * status from it (`gateway/session_settlement_recovery.py:45-47`, where `interrupted` goes out as `cancelled`).
@@ -584,7 +587,7 @@ function outcomeOf(p: ReturnType<typeof fields<CanonicalComplete>>): Outcome {
   const said = surface === null ? null : fields<ErrorSurface>(surface)
   return {
     kind: 'failed',
-    message: stripAnsi(p.optStr('failure_reason') || p.optStr('error') || p.optStr('text') || 'Hermes said the turn failed and gave no reason.'),
+    message: stripAnsi(p.optStr('error') || p.optStr('text') || '').trim().replace(WARNING_SIGN, ''),
     code: said?.optStr('code') ?? null,
     retryable: said?.optBool('retryable') ?? p.optBool('recoverable') ?? false
   }

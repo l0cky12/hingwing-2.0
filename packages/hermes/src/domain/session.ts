@@ -395,6 +395,7 @@ export interface Request {
 
 export type Outcome =
   | { readonly kind: 'complete' }
+  /** `message`: Hermes's own words for the failure, empty when it gave none. `code`: its advisory `error_surface.code`. */
   | { readonly kind: 'failed'; readonly message: string; readonly code: string | null; readonly retryable: boolean }
   | { readonly kind: 'stopped' }
   /**

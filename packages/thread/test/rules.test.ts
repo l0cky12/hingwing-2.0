@@ -60,20 +60,41 @@ describe('end marks', () => {
     expect(outline(view).split('\n').at(-1)).toBe('~ Ended while Highwing was disconnected.')
   })
 
+  const endOf = (message: string, code: string | null) => turnOf(session({ history: [settled([], { kind: 'failed', message, code, retryable: false })] })).end
+  const SIGN_IN = "Hermes couldn't sign in to its model provider. Check the provider's key or sign-in in Hermes."
+
   it.each([
-    ['auth_permanent', "Hermes couldn't sign in to its model provider. Check the provider's key or sign-in in Hermes."],
-    ['rate_limit', 'The model provider is limiting requests. Try again in a moment.'],
-    ['something_new', 'HTTP 401 from provider'],
-    [null, 'HTTP 401 from provider']
-  ])('words a failed turn with code %s in plain language, falling back to the gateway message', (code, words) => {
-    const failed: Outcome = { kind: 'failed', message: 'HTTP 401 from provider', code, retryable: false }
-    expect(turnOf(session({ history: [settled([], failed)] })).end).toEqual({ kind: 'failed', words, remedy: null })
+    ['auth_permanent', SIGN_IN],
+    ['rate_limit', 'The model provider is limiting requests. Try again in a moment.']
+  ])('words a failed turn with code %s in plain language, with Hermes\'s text under it', (code, words) => {
+    expect(endOf('HTTP 401 from provider', code)).toEqual({ kind: 'failed', words, detail: { text: 'HTTP 401 from provider', folds: false }, remedy: null })
+  })
+
+  it('keeps Hermes\'s text when it names another cause than the code\'s words', () => {
+    const said = "Provider 'anthropic' needs the Python package 'anthropic', which is not installed in this Hermes.\nInstall it with: uv pip install 'hermes-agent[anthropic]'"
+    expect(endOf(said, 'auth_permanent')).toEqual({ kind: 'failed', words: SIGN_IN, detail: { text: said, folds: true }, remedy: null })
+    expect(endOf('x'.repeat(161), 'auth_permanent')).toMatchObject({ detail: { folds: true } })
+    expect(endOf('x'.repeat(160), 'auth_permanent')).toMatchObject({ detail: { folds: false } })
+  })
+
+  it.each([
+    ['empty', ''],
+    ['the same as the words', "hermes couldn't sign in to its model provider.  Check the provider's key or sign-in in Hermes"]
+  ])('shows one line when Hermes\'s text is %s', (_, said) => {
+    expect(endOf(said, 'auth_permanent')).toEqual({ kind: 'failed', words: SIGN_IN, detail: null, remedy: null })
+  })
+
+  it.each(['something_new', 'constructor', null])('shows Hermes\'s text alone for code %s', code => {
+    expect(endOf('HTTP 401 from provider', code)).toEqual({ kind: 'failed', words: 'HTTP 401 from provider', detail: null, remedy: null })
+    expect(endOf('', code)).toEqual({ kind: 'failed', words: 'Hermes said the turn failed and gave no reason.', detail: null, remedy: null })
   })
 
   it('offers a new chat for a message a scheduled job\'s chat refused', () => {
-    const refused: Outcome = { kind: 'failed', message: '⚠️ This chat belongs to a scheduled job and only runs that job.', code: 'cron_session_read_only', retryable: false }
-    expect(turnOf(session({ history: [settled([], refused)] })).end).toEqual({
-      kind: 'failed', words: 'This chat runs a scheduled job, so your message was not run. Start a new chat to send it.', remedy: 'newChat'
+    expect(endOf('This chat belongs to a scheduled job and only runs that job.', 'cron_session_read_only')).toEqual({
+      kind: 'failed',
+      words: 'This chat runs a scheduled job, so your message was not run. Start a new chat to send it.',
+      detail: { text: 'This chat belongs to a scheduled job and only runs that job.', folds: false },
+      remedy: 'newChat'
     })
   })
 

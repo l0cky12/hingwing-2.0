@@ -12,7 +12,7 @@ type Props = Parameters<typeof Turn>[0]
 
 const MESSAGE = 'Check the backups ran'
 const WORDS = 'This chat runs a scheduled job, so your message was not run. Start a new chat to send it.'
-const REFUSED: ThreadEnd = { kind: 'failed', words: WORDS, remedy: 'newChat' }
+const REFUSED: ThreadEnd = { kind: 'failed', words: WORDS, detail: { text: 'This chat belongs to a scheduled job and only runs that job.', folds: false }, remedy: 'newChat' }
 const turn = (end: ThreadEnd, request: string | null = MESSAGE): TurnView =>
   ({ key: 't1', time: null, request, handed: false, attachments: [], rowId: null, tokens: null, reactions: null, pages: [], nodes: [], end })
 const props = (more: Partial<Props>): Props => ({
@@ -35,7 +35,7 @@ describe('the Start a new chat button', () => {
   })
 
   it.each([
-    ['a failure with no way forward', turn({ kind: 'failed', words: 'The model provider had an error. Try again.', remedy: null })],
+    ['a failure with no way forward', turn({ kind: 'failed', words: 'The model provider had an error. Try again.', detail: null, remedy: null })],
     ['a turn that finished', turn({ kind: 'done', words: 'Done' })],
     ['a refusal with no message to carry', turn(REFUSED, null)]
   ])('is not offered after %s', (_what, shown) => {
@@ -51,6 +51,22 @@ describe('the Start a new chat button', () => {
     const rendered = (Turn as unknown as { type: (props: Props) => ReactNode }).type(props({ onNewChat: text => asked.push(text) }))
     buttonSaying(rendered, 'Start a new chat')?.props.onClick?.()
     expect(asked).toEqual([MESSAGE])
+  })
+})
+
+describe("Hermes's text under a failed turn", () => {
+  const SAID = 'No module named anthropic.\nInstall it with: uv pip install anthropic'
+  const failing = (folds: boolean) => turn({ kind: 'failed', words: 'The model provider had an error. Try again.', detail: { text: SAID, folds }, remedy: null })
+
+  it('shows a short text under the line, where it can be selected', () => {
+    expect(draw({ turn: failing(false) })).toContain(`<p class="end-detail" data-find="t1 detail">${SAID}</p>`)
+  })
+
+  it('folds a long text behind Details until it is opened', () => {
+    expect(draw({ turn: failing(true) })).toMatch(/<button type="button" class="end-detail-toggle" aria-expanded="false" aria-controls="([^"]+)">Details.*<p id="\1" hidden="" data-find="t1 detail">/)
+    const opened = draw({ turn: failing(true), open: { ...NONE_OPEN, opened: new Set(['t1 detail']) } })
+    expect(opened).toContain('aria-expanded="true"')
+    expect(opened).toMatch(/<p id="[^"]+" data-find="t1 detail">No module named anthropic/)
   })
 })
 
