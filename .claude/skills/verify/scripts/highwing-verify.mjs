@@ -39,6 +39,7 @@ const THEME_FILE = 'theme.json'
 const LINK_PREVIEWS_FILE = 'link-previews.json'
 const UPDATE_CHECK_FILE = 'update-check.json'
 const SNOOZES_FILE = 'snoozes.json'
+const FOLDS_FILE = 'folds.json'
 const THEMES = ['system', 'light', 'dark']
 /** What GNOME's portal backend reads for each desktop theme a run can set. */
 const COLOR_SCHEMES = { light: 'default', dark: 'prefer-dark' }
@@ -2254,6 +2255,7 @@ async function run(argv) {
   }
   // Snoozes outlive a run by name as the mode does, and a chat snoozed until tomorrow would start the next run hidden.
   rmSync(join(userData, SNOOZES_FILE), { force: true })
+  rmSync(join(userData, FOLDS_FILE), { force: true })
   if (options.mode) {
     mkdirSync(userData, { recursive: true })
     writeFileSync(join(userData, MODE_FILE), JSON.stringify({ version: 1, mode: options.mode }))
