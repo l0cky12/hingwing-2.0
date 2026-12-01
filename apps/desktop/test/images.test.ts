@@ -1,11 +1,14 @@
 import type { CallHermes } from '@highwing/hermes'
 import type { BotId, Session } from '@highwing/hermes/domain'
+import { EventEmitter } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parseImageRequest } from '../src/ipc-contract'
-import { fixtureImageDeps, imageLoader, keptImage, readLocalFile, type ImageContext, type ImageDeps } from '../src/main/images'
+import { desktopImageDeps, fixtureImageDeps, imageLoader, keptImage, readLocalFile, type ImageContext, type ImageDeps } from '../src/main/images'
+import type { WebReply } from '../src/main/web-get'
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])
@@ -32,7 +35,7 @@ const toolRequest = (path = '/tmp/shot.png') => ({ kind: 'tool', sessionId: 's1'
 
 function deps(over: Partial<ImageDeps> = {}): ImageDeps {
   return {
-    fetchWeb: async () => new Response(PNG),
+    getWeb: async () => replyOf(PNG),
     readLocal: async () => PNG,
     readFar: async () => 'missing',
     savedShots: async () => new Set(),
@@ -43,12 +46,7 @@ function deps(over: Partial<ImageDeps> = {}): ImageDeps {
   }
 }
 
-const streamOf = (...chunks: Uint8Array[]) => new ReadableStream<Uint8Array>({
-  start(controller) {
-    for (const chunk of chunks) controller.enqueue(chunk)
-    controller.close()
-  }
-})
+const replyOf = (bytes: Uint8Array, over: Partial<WebReply> = {}): WebReply => ({ url: WEB.url, status: 200, contentType: null, body: Readable.from([bytes]), ...over })
 
 describe('parseImageRequest', () => {
   it.each([
@@ -87,7 +85,7 @@ describe('loading a web image', () => {
 
   it('fetches an https PNG and names its type from the bytes', async () => {
     const asked: string[] = []
-    const outcome = await load({ fetchWeb: async url => (asked.push(url), new Response(PNG, { headers: { 'content-type': 'text/plain' } })) })
+    const outcome = await load({ getWeb: async url => (asked.push(url), replyOf(PNG, { contentType: 'text/plain' })) })
     expect(outcome).toEqual({ ok: true, type: 'image/png', bytes: PNG })
     expect(asked).toEqual(['https://example.com/c.png'])
   })
@@ -99,53 +97,82 @@ describe('loading a web image', () => {
     ['AVIF', AVIF, 'image/avif'],
     ['AVIF that names avif as a compatible brand', MIF1_AVIF, 'image/avif']
   ])('accepts a %s', async (_, bytes, type) => {
-    await expect(load({ fetchWeb: async () => new Response(bytes) })).resolves.toMatchObject({ ok: true, type })
+    await expect(load({ getWeb: async () => replyOf(bytes) })).resolves.toMatchObject({ ok: true, type })
   })
 
   it('refuses an SVG, even when the server calls it a PNG', async () => {
-    await expect(load({ fetchWeb: async () => new Response(SVG, { headers: { 'content-type': 'image/png' } }) })).resolves.toEqual({ ok: false })
+    await expect(load({ getWeb: async () => replyOf(SVG, { contentType: 'image/png' }) })).resolves.toEqual({ ok: false })
   })
 
   it('refuses bytes that are no image, and an empty body', async () => {
-    await expect(load({ fetchWeb: async () => new Response('<html></html>', { headers: { 'content-type': 'image/png' } }) })).resolves.toEqual({ ok: false })
-    await expect(load({ fetchWeb: async () => new Response(null) })).resolves.toEqual({ ok: false })
-  })
-
-  it('refuses a Content-Length over the cap and stops the transfer', async () => {
-    let signal: AbortSignal | undefined
-    const fetchWeb = async (_url: string, given: AbortSignal) => (signal = given, new Response(PNG, { headers: { 'content-length': String(CAP + 1) } }))
-    await expect(load({ fetchWeb })).resolves.toEqual({ ok: false })
-    expect(signal?.aborted).toBe(true)
+    await expect(load({ getWeb: async () => replyOf(new TextEncoder().encode('<html></html>'), { contentType: 'image/png' }) })).resolves.toEqual({ ok: false })
+    await expect(load({ getWeb: async () => replyOf(new Uint8Array()) })).resolves.toEqual({ ok: false })
   })
 
   it('refuses a stream that grows past the cap and stops reading it', async () => {
     let pulled = 0
-    const body = new ReadableStream<Uint8Array>({ pull: controller => { pulled++; controller.enqueue(UNDER_CAP(PNG)) } })
+    async function* endless() {
+      for (;;) {
+        pulled++
+        yield UNDER_CAP(PNG)
+      }
+    }
     let signal: AbortSignal | undefined
-    await expect(load({ fetchWeb: async (_url, given) => (signal = given, new Response(body)) })).resolves.toEqual({ ok: false })
-    expect(pulled).toBeLessThan(5)
+    await expect(load({ getWeb: async (_url, given) => (signal = given, { ...replyOf(PNG), body: endless() }) })).resolves.toEqual({ ok: false })
+    expect(pulled).toBe(2)
     expect(signal?.aborted).toBe(true)
   })
 
   it('accepts a stream of exactly the cap in several chunks', async () => {
     const whole = UNDER_CAP(PNG)
-    const outcome = await load({ fetchWeb: async () => new Response(streamOf(whole.slice(0, 20), whole.slice(20))) })
+    const outcome = await load({ getWeb: async () => ({ ...replyOf(PNG), body: Readable.from([whole.slice(0, 20), whole.slice(20)]) }) })
     expect(outcome).toEqual({ ok: true, type: 'image/png', bytes: whole })
   })
 
   it('refuses an error status, a network failure and a timeout', async () => {
-    await expect(load({ fetchWeb: async () => new Response(PNG, { status: 404 }) })).resolves.toEqual({ ok: false })
-    await expect(load({ fetchWeb: async () => { throw new Error('offline') } })).resolves.toEqual({ ok: false })
+    await expect(load({ getWeb: async () => replyOf(PNG, { status: 404 }) })).resolves.toEqual({ ok: false })
+    await expect(load({ getWeb: async () => { throw new Error('offline') } })).resolves.toEqual({ ok: false })
     await expect(load({
       timeoutMs: 10,
-      fetchWeb: (_url, signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      getWeb: (_url, signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
     })).resolves.toEqual({ ok: false })
   })
+})
 
-  it('refuses a response that redirected to a url that is not a web link', async () => {
-    const response = new Response(PNG)
-    Object.defineProperty(response, 'url', { value: 'file:///tmp/shot.png' })
-    await expect(load({ fetchWeb: async () => response })).resolves.toEqual({ ok: false })
+/** Electron 45's `net` as a probe measured it: `fetch` follows a redirect into the app's own scheme and answers with url '', `request` reports each hop first. */
+function electronNet(hops: readonly string[]) {
+  const followed: string[] = []
+  const request = () => {
+    const emitter = new EventEmitter() as EventEmitter & Record<string, unknown>
+    let follow = false
+    emitter.setHeader = () => {}
+    emitter.followRedirect = () => void (follow = true)
+    emitter.abort = () => {}
+    emitter.end = () => queueMicrotask(() => {
+      for (const to of hops) {
+        follow = false
+        emitter.emit('redirect', 302, 'GET', to, {})
+        if (!follow) return void emitter.emit('error', new Error('Redirect was cancelled'))
+        followed.push(to)
+      }
+      emitter.emit('response', Object.assign(Readable.from([Buffer.from(PNG)]), { statusCode: 200, headers: { 'content-type': 'image/png' } }))
+    })
+    return emitter
+  }
+  const fetch = async () => (followed.push(...hops), new Response(PNG))
+  return { net: { fetch, request } as unknown as Electron.Net, followed }
+}
+
+describe("loading a web image through Electron's net", () => {
+  it("refuses a redirect into the app's own scheme before it is followed", async () => {
+    const { net, followed } = electronNet(['https://example.com/next', 'highwing-inline://page/x.png'])
+    await expect(imageLoader(desktopImageDeps(net)).load(WEB, LOCAL)).resolves.toEqual({ ok: false })
+    expect(followed).toEqual(['https://example.com/next'])
+  })
+
+  it('loads an image a web redirect leads to', async () => {
+    const { net } = electronNet(['https://example.com/next'])
+    await expect(imageLoader(desktopImageDeps(net)).load(WEB, LOCAL)).resolves.toEqual({ ok: true, type: 'image/png', bytes: PNG })
   })
 })
 
