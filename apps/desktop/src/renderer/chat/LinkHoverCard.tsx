@@ -108,7 +108,7 @@ export function LinkHoverCard({ id, href, drawn, anchor, send }: { readonly id: 
 
   useEffect(() => {
     const claimEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || card.current?.style.visibility === 'hidden') return
       event.stopPropagation()
       send('dismiss')
     }

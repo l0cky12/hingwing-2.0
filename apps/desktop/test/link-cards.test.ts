@@ -111,6 +111,24 @@ describe('linkCards, the previews main reads for links', () => {
     expect(gets).toEqual([A, 'https://docs.example.com/icon.png'])
   })
 
+  it('still keeps another page whose read was in flight when previews went off', async () => {
+    const B = 'https://b.test/'
+    let landA!: (answer: Answer) => void
+    let landB!: (answer: Answer) => void
+    const { cards, gets, turn } = rig({ [A]: () => new Promise(resolve => (landA = resolve)), [B]: () => new Promise(resolve => (landB = resolve)) })
+    const readingA = cards.read(A)
+    const readingB = cards.read(B)
+    await Promise.resolve()
+    turn(false)
+    landA(html(PAGE_A))
+    expect(await readingA).toEqual({ s: 'off' })
+    landB(html('<title>B</title>'))
+    expect(await readingB).toEqual({ s: 'off' })
+    turn(true)
+    expect(await cards.read(B)).toMatchObject({ title: 'B' })
+    expect(gets.filter(url => url === B)).toHaveLength(1)
+  })
+
   it('keeps a preview and asks the site once', async () => {
     const { cards, gets } = rig({ [A]: html(PAGE_A), 'https://docs.example.com/icon.png': image(PNG) })
     const first = await cards.read(A)

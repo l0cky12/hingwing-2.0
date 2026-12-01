@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
-import { createServer } from 'node:http'
+import { createServer, validateHeaderValue } from 'node:http'
 import { createRequire } from 'node:module'
 import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -1678,13 +1678,22 @@ async function serveReleaseFeed(reply) {
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' }
 
-/** The path as a person wrote it, or null for an escape that is malformed or decodes to a control character, which no Location header can carry. */
+/** The path as a person wrote it, or null for an escape that is malformed or decodes to a control character. */
 function decoded(asked) {
   try {
     const path = decodeURIComponent(asked)
-    return /[\u0000-\u001f\u007f]/.test(path) ? null : path
+    return /[\u0000-\u001f\u007f-\u009f]/.test(path) ? null : path
   } catch {
     return null
+  }
+}
+
+function headerSafe(value) {
+  try {
+    validateHeaderValue('location', value)
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -1697,7 +1706,11 @@ function serve(dir) {
     served.push(asked)
     const path = decoded(asked)
     if (path === null) return void response.writeHead(400).end()
-    if (asked.startsWith('/to/')) return void response.writeHead(302, { location: path.slice('/to/'.length) }).end()
+    if (asked.startsWith('/to/')) {
+      const target = path.slice('/to/'.length)
+      if (!headerSafe(target)) return void response.writeHead(400).end()
+      return void response.writeHead(302, { location: target }).end()
+    }
     const file = join(root, path.endsWith('/') ? `${path}index.html` : path)
     if (!file.startsWith(`${root}${sep}`) || !existsSync(file) || !statSync(file).isFile()) return void response.writeHead(404).end()
     response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file))
