@@ -287,24 +287,42 @@ function emphasisEnd(source: string, at: number, mark: string, size: number): { 
   return null
 }
 
-function labelEnd(source: string, at: number): number {
-  let depth = 0
-  for (let scan = at; scan < source.length; scan++) {
-    const char = source[scan]
-    const math = mathAt(source, scan)
-    if (math !== null) scan = math.end - 1
-    else if (char === '\\') scan++
-    else if (char === '`') scan = (codeSpanEnd(source, scan)?.end ?? scan + runLength(source, scan)) - 1
-    else if (char === '[') depth++
-    else if (char === ']' && --depth === 0) return scan
+/**
+ * One scan settles every `[` it passes, so brackets that never close are read once, not once per bracket.
+ * A `[` that never closes leaves every `[` still open before it unclosed too.
+ */
+function labelEnds(source: string): (at: number) => number {
+  const closes = new Map<number, number>()
+  return at => {
+    const known = closes.get(at)
+    if (known !== undefined) return known
+    const open: number[] = []
+    for (let scan = at; scan < source.length; scan++) {
+      const char = source[scan]
+      const math = mathAt(source, scan)
+      if (math !== null) scan = math.end - 1
+      else if (char === '\\') scan++
+      else if (char === '`') scan = (codeSpanEnd(source, scan)?.end ?? scan + runLength(source, scan)) - 1
+      else if (char === '[') {
+        const close = closes.get(scan)
+        if (close === -1) break
+        if (close === undefined) open.push(scan)
+        else scan = close
+      } else if (char === ']') {
+        const from = open.pop()!
+        closes.set(from, scan)
+        if (from === at) return scan
+      }
+    }
+    for (const from of open) closes.set(from, -1)
+    return -1
   }
-  return -1
 }
 
 const DESTINATION = /^\(\s*(?:<([^<>\n]*)>|((?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))*))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/
 
-function linkAt(source: string, at: number): { readonly label: string; readonly href: string; readonly end: number } | null {
-  const close = labelEnd(source, at)
+function linkAt(source: string, at: number, labelEnd: (at: number) => number): { readonly label: string; readonly href: string; readonly end: number } | null {
+  const close = labelEnd(at)
   if (close === -1) return null
   const target = DESTINATION.exec(source.slice(close + 1))
   if (target === null) return null
@@ -332,6 +350,7 @@ const unlinked = (nodes: readonly Inline[]): Inline[] => nodes.flatMap(node => {
 })
 
 function parseInline(source: string): Inline[] {
+  const labelEnd = labelEnds(source)
   const out: Inline[] = []
   let text = ''
   const flush = () => {
@@ -374,7 +393,7 @@ function parseInline(source: string): Inline[] {
       }
     } else if (char === '[' || (char === '!' && next === '[')) {
       const image = char === '!'
-      const link = linkAt(source, image ? at + 1 : at)
+      const link = linkAt(source, image ? at + 1 : at, labelEnd)
       if (link === null) {
         text += char
         at++

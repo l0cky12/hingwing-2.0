@@ -45,4 +45,12 @@ describe('prose', () => {
       expect(parseMarkdown(`${fence}\n${page}\n\`\`\``), fence).toEqual([{ kind: 'code', lang: fence.slice(3) || null, text: page, open: false, preview: null }])
     }
   })
+
+  it('reads 40,000 brackets that never close at once, as the window reads a reply again on each streamed piece and main reads it for the Library', () => {
+    const replies = ['['.repeat(40_000), '!['.repeat(20_000), '[[[a]'.repeat(8_000), '[a'.repeat(20_000)]
+    const started = performance.now()
+    const parsed = replies.map(reply => parseMarkdown(reply))
+    expect(performance.now() - started).toBeLessThan(500)
+    expect(parsed).toEqual(replies.map(reply => [paragraph([text(reply)])]))
+  })
 })
