@@ -274,6 +274,11 @@ describe('linkCards, the previews main reads for links', () => {
     expect(await cards.read(A)).toMatchObject({ icon: { type: 'image/x-icon' } })
   })
 
+  it('reads a tag-like example inside the title as the title, not as a tag', async () => {
+    const page = '<title>Fixing <meta charset="utf-8></title><meta property="og:site_name" content="Example Docs">'
+    expect(await rig({ [A]: html(page) }).cards.read(A)).toMatchObject({ title: 'Fixing <meta charset="utf-8>', site: 'Example Docs' })
+  })
+
   it('reads a > inside a quoted value as part of that value', async () => {
     const page = `<title lang=">">The guide</title><meta property="og:site_name" content="A > B"><link href='/i.png?a>b' rel="icon">`
     const { cards, gets } = rig({ [A]: html(page), 'https://docs.example.com/i.png?a%3Eb': image(PNG), 'https://docs.example.com/i.png?a>b': image(PNG) })

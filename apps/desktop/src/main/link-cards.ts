@@ -156,14 +156,16 @@ function tagsOf(head: string, name: string): ReadonlyMap<string, string>[] {
   return found
 }
 
-function titleOf(head: string): string | undefined {
+interface Title { readonly text: string; readonly from: number; readonly to: number }
+
+function titleOf(head: string): Title | undefined {
   const open = /<title[\s>]/i.exec(head)
   const start = open === null ? null : tagFrom(head, open.index + open[0].length - 1)
   if (start === null) return undefined
   const closer = /<\/title[\s>]/gi
   closer.lastIndex = start.close + 1
   const close = closer.exec(head)
-  return close === null ? undefined : head.slice(start.close + 1, close.index)
+  return close === null ? undefined : { text: head.slice(start.close + 1, close.index), from: open!.index, to: close.index }
 }
 
 const isSvg = (href: string, type: string | undefined) => type?.trim().toLowerCase() === 'image/svg+xml' || /\.svgz?$/i.test(URL.parse(href)?.pathname ?? '')
@@ -174,17 +176,19 @@ function headOf(html: string, base: string): Omit<PageFacts, 'host'> {
     .slice(0, body < 0 ? undefined : body)
     .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
     .replace(/<(script|style|noscript|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
-  const metas = tagsOf(head, 'meta')
-  const meta = (property: string) => metas.find(tag => (tag.get('property') ?? tag.get('name'))?.toLowerCase() === property)?.get('content')
   const titled = titleOf(head)
-  const declared = tagsOf(head, 'link')
+  // A title's text is text, so a tag-like example in it is not a tag.
+  const tags = titled === undefined ? head : head.slice(0, titled.from) + head.slice(titled.to)
+  const metas = tagsOf(tags, 'meta')
+  const meta = (property: string) => metas.find(tag => (tag.get('property') ?? tag.get('name'))?.toLowerCase() === property)?.get('content')
+  const declared = tagsOf(tags, 'link')
     .filter(tag => (tag.get('rel') ?? '').toLowerCase().split(/\s+/).some(rel => rel === 'icon' || rel === 'apple-touch-icon'))
     .map(tag => ({ href: URL.parse(decodeEntities(tag.get('href') ?? '').trim(), base)?.href, type: tag.get('type') }))
     .filter((icon): icon is { href: string; type: string | undefined } => icon.href !== undefined && isWebPage(icon.href) && !isSvg(icon.href, icon.type))
     .map(icon => icon.href)
   const favicon = new URL('/favicon.ico', base).href
   return {
-    title: clean(titled, TITLE_MAX) ?? clean(meta('og:title'), TITLE_MAX),
+    title: clean(titled?.text, TITLE_MAX) ?? clean(meta('og:title'), TITLE_MAX),
     site: clean(meta('og:site_name'), SITE_MAX),
     icons: [...new Set([...declared, favicon])].slice(0, ICONS_TRIED)
   }

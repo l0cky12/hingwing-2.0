@@ -98,10 +98,14 @@ export function LinkHoverCard({ id, href, drawn, anchor, send }: { readonly id: 
     place()
     const observer = new ResizeObserver(place)
     observer.observe(drawnCard)
+    // A layout change can carry the link across the window's edge with no scroll.
+    const crossing = new IntersectionObserver(place)
+    if (anchor.current !== null) crossing.observe(anchor.current)
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
     return () => {
       observer.disconnect()
+      crossing.disconnect()
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
