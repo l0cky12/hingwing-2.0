@@ -546,6 +546,24 @@ describe('the scripted gateway hands a message to another bot', () => {
     expect(changed, 'one turn started for the delivery').toHaveLength(1)
   })
 
+  it('closes every socket in place of the ask drop_ask names, and answers the next socket from the same delivery', async () => {
+    const { call, post, frames, script, clock } = await rawSocket({}, { ...TEAM, header: { ...TEAM.header, relay: { rae: { reply: RAE_SAID, drop_ask: 2 } } } })
+    expect((await call('bot_relay.deliver', deliver)).result).toMatchObject({ status: 'claimed' })
+    const other = await script({ start: false })
+    const closed: number[] = []
+    other.onText = () => {}
+    other.onClose = code => closed.push(code)
+    const dropped = post('bot_relay.deliver', deliver)
+    await clock.advance(1_500)
+    expect({ closed, answered: frames.some(frame => frame.id === dropped) }).toEqual({ closed: [1006], answered: false })
+    const next = await script({ start: false })
+    const replies: Reply[] = []
+    next.onText = text => replies.push(JSON.parse(text) as Reply)
+    next.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'bot_relay.deliver', params: deliver }))
+    await settle()
+    expect(replies.find(frame => frame.id === 1)?.result).toMatchObject({ status: 'settled', reply: RAE_SAID, admission_id: 'bot-chat-rae-admission-a1a1a1a1' })
+  })
+
   it('refuses for a bot the header refuses for, and for a bot with no entry as one that is not running', async () => {
     const { call, script } = await rawSocket({}, { ...TEAM, header: { ...TEAM.header, relay: { ...TEAM.header.relay, sam: { refuse: 'queue_full' } } } })
     expect(await call('bot_relay.deliver', { ...deliver, profile: 'sam' })).toMatchObject(refusal('queue_full'))

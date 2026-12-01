@@ -862,6 +862,7 @@ export function openHermes(options: HermesOptions): Hermes {
       cancelRefresh?.()
       book.close()
       screens.close()
+      relays.close()
       for (const cancel of [...releases.values(), ...relists.values()]) cancel()
       releases.clear()
       relists.clear()

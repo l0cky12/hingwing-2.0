@@ -608,12 +608,12 @@ describe('loadFixture', () => {
   })
 
   it('reads what each bot does with a message handed to it, and refuses an entry that is neither a reply nor a refusal', () => {
-    const relay = { rae: { reply: 'Done.', delay_ms: 1500 }, sam: { refuse: 'runtime_unavailable' }, ada: { reply: 'Yes.' } }
+    const relay = { rae: { reply: 'Done.', delay_ms: 1500, drop_ask: 2 }, sam: { refuse: 'runtime_unavailable' }, ada: { reply: 'Yes.' } }
     expect(loadFixture(write([{ ...header, relay }])).header.relay).toEqual(relay)
     expect(loadFixture(write([header])).header).not.toHaveProperty('relay')
-    for (const entry of [{}, { reply: 7 }, { reply: 'Done.', delay_ms: -1 }, { reply: 'Done.', refuse: 'busy' }, { refuse: '' }, 'Done.']) {
+    for (const entry of [{}, { reply: 7 }, { reply: 'Done.', delay_ms: -1 }, { reply: 'Done.', drop_ask: 0 }, { reply: 'Done.', drop_ask: 1.5 }, { reply: 'Done.', refuse: 'busy' }, { refuse: '' }, 'Done.']) {
       const bad = write([{ ...header, relay: { rae: entry } }])
-      expect(() => loadFixture(bad), JSON.stringify(entry)).toThrow(`${bad}:1: "relay" must map a profile to { reply, delay_ms? } or { refuse }`)
+      expect(() => loadFixture(bad), JSON.stringify(entry)).toThrow(`${bad}:1: "relay" must map a profile to { reply, delay_ms?, drop_ask? } or { refuse }`)
     }
   })
 

@@ -6,6 +6,7 @@ import { manualClock, settle } from '../src/testing/clock'
 import type { CanonicalBotDeliverResult } from '../src/wire/contract.generated'
 import { Offline, RpcRefusal } from '../src/wire/link'
 import { parseDelivery } from '../src/wire/parse'
+import { fakeGateway } from './support/wire'
 
 const receipt = (more: Partial<CanonicalBotDeliverResult>): CanonicalBotDeliverResult =>
   ({ status: 'settled', delivery_id: 'a'.repeat(32), profile_home: '/profiles/rae', session_id: 's', message: 'hi', ...more })
@@ -40,23 +41,49 @@ describe('a message handed to another bot', () => {
   const SESSION = 'session-1' as SessionId
   const RAE: Bot = { id: 'rae' as BotId, name: 'Rae', preview: null, description: null, tone: 'umber', picture: false, pinned: false, hidden: false }
 
-  async function failedWith(error: Error, link: Link) {
-    const book = relayBook({ link, call: () => Promise.reject(error), as: () => ({ link, call: () => Promise.reject(error), respond: () => {}, clarifyBatch: false }) }, manualClock(), () => {})
+  function failingWith(error: Error, link: Link) {
+    const clock = manualClock()
+    const book = relayBook({ link, call: () => Promise.reject(error), as: () => ({ link, call: () => Promise.reject(error), respond: () => {}, clarifyBatch: false }) }, clock, () => {})
     book.send(SESSION, null, RAE, 'Ask @Rae')
-    await settle()
-    return book.desk.bySession[SESSION]?.map(relay => relay.state)
+    return { clock, states: () => book.desk.bySession[SESSION]?.map(relay => relay.state) }
   }
   const ONLINE: Link = { state: 'online' }
   const WAITING: Link = { state: 'waiting', attempt: 1, retryAt: 0, why: 'dropped', message: 'Reconnecting to Hermes.' }
 
   it.each([
-    ['Hermes no longer has the bot', new RpcRefusal(4092, 'unknown_profile', "no profile 'rae' on this gateway"), ONLINE, "Rae isn't on this Hermes any more, so it didn't get your message."],
-    ['the bot is not running', new RpcRefusal(5094, 'runtime_unavailable', 'connect failed'), ONLINE, "Rae is offline, so it didn't get your message."],
-    ['Hermes refuses for another reason', new RpcRefusal(4001, 'queue_full', 'The queue is full'), ONLINE, "Rae couldn't take your message: The queue is full"],
-    ['no answer came before the deadline', new Offline('bot_relay.deliver got no reply in 1500000 ms'), ONLINE, "Rae didn't answer in 25 minutes."],
-    ['the socket closed first', new Offline('The socket closed before the gateway replied.'), WAITING, 'The connection to Hermes dropped before Rae answered.']
-  ])('fails in words when %s', async (_, error, link, words) => {
-    expect(await failedWith(error, link)).toEqual([{ s: 'failed', words }])
+    ['Hermes no longer has the bot', new RpcRefusal(4092, 'unknown_profile', "no profile 'rae' on this gateway"), "Rae isn't on this Hermes any more, so it didn't get your message."],
+    ['the bot is not running', new RpcRefusal(5094, 'runtime_unavailable', 'connect failed'), "Rae is offline, so it didn't get your message."],
+    ['Hermes refuses for another reason', new RpcRefusal(4001, 'queue_full', 'The queue is full'), "Rae couldn't take your message: The queue is full"]
+  ])('fails in words at once when %s', async (_, error, words) => {
+    const { states } = failingWith(error, ONLINE)
+    await settle()
+    expect(states()).toEqual([{ s: 'failed', words }])
+  })
+
+  it.each([
+    ['no answer came', new Offline('bot_relay.deliver got no reply in 1500000 ms'), ONLINE, "Rae didn't answer in 25 minutes."],
+    ['the connection is still down', new Offline('bot_relay.deliver was not sent: Highwing is not connected to Hermes.'), WAITING, 'The connection to Hermes dropped before Rae answered.']
+  ])('keeps asking, and fails in words at the deadline when %s', async (_, error, link, words) => {
+    const { clock, states } = failingWith(error, link)
+    await clock.advance(RELAY_TIMEOUT_MS - 1)
+    expect(states()).toEqual([{ s: 'waiting' }])
+    await clock.advance(1)
+    expect(states()).toEqual([{ s: 'failed', words }])
+  })
+
+  it('stops asking once it is closed', async () => {
+    const clock = manualClock()
+    let asks = 0
+    const call = () => { asks++; return Promise.reject(new Offline('The socket closed before the gateway replied.')) }
+    const book = relayBook({ link: WAITING, call, as: () => ({ link: WAITING, call, respond: () => {}, clarifyBatch: false }) }, clock, () => {})
+    book.send(SESSION, null, RAE, 'Ask @Rae')
+    await clock.advance(RELAY_POLL_MS)
+    book.close()
+    await clock.advance(RELAY_POLL_MS)
+    const after = asks
+    await clock.advance(10 * RELAY_POLL_MS)
+    expect({ asks, more: asks - after, states: book.desk.bySession[SESSION]?.map(relay => relay.state) })
+      .toEqual({ asks: 2, more: 0, states: [{ s: 'failed', words: 'The connection to Hermes dropped before Rae answered.' }] })
   })
   /** A Hermes that answers each `deliver` with the next receipt of `statuses`, then keeps repeating the last. */
   function following(statuses: readonly Partial<CanonicalBotDeliverResult>[]) {
@@ -107,5 +134,26 @@ describe('a message handed to another bot', () => {
     expect(calls.every(asked => asked.at + asked.ms <= RELAY_TIMEOUT_MS), 'no ask outlives the deadline').toBe(true)
     await clock.advance(10 * RELAY_POLL_MS)
     expect(calls.at(-1)?.at).toBeLessThan(RELAY_TIMEOUT_MS)
+  })
+
+  it('asks again for the same delivery after the socket drops, and shows the reply', async () => {
+    const gateway = fakeGateway()
+    await gateway.clock.advance(0)
+    const book = relayBook(gateway.conn, gateway.clock, () => {})
+    const delivers = () => gateway.peers.flatMap(peer => peer.sent.filter(frame => frame.method === 'bot_relay.deliver').map(frame => ({ peer, frame })))
+    book.send(SESSION, null, RAE, 'Ask @Rae')
+    await settle()
+    const [first] = delivers()
+    first?.peer.reply(first.frame.id, receipt({ status: 'claimed' }))
+    await gateway.clock.advance(RELAY_POLL_MS)
+    expect(delivers()).toHaveLength(2)
+    gateway.last().drop()
+    await gateway.clock.advance(5_000)
+    expect(gateway.conn.link.state).toBe('online')
+    for (const { peer, frame } of delivers().slice(2)) peer.reply(frame.id, receipt({ reply: 'Here you go.' }))
+    await gateway.clock.advance(4 * RELAY_POLL_MS)
+    const asked = delivers().map(({ frame }) => JSON.stringify(frame.params))
+    expect({ states: book.desk.bySession[SESSION]?.map(relay => relay.state), asksAfterDrop: asked.length - 2, ids: new Set(asked).size })
+      .toEqual({ states: [{ s: 'answered', reply: 'Here you go.' }], asksAfterDrop: 1, ids: 1 })
   })
 })

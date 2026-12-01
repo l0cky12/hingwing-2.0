@@ -422,8 +422,11 @@ export interface ToolsetSeed {
   readonly tools: readonly string[]
 }
 
-/** `reply`: the bot's one answer, sent `delay_ms` after the call (default 0). `refuse`: the reason Hermes refuses the delivery with. */
-export type RelayScript = { readonly reply: string; readonly delay_ms?: number } | { readonly refuse: string }
+/**
+ * `reply`: the bot's one answer, sent `delay_ms` after the call (default 0). `refuse`: the reason Hermes refuses the delivery with.
+ * `drop_ask`: the gateway closes every socket in place of answering that ask (1 is the first) of each delivery id.
+ */
+export type RelayScript = { readonly reply: string; readonly delay_ms?: number; readonly drop_ask?: number } | { readonly refuse: string }
 /**
  * `jobs`: the home profile's store, rows as `cron.manage` lists them (cron/job_args.py `_format_job`), each with at least `job_id`.
  * `profiles`: each other profile's store. A list names the store of the profile its frame names and says so in `scoped`.
@@ -709,7 +712,8 @@ const isRelayScript =(value: unknown): value is RelayScript =>
   isObject(value) && ('refuse' in value
     ? typeof value.refuse === 'string' && value.refuse !== '' && Object.keys(value).length === 1
     : typeof value.reply === 'string' && (value.delay_ms === undefined || (typeof value.delay_ms === 'number' && value.delay_ms >= 0))
-      && Object.keys(value).every(key => key === 'reply' || key === 'delay_ms'))
+      && (value.drop_ask === undefined || (Number.isSafeInteger(value.drop_ask) && (value.drop_ask as number) >= 1))
+      && Object.keys(value).every(key => key === 'reply' || key === 'delay_ms' || key === 'drop_ask'))
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
@@ -903,7 +907,7 @@ function parseHeader(value: unknown): Fixture['header'] | string {
   }
   const { relay } = value
   if (relay !== undefined && !(isObject(relay) && Object.values(relay).every(isRelayScript))) {
-    return '"relay" must map a profile to { reply, delay_ms? } or { refuse }'
+    return '"relay" must map a profile to { reply, delay_ms?, drop_ask? } or { refuse }'
   }
   const { cron } = value
   if (cron !== undefined && !isCronScript(cron)) {
