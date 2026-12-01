@@ -34,7 +34,8 @@ interface PageFacts { readonly title: string | null; readonly site: string | nul
 const OFF: LinkPreview = { s: 'off' }
 const FAILED: LinkPreview = { s: 'failed' }
 
-function kept<T>(cap: number, now: () => number, load: (key: string) => Promise<T | null>): (key: string) => Promise<T | null> {
+/** A null read is kept as a miss only while `missable` holds. With previews off, a read fails because it was turned away, which says nothing of the link. */
+function kept<T>(cap: number, now: () => number, missable: () => boolean, load: (key: string) => Promise<T | null>): (key: string) => Promise<T | null> {
   // A Map iterates in insertion order, so deleting and setting again on each ask keeps the least recently asked first.
   const held = new Map<string, { readonly at: number; readonly value: T | null }>()
   const flying = new Map<string, Promise<T | null>>()
@@ -49,6 +50,7 @@ function kept<T>(cap: number, now: () => number, load: (key: string) => Promise<
     if (running !== undefined) return running
     const loading = load(key).then(value => {
       flying.delete(key)
+      if (value === null && !missable()) return value
       held.delete(key)
       held.set(key, { at: now(), value })
       for (const oldest of held.keys()) {
@@ -100,63 +102,70 @@ const SPACE = /\s/
 const NAME_END = /[\s"'<>/=]/
 const BARE_END = /[\s>]/
 
-/** Every scan here moves forward only, so a hostile head costs time linear in its length. The work is synchronous in main, where no timeout can stop it. */
-function attributesOf(tag: string): ReadonlyMap<string, string> {
-  const found = new Map<string, string>()
-  const end = tag.length
-  let at = tag.search(/[\s/>]/)
-  while (at >= 0 && at < end) {
-    while (at < end && (SPACE.test(tag[at]!) || tag[at] === '/')) at++
-    if (at >= end || tag[at] === '>') break
+interface Tag { readonly attributes: ReadonlyMap<string, string>; readonly close: number }
+
+/**
+ * The tag whose name ends just before `at`: its attributes, and where its closing `>` is, past any `>` inside a quoted
+ * value. Null when the head ends first. Every scan here moves forward only, so a hostile head costs time linear in its
+ * length. The work is synchronous in main, where no timeout can stop it.
+ */
+function tagFrom(head: string, at: number): Tag | null {
+  const attributes = new Map<string, string>()
+  const end = head.length
+  for (;;) {
+    while (at < end && (SPACE.test(head[at]!) || head[at] === '/')) at++
+    if (at >= end) return null
+    if (head[at] === '>') return { attributes, close: at }
     const nameAt = at
-    while (at < end && !NAME_END.test(tag[at]!)) at++
+    while (at < end && !NAME_END.test(head[at]!)) at++
     if (at === nameAt) {
       at++
       continue
     }
-    const name = tag.slice(nameAt, at).toLowerCase()
-    while (at < end && SPACE.test(tag[at]!)) at++
+    const name = head.slice(nameAt, at).toLowerCase()
+    while (at < end && SPACE.test(head[at]!)) at++
     let value = ''
-    if (tag[at] === '=') {
+    if (head[at] === '=') {
       at++
-      while (at < end && SPACE.test(tag[at]!)) at++
-      const quote = tag[at]
+      while (at < end && SPACE.test(head[at]!)) at++
+      const quote = head[at]
       if (quote === '"' || quote === "'") {
-        const close = tag.indexOf(quote, at + 1)
-        const stop = close < 0 ? end : close
-        value = tag.slice(at + 1, stop)
-        at = stop + 1
+        const close = head.indexOf(quote, at + 1)
+        if (close < 0) return null
+        value = head.slice(at + 1, close)
+        at = close + 1
       } else {
         const valueAt = at
-        while (at < end && !BARE_END.test(tag[at]!)) at++
-        value = tag.slice(valueAt, at)
+        while (at < end && !BARE_END.test(head[at]!)) at++
+        value = head.slice(valueAt, at)
       }
     }
-    if (!found.has(name)) found.set(name, value)
+    if (!attributes.has(name)) attributes.set(name, value)
   }
-  return found
 }
 
 function tagsOf(head: string, name: string): ReadonlyMap<string, string>[] {
   const found: ReadonlyMap<string, string>[] = []
   const opener = new RegExp(`<${name}[\\s/>]`, 'gi')
   for (let open = opener.exec(head); open !== null; open = opener.exec(head)) {
-    const close = head.indexOf('>', open.index + 1)
-    if (close < 0) break
-    found.push(attributesOf(head.slice(open.index, close + 1)))
-    opener.lastIndex = close + 1
+    const tag = tagFrom(head, opener.lastIndex - 1)
+    if (tag === null) break
+    found.push(tag.attributes)
+    opener.lastIndex = tag.close + 1
   }
   return found
 }
 
-function titleOf(head: string): string | undefined {
+interface Title { readonly text: string; readonly from: number; readonly to: number }
+
+function titleOf(head: string): Title | undefined {
   const open = /<title[\s>]/i.exec(head)
-  const start = open === null ? -1 : head.indexOf('>', open.index + 1)
-  if (start < 0) return undefined
+  const start = open === null ? null : tagFrom(head, open.index + open[0].length - 1)
+  if (start === null) return undefined
   const closer = /<\/title[\s>]/gi
-  closer.lastIndex = start + 1
+  closer.lastIndex = start.close + 1
   const close = closer.exec(head)
-  return close === null ? undefined : head.slice(start + 1, close.index)
+  return close === null ? undefined : { text: head.slice(start.close + 1, close.index), from: open!.index, to: close.index }
 }
 
 const isSvg = (href: string, type: string | undefined) => type?.trim().toLowerCase() === 'image/svg+xml' || /\.svgz?$/i.test(URL.parse(href)?.pathname ?? '')
@@ -167,17 +176,19 @@ function headOf(html: string, base: string): Omit<PageFacts, 'host'> {
     .slice(0, body < 0 ? undefined : body)
     .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
     .replace(/<(script|style|noscript|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
-  const metas = tagsOf(head, 'meta')
-  const meta = (property: string) => metas.find(tag => (tag.get('property') ?? tag.get('name'))?.toLowerCase() === property)?.get('content')
   const titled = titleOf(head)
-  const declared = tagsOf(head, 'link')
+  // A title's text is text, so a tag-like example in it is not a tag.
+  const tags = titled === undefined ? head : head.slice(0, titled.from) + head.slice(titled.to)
+  const metas = tagsOf(tags, 'meta')
+  const meta = (property: string) => metas.find(tag => (tag.get('property') ?? tag.get('name'))?.toLowerCase() === property)?.get('content')
+  const declared = tagsOf(tags, 'link')
     .filter(tag => (tag.get('rel') ?? '').toLowerCase().split(/\s+/).some(rel => rel === 'icon' || rel === 'apple-touch-icon'))
     .map(tag => ({ href: URL.parse(decodeEntities(tag.get('href') ?? '').trim(), base)?.href, type: tag.get('type') }))
     .filter((icon): icon is { href: string; type: string | undefined } => icon.href !== undefined && isWebPage(icon.href) && !isSvg(icon.href, icon.type))
     .map(icon => icon.href)
   const favicon = new URL('/favicon.ico', base).href
   return {
-    title: clean(titled, TITLE_MAX) ?? clean(meta('og:title'), TITLE_MAX),
+    title: clean(titled?.text, TITLE_MAX) ?? clean(meta('og:title'), TITLE_MAX),
     site: clean(meta('og:site_name'), SITE_MAX),
     icons: [...new Set([...declared, favicon])].slice(0, ICONS_TRIED)
   }
@@ -215,14 +226,14 @@ function withoutFragment(url: string): string {
 export function linkCards(deps: LinkCardDeps): LinkCards {
   const gatedGet: WebGet = (url, signal) => (deps.enabled() ? deps.get(url, signal) : Promise.reject(new Error('Link previews are off')))
 
-  const pages = kept<PageFacts>(PAGES_KEPT, deps.now, url => within(deps.pageTimeoutMs, async signal => {
+  const pages = kept<PageFacts>(PAGES_KEPT, deps.now, deps.enabled, url => within(deps.pageTimeoutMs, async signal => {
     const reply = await gatedGet(url, signal)
     if (!ok(reply.status) || !HTML.test(reply.contentType ?? '')) return null
     const { bytes } = await readUpTo(reply.body, HEAD_CAP)
     return { ...headOf(textOf(bytes, reply.contentType), reply.url), host: new URL(reply.url).host.replace(/^www\./, '') }
   }))
 
-  const icons = kept<Icon>(ICONS_KEPT, deps.now, url => within(deps.iconTimeoutMs, async signal => {
+  const icons = kept<Icon>(ICONS_KEPT, deps.now, deps.enabled, url => within(deps.iconTimeoutMs, async signal => {
     const reply = await gatedGet(url, signal)
     if (!ok(reply.status)) return null
     const { bytes, whole } = await readUpTo(reply.body, ICON_CAP)
@@ -230,16 +241,37 @@ export function linkCards(deps: LinkCardDeps): LinkCards {
     return type && { type, bytes }
   }))
 
+  /** The icon tries share one budget, so a slow icon host delays the card by `iconTimeoutMs` at most, however many icons it tries. */
+  async function firstIcon(candidates: readonly string[]): Promise<Icon | null> {
+    let spent = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const budget = new Promise<null>(done => {
+      timer = setTimeout(() => {
+        spent = true
+        done(null)
+      }, deps.iconTimeoutMs)
+    })
+    const tries = (async () => {
+      for (const candidate of candidates) {
+        if (spent) return null
+        const icon = await icons(candidate)
+        if (icon !== null) return icon
+      }
+      return null
+    })()
+    try {
+      return await Promise.race([tries, budget])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   return {
     async read(url) {
       if (!deps.enabled()) return OFF
       const facts = await pages(withoutFragment(url))
       if (facts === null) return deps.enabled() ? FAILED : OFF
-      let icon: Icon | null = null
-      for (const candidate of facts.icons) {
-        icon = await icons(candidate)
-        if (icon !== null) break
-      }
+      const icon = await firstIcon(facts.icons)
       return deps.enabled() ? { s: 'page', title: facts.title, site: facts.site, host: facts.host, icon } : OFF
     }
   }

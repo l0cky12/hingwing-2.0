@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { LinkPreview } from '../src/ipc-contract'
-import { askPreview, AT_REST, cardStep, drawnOf, HIDE_AFTER_MS, SHOW_AFTER_MS, waitOf, type CardEvent, type CardIntent } from '../src/renderer/chat/link-card'
+import { askPreview, AT_REST, cardStep, drawnOf, HIDE_AFTER_MS, linkInView, SHOW_AFTER_MS, waitOf, type CardEvent, type CardIntent } from '../src/renderer/chat/link-card'
 import { LinkCardView } from '../src/renderer/chat/LinkHoverCard'
 
 const PAGE: LinkPreview = { s: 'page', title: 'The guide', site: 'Example Docs', host: 'docs.example.com', icon: null }
@@ -64,8 +64,23 @@ describe('cardStep, when a link card shows', () => {
     expect(walk(['enter', 'elapsed', 'leave', 'enter', { answer: PAGE }])).toEqual({ phase: 'waiting', over: true, focused: false })
   })
 
+  it("drops the page it drew when the link's URL changes, and asks again for the new one", () => {
+    const shown = walk(['enter', 'elapsed', { answer: PAGE }])
+    const moved = walk([{ retarget: { over: true } }], shown)
+    expect(moved).toEqual({ phase: 'waiting', over: true, focused: false })
+    expect(drawnOf(moved)).toBeNull()
+    expect(walk(['elapsed'], moved)).toEqual({ phase: 'asking', over: true, focused: false })
+    expect(walk([{ retarget: { over: false } }], walk(['focus', 'elapsed']))).toEqual({ phase: 'waiting', over: false, focused: true })
+  })
+
+  it('does not hold a card for a pointer that was on the old card, which went with it', () => {
+    const shown = walk(['enter', 'elapsed', { answer: PAGE }])
+    expect(walk([{ retarget: { over: false } }], shown)).toEqual(AT_REST)
+    expect(walk(['leave', { retarget: { over: false } }], shown)).toEqual(AT_REST)
+  })
+
   it('keeps its facts and phases consistent in every state any events can reach', () => {
-    const events: CardEvent[] = ['enter', 'leave', 'focus', 'blur', 'elapsed', 'dismiss', { answer: PAGE }, { answer: FAILED }, { answer: OFF }]
+    const events: CardEvent[] = ['enter', 'leave', 'focus', 'blur', 'elapsed', 'dismiss', { retarget: { over: true } }, { retarget: { over: false } }, { answer: PAGE }, { answer: FAILED }, { answer: OFF }]
     const reached = new Map([[JSON.stringify(AT_REST), AT_REST]])
     for (const before of reached.values()) {
       for (const event of events) {
@@ -78,6 +93,24 @@ describe('cardStep, when a link card shows', () => {
       }
     }
     expect(new Set([...reached.values()].map(intent => intent.phase))).toEqual(new Set(['rest', 'waiting', 'asking', 'shown', 'leaving', 'dismissed']))
+  })
+})
+
+describe('linkInView, whether a link still shows in the window', () => {
+  const view = { width: 1180, height: 860 }
+  const box = (left: number, top: number) => ({ left, top, right: left + 120, bottom: top + 20 })
+
+  it('holds while any of the link is in the window', () => {
+    expect(linkInView(box(400, 300), view)).toBe(true)
+    expect(linkInView(box(400, -10), view)).toBe(true)
+    expect(linkInView(box(400, 850), view)).toBe(true)
+  })
+
+  it('lets go once the link has scrolled wholly out of any side', () => {
+    expect(linkInView(box(400, -20), view)).toBe(false)
+    expect(linkInView(box(400, 860), view)).toBe(false)
+    expect(linkInView(box(-120, 300), view)).toBe(false)
+    expect(linkInView(box(1180, 300), view)).toBe(false)
   })
 })
 

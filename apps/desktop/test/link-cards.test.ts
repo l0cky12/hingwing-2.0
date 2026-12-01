@@ -98,6 +98,50 @@ describe('linkCards, the previews main reads for links', () => {
     expect(gets).toEqual([A])
   })
 
+  it('does not keep as a miss an icon it did not ask for because previews were off', async () => {
+    let land!: (answer: Answer) => void
+    const { cards, gets, turn } = rig({ [A]: () => new Promise(resolve => (land = resolve)), 'https://docs.example.com/icon.png': image(PNG) })
+    const reading = cards.read(A)
+    await Promise.resolve()
+    turn(false)
+    land(html(PAGE_A))
+    expect(await reading).toEqual({ s: 'off' })
+    turn(true)
+    expect(await cards.read(A)).toMatchObject({ s: 'page', icon: { type: 'image/png' } })
+    expect(gets).toEqual([A, 'https://docs.example.com/icon.png'])
+  })
+
+  it('still keeps another page whose read was in flight when previews went off', async () => {
+    const B = 'https://b.test/'
+    let landA!: (answer: Answer) => void
+    let landB!: (answer: Answer) => void
+    const { cards, gets, turn } = rig({ [A]: () => new Promise(resolve => (landA = resolve)), [B]: () => new Promise(resolve => (landB = resolve)) })
+    const readingA = cards.read(A)
+    const readingB = cards.read(B)
+    await Promise.resolve()
+    turn(false)
+    landA(html(PAGE_A))
+    expect(await readingA).toEqual({ s: 'off' })
+    landB(html('<title>B</title>'))
+    expect(await readingB).toEqual({ s: 'off' })
+    turn(true)
+    expect(await cards.read(B)).toMatchObject({ title: 'B' })
+    expect(gets.filter(url => url === B)).toHaveLength(1)
+  })
+
+  it('does not keep a failure that came while previews were off', async () => {
+    let land!: (answer: Answer) => void
+    const { cards, gets, turn } = rig({ [A]: () => new Promise(resolve => (land = resolve)) })
+    const reading = cards.read(A)
+    await Promise.resolve()
+    turn(false)
+    land({ status: 503, body: 'busy', contentType: 'text/html' })
+    expect(await reading).toEqual({ s: 'off' })
+    turn(true)
+    expect(await cards.read(A)).toEqual({ s: 'failed' })
+    expect(gets).toEqual([A, A])
+  })
+
   it('keeps a preview and asks the site once', async () => {
     const { cards, gets } = rig({ [A]: html(PAGE_A), 'https://docs.example.com/icon.png': image(PNG) })
     const first = await cards.read(A)
@@ -217,11 +261,37 @@ describe('linkCards, the previews main reads for links', () => {
     expect(await rig({ [A]: html(page) }).cards.read(A)).toMatchObject({ s: 'page', title: null })
   })
 
+  it('answers the title once the icons have had one wait between them, not one each', async () => {
+    const hang = () => new Promise<Answer>(() => {})
+    const { cards } = rig({ [A]: html(PAGE_A), 'https://docs.example.com/icon.png': hang, 'https://docs.example.com/favicon.ico': hang }, 300)
+    const started = performance.now()
+    expect(await cards.read(A)).toMatchObject({ s: 'page', title: 'The guide', icon: null })
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
+  it('still takes the favicon when the declared icon fails at once', async () => {
+    const { cards } = rig({ [A]: html(PAGE_A), 'https://docs.example.com/favicon.ico': image(ICO) })
+    expect(await cards.read(A)).toMatchObject({ icon: { type: 'image/x-icon' } })
+  })
+
+  it('reads a tag-like example inside the title as the title, not as a tag', async () => {
+    const page = '<title>Fixing <meta charset="utf-8></title><meta property="og:site_name" content="Example Docs">'
+    expect(await rig({ [A]: html(page) }).cards.read(A)).toMatchObject({ title: 'Fixing <meta charset="utf-8>', site: 'Example Docs' })
+  })
+
+  it('reads a > inside a quoted value as part of that value', async () => {
+    const page = `<title lang=">">The guide</title><meta property="og:site_name" content="A > B"><link href='/i.png?a>b' rel="icon">`
+    const { cards, gets } = rig({ [A]: html(page), 'https://docs.example.com/i.png?a%3Eb': image(PNG), 'https://docs.example.com/i.png?a>b': image(PNG) })
+    expect(await cards.read(A)).toMatchObject({ s: 'page', title: 'The guide', site: 'A > B', icon: { type: 'image/png' } })
+    expect(gets[1]).toMatch(/\/i\.png\?a(?:>|%3E)b$/)
+  })
+
   it.each([
     ['unclosed meta tags', '<meta '],
     ['unclosed link tags', '<link '],
     ['titles that never close', '<title>'],
     ['unclosed quotes in a tag', '<meta a="x>'],
+    ['closers inside quoted values', '<meta content="a > b">'],
     ['title closers with no end', '<title></title ']
   ])('reads a full head of %s without holding main for seconds', async (_, unit) => {
     const page = unit.repeat(Math.floor(HEAD_CAP / unit.length))

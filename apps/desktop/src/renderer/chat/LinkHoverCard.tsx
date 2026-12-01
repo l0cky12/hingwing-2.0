@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type R
 import { createPortal } from 'react-dom'
 import { placeMenu } from '../chrome/popup-menu'
 import { run } from '../store'
-import { askPreview, AT_REST, cardStep, drawnOf, waitOf, type CardEvent, type Drawn } from './link-card'
+import { askPreview, AT_REST, cardStep, drawnOf, linkInView, waitOf, type CardEvent, type Drawn } from './link-card'
 
 export interface LinkCardHandle {
   readonly drawn: Drawn | null
@@ -10,9 +10,15 @@ export interface LinkCardHandle {
   send(event: CardEvent): void
 }
 
-export function useLinkCard(href: string): LinkCardHandle {
+export function useLinkCard(href: string, anchor: RefObject<HTMLElement | null>): LinkCardHandle {
   const [intent, send] = useReducer(cardStep, AT_REST)
   const id = useId()
+  const cardFor = useRef(href)
+  useLayoutEffect(() => {
+    if (cardFor.current === href) return
+    cardFor.current = href
+    send({ retarget: { over: anchor.current?.matches(':hover') ?? false } })
+  }, [href, anchor])
   useEffect(() => {
     const ms = waitOf(intent.phase)
     if (ms === null) return
@@ -84,6 +90,7 @@ export function LinkHoverCard({ id, href, drawn, anchor, send }: { readonly id: 
     const place = () => {
       const link = anchor.current?.getBoundingClientRect()
       if (link === undefined) return
+      drawnCard.style.visibility = linkInView(link, viewport()) ? '' : 'hidden'
       const { left, top } = placeMenu({ at: 'line', left: link.left, top: link.top, bottom: link.bottom }, drawnCard.getBoundingClientRect(), viewport())
       drawnCard.style.left = `${left}px`
       drawnCard.style.top = `${top}px`
@@ -91,10 +98,14 @@ export function LinkHoverCard({ id, href, drawn, anchor, send }: { readonly id: 
     place()
     const observer = new ResizeObserver(place)
     observer.observe(drawnCard)
+    // A layout change can carry the link across the window's edge with no scroll.
+    const crossing = new IntersectionObserver(place)
+    if (anchor.current !== null) crossing.observe(anchor.current)
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
     return () => {
       observer.disconnect()
+      crossing.disconnect()
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
@@ -102,7 +113,7 @@ export function LinkHoverCard({ id, href, drawn, anchor, send }: { readonly id: 
 
   useEffect(() => {
     const claimEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || card.current?.style.visibility === 'hidden') return
       event.stopPropagation()
       send('dismiss')
     }
