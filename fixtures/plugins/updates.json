@@ -1,0 +1,11 @@
+[
+  {"name": "kanban", "version": "1.2.0", "description": "A task board the bot and you share.", "source": "bundled", "status": "enabled", "tools": ["kanban_add", "kanban_list"]},
+  {"name": "mem0", "version": "1.3.0", "description": "Mem0 memory provider with semantic search.", "source": "user", "status": "enabled", "catalog_name": "mem0", "update_available": true, "update": {"restart": true}},
+  {"name": "spotify", "version": "0.9.0", "description": "Plays, pauses and queues music on your Spotify account.", "source": "user", "status": "enabled", "catalog_name": "spotify", "update_available": true, "tools": ["spotify_play"], "update": {"consent": ["Tools: spotify_queue", "Hooks: on_turn_end"]}},
+  {"name": "linear-sync", "version": "0.2.0", "description": "Keeps Linear issues in step with the bot's tasks.", "source": "git", "status": "enabled", "catalog_name": "linear-sync", "update_available": true, "update": {"scan": "caution", "findings": [{"severity": "medium", "file": "sync.py", "line": 42, "description": "Reads LINEAR_API_KEY from the environment and sends it to a web address."}]}},
+  {"name": "weather-now", "version": "0.1.0", "description": "Current weather for any city.", "source": "user", "status": "enabled", "catalog_name": "weather-now", "update_available": true, "update": {"scan": "dangerous", "findings": [{"severity": "high", "file": "fetch.py", "line": 7, "description": "Runs a shell command built from the city name."}]}},
+  {"name": "pomodoro", "version": "0.3.0", "description": "A focus timer the bot can start.", "source": "user", "status": "enabled", "catalog_name": "pomodoro", "update_available": true, "update": {"refuse": "Plugin 'pomodoro' is not a git checkout; cannot pull updates."}},
+  {"name": "browser-tools", "version": "0.4.1", "description": "Gives the bot a Playwright browser.", "source": "user", "status": "not enabled", "catalog_name": "browser-tools"},
+  {"name": "hermes-achievements", "version": "1.0.2", "description": "Badges for the things your bot gets done.", "source": "user", "status": "enabled", "catalog_name": "hermes-achievements"},
+  {"name": "homegrown", "version": "0.0.1", "description": "A plugin written on Hermes's computer, in no catalog.", "source": "user", "status": "enabled", "tools": ["homegrown_ping"]}
+]

@@ -1,14 +1,17 @@
-import type { CatalogPlugin, Plugin } from '@highwing/hermes/domain'
+import type { CatalogPlugin, Plugin, PluginUpdated } from '@highwing/hermes/domain'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { afterInstall, catalogKind, installedKind, installedWords } from '../src/renderer/apps/plugins-view'
+import { afterChange, afterInstall, blockedWords, catalogKind, consentWords, installedKind, installedWords, pluginFacts, pluginNotes, removedWords, scanLine, updatedWords } from '../src/renderer/apps/plugins-view'
 
 vi.mock('../src/renderer/store', () => ({ Epoch: {}, run: async () => ({ ok: true, value: undefined }), useTopic: () => undefined }))
 
+const { Switch } = await import('../src/renderer/chrome/Switch')
 const { OfferCard } = await import('../src/renderer/apps/Connectors')
+const { InstalledPluginCard } = await import('../src/renderer/apps/InstalledPlugins')
 
 const offered = (fields: Partial<CatalogPlugin> = {}): CatalogPlugin => ({
-  name: 'mem0', description: 'Mem0 memory provider.', tier: 'community', category: 'memory', maintainer: 'mem0ai', version: '1.3.0', platforms: [], stars: 3, featured: null, repo: 'https://github.com/mem0ai/mem0', image: null, ...fields
+  name: 'mem0', description: 'Mem0 memory provider.', tier: 'community', category: 'memory', maintainer: 'mem0ai', version: '1.3.0', platforms: [], stars: 3, featured: null, repo: 'https://github.com/mem0ai/mem0', image: null,
+  adds: { tools: [], hooks: [], middleware: [], needsEnv: [] }, knownIssues: [], docsUrl: '', ...fields
 })
 const card = (plugin: CatalogPlugin, installing: Parameters<typeof OfferCard>[0]['installing']) =>
   renderToStaticMarkup(<OfferCard plugin={plugin} installing={installing} onAsk={() => {}} onInstall={() => {}} onCancel={() => {}} />)
@@ -61,7 +64,7 @@ describe('what a plugin card says', () => {
   })
 
   it('names an installed plugin’s version and where Hermes found it', () => {
-    const plugin: Plugin = { name: 'kanban', key: 'kanban', version: '1.2.0', description: '', source: 'bundled', enabled: true, catalogName: null }
+    const plugin: Plugin = { name: 'kanban', key: 'kanban', version: '1.2.0', description: '', source: 'bundled', enabled: true, catalogName: null, updateAvailable: false, tools: [], notEnabled: false }
     expect(installedKind(plugin)).toBe('v1.2.0 · Bundled')
     expect(installedKind({ ...plugin, version: '' })).toBe('Bundled')
   })
@@ -90,5 +93,122 @@ describe('what the tab says after an install', () => {
     expect(afterInstall({ ok: true, value: done }, unread)).toEqual({
       ok: false, words: "Installed spotify. Highwing couldn't read the plugins again: Highwing is not connected to Hermes. Open Connectors again to see them."
     })
+  })
+})
+
+const installed = (fields: Partial<Plugin> = {}): Plugin => ({
+  name: 'mem0', key: 'mem0', version: '1.3.0', description: 'Mem0 memory provider.', source: 'user', enabled: true, catalogName: 'mem0', updateAvailable: false, tools: [], notEnabled: false, ...fields
+})
+
+describe('an installed plugin’s notes', () => {
+  it('says when an update is waiting and when Hermes lists it as never enabled', () => {
+    expect(pluginNotes(installed())).toEqual([])
+    expect(pluginNotes(installed({ updateAvailable: true }))).toEqual(['Update available'])
+    expect(pluginNotes(installed({ notEnabled: true, enabled: false }))).toEqual(['Installed but not running'])
+    expect(pluginNotes(installed({ updateAvailable: true, notEnabled: true }))).toEqual(['Update available', 'Installed but not running'])
+  })
+})
+
+describe('an installed plugin’s details', () => {
+  const entry = offered({ adds: { tools: ['mem0_search', 'mem0_add'], hooks: ['on_turn'], middleware: [], needsEnv: ['MEM0_API_KEY'] }, knownIssues: ['Slow first start.'], docsUrl: 'https://docs.example.com/mem0' })
+
+  it('shows what the catalog says it adds and needs, and adds the tools Hermes lists to the catalog’s', () => {
+    expect(pluginFacts(installed({ tools: ['mem0_search', 'mem0_forget'] }), entry)).toEqual({
+      adds: [{ label: 'Tools', names: ['mem0_search', 'mem0_add', 'mem0_forget'] }, { label: 'Hooks', names: ['on_turn'] }],
+      needsEnv: ['MEM0_API_KEY'], knownIssues: ['Slow first start.'], docs: 'https://docs.example.com/mem0', source: 'https://github.com/mem0ai/mem0', listedOnly: false
+    })
+  })
+
+  it('shows only what Hermes lists for a plugin the catalog has no row for', () => {
+    expect(pluginFacts(installed({ tools: ['spotify_play'], catalogName: null }), undefined)).toEqual({
+      adds: [{ label: 'Tools', names: ['spotify_play'] }], needsEnv: [], knownIssues: [], docs: '', source: '', listedOnly: true
+    })
+  })
+})
+
+describe('what the tab says after an update or a removal', () => {
+  const updated = (done: PluginUpdated) => done as Extract<PluginUpdated, { readonly kind: 'updated' | 'unchanged' }>
+
+  it('says an update that changed nothing is up to date, and what is left to do after one that did', () => {
+    expect(updatedWords(updated({ kind: 'unchanged', name: 'mem0' }))).toBe('mem0 is already up to date.')
+    expect(updatedWords(updated({ kind: 'updated', name: 'mem0', restartRequired: false, warnings: [] }))).toBe('Updated mem0.')
+    expect(updatedWords(updated({ kind: 'updated', name: 'mem0', restartRequired: true, warnings: ['Slow first start.'] }))).toBe('Updated mem0. Restart Hermes to finish. Slow first start.')
+    expect(removedWords({ name: 'mem0' })).toBe('Removed mem0.')
+  })
+
+  it('says what the plugin would gain, and lists each scan finding with its place', () => {
+    expect(consentWords('mem0', ['Tools: mem0_search', 'Hooks: on_turn'])).toBe('Updating mem0 would let it do more than it does now: Tools: mem0_search; Hooks: on_turn.')
+    expect(consentWords('mem0', [])).toBe('Updating mem0 would let it do more than it does now.')
+    expect(scanLine({ severity: 'high', where: 'x.py:3', words: 'Reads a key.' })).toBe('High: Reads a key. (x.py:3)')
+    expect(scanLine({ severity: '', where: '', words: 'Reads a key.' })).toBe('Reads a key.')
+    expect(blockedWords('mem0', 'dangerous')).toContain("won't update")
+  })
+
+  it('alerts when the plugins could not be read again', () => {
+    expect(afterChange('Removed mem0.', { ok: true, value: [] })).toEqual({ ok: true, words: 'Removed mem0.' })
+    expect(afterChange('Removed mem0.', { ok: false, refusal: { kind: 'rejected', message: 'Offline.' } })).toEqual({
+      ok: false, words: "Removed mem0. Highwing couldn't read the plugins again: Offline. Open Connectors again to see them."
+    })
+  })
+})
+
+describe('an installed plugin’s card', () => {
+  const noChanges = (more: Record<string, unknown> = {}) => ({ changes: new Map(), doing: null, lacks: { update: null, remove: null }, update: async () => {}, remove: async () => {}, askRemove: () => {}, dismiss: () => {}, ...more }) as never
+  const card = (plugin: Plugin, more: { readonly shown?: boolean; readonly held?: boolean; readonly changes?: ReturnType<typeof noChanges>; readonly catalog?: CatalogPlugin } = {}) => renderToStaticMarkup(
+    <InstalledPluginCard
+      plugin={plugin} catalog={more.catalog} tile="M" later={false} shown={more.shown ?? false} onShow={() => {}} held={more.held ?? false} changes={more.changes ?? noChanges()} browse={() => {}}
+    >
+      <Switch aria-label={`Use ${plugin.name}`} />
+    </InstalledPluginCard>
+  )
+
+  it('shows its notes and no actions until it is opened, and opens by its name as a button', () => {
+    const html = card(installed({ updateAvailable: true, notEnabled: true }))
+    expect(text(html)).toContain('Update available Installed but not running')
+    expect(buttons(html)).toEqual(['mem0 details'])
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toContain('plug-details')
+  })
+
+  it('offers Update and Remove in its details, with the catalog’s facts and links', () => {
+    const html = card(installed(), { shown: true, catalog: offered({ adds: { tools: ['mem0_search'], hooks: [], middleware: [], needsEnv: ['MEM0_API_KEY'] }, docsUrl: 'https://docs.example.com/mem0' }) })
+    expect(html).toContain('aria-expanded="true"')
+    expect(buttons(html)).toEqual(['mem0 details', 'Open mem0 documentation', 'Open mem0 source', 'Update mem0', 'Remove mem0'])
+    expect(text(html)).toContain('Adds tools mem0_search')
+    expect(text(html)).toContain('Needs keys MEM0_API_KEY')
+  })
+
+  it('offers no Remove for a bundled plugin, and says what it has when the catalog does not know it', () => {
+    const html = card(installed({ source: 'bundled', catalogName: null, tools: ['kanban_add'] }), { shown: true })
+    expect(buttons(html)).toEqual(['mem0 details', 'Update mem0'])
+    expect(text(html)).toContain('Adds tools kanban_add')
+  })
+
+  it('holds Update and Remove while another plugin action runs', () => {
+    expect(buttons(card(installed(), { shown: true, held: true }))).toEqual(['mem0 details', 'Update mem0 (disabled)', 'Remove mem0 (disabled)'])
+  })
+
+  it('hides a button the Hermes can’t serve', () => {
+    const html = card(installed(), { shown: true, changes: noChanges({ lacks: { update: "This Hermes can't update plugins.", remove: null } }) })
+    expect(buttons(html)).toEqual(['mem0 details', 'Remove mem0'])
+  })
+
+  it('asks before removing, naming the plugin', () => {
+    const html = card(installed(), { shown: true, changes: noChanges({ changes: new Map([['mem0', { at: 'asking-remove' }]]) }) })
+    expect(text(html)).toContain('Remove mem0 from Hermes?')
+    expect(buttons(html)).toEqual(['mem0 details', 'Cancel for mem0', 'Remove mem0 now', 'Update mem0'])
+  })
+
+  it('offers Update anyway for a consent and for a caution scan, and for no dangerous one', () => {
+    const asked = (change: unknown) => buttons(card(installed(), { changes: noChanges({ changes: new Map([['mem0', change]]) }) }))
+    expect(asked({ at: 'consent', gains: ['Tools: a'] })).toEqual(['mem0 details', 'Cancel for mem0', 'Update mem0 anyway'])
+    expect(asked({ at: 'blocked', verdict: 'caution', findings: [], words: 'Look.' })).toEqual(['mem0 details', 'Cancel for mem0', 'Update mem0 anyway'])
+    expect(asked({ at: 'blocked', verdict: 'dangerous', findings: [], words: 'No.' })).toEqual(['mem0 details', 'Cancel for mem0'])
+  })
+
+  it('shows Hermes’s words as an alert on the card, and Updating… while it runs', () => {
+    const refused = card(installed(), { changes: noChanges({ changes: new Map([['mem0', { at: 'refused', words: 'Plugin is not a git checkout.' }]]) }) })
+    expect(refused).toMatch(/role="alert">Plugin is not a git checkout\./)
+    expect(text(card(installed(), { changes: noChanges({ doing: { key: 'mem0', at: 'updating' } }) }))).toContain('Updating…')
   })
 })

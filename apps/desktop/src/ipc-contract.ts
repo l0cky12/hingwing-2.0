@@ -977,6 +977,15 @@ export const validators: Validators = {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     return (raw.bot !== null && bot === null) || !filled(raw.name) ? null : { do: 'installPlugin', bot, name: raw.name }
   },
+  updatePlugin: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    const allow = raw.allow === 'capabilities' || raw.allow === 'force' ? raw.allow : null
+    return (raw.bot !== null && bot === null) || !filled(raw.key) || (raw.allow !== null && allow === null) ? null : { do: 'updatePlugin', bot, key: raw.key, allow }
+  },
+  removePlugin: raw => {
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    return (raw.bot !== null && bot === null) || !filled(raw.key) ? null : { do: 'removePlugin', bot, key: raw.key }
+  },
   tools: raw => {
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     const sessionId = sessionIdOf(raw)

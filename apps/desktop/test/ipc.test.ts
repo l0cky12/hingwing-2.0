@@ -203,6 +203,9 @@ describe('validators', () => {
     expect(parseCommand({ do: 'plugins', bot: ' ' })).toBeNull()
     expect(parseCommand({ do: 'setPlugin', bot: 'research', key: 'image_gen/openai', enabled: false, extra: 1 })).toEqual({ do: 'setPlugin', bot: 'research', key: 'image_gen/openai', enabled: false })
     expect(parseCommand({ do: 'setPlugin', bot: null, key: 'kanban', enabled: true })).toEqual({ do: 'setPlugin', bot: null, key: 'kanban', enabled: true })
+    expect(parseCommand({ do: 'updatePlugin', bot: 'research', key: 'mem0', allow: 'force', extra: 1 })).toEqual({ do: 'updatePlugin', bot: 'research', key: 'mem0', allow: 'force' })
+    expect(parseCommand({ do: 'updatePlugin', bot: null, key: 'mem0', allow: null })).toEqual({ do: 'updatePlugin', bot: null, key: 'mem0', allow: null })
+    expect(parseCommand({ do: 'removePlugin', bot: null, key: 'mem0', extra: 1 })).toEqual({ do: 'removePlugin', bot: null, key: 'mem0' })
     expect(parseCommand({ do: 'tools', bot: null, sessionId: null, extra: 1 })).toEqual({ do: 'tools', bot: null, sessionId: null })
     expect(parseCommand({ do: 'tools', bot: 'research', sessionId: 's-1' })).toEqual({ do: 'tools', bot: 'research', sessionId: 's-1' })
     expect(parseCommand({ do: 'tools', bot: null, sessionId: ' ' })).toBeNull()
@@ -450,6 +453,9 @@ describe('validators', () => {
     ['the removal of a tool server with no name', { do: 'removeToolServer', bot: 'rae', name: '' }],
     ['a plugin switch with no key', { do: 'setPlugin', bot: null, key: ' ', enabled: true }],
     ['a plugin switch with no state', { do: 'setPlugin', bot: null, key: 'kanban' }],
+    ['a plugin update with no key', { do: 'updatePlugin', bot: null, key: ' ', allow: null }],
+    ['a plugin update that allows something Hermes has no retry for', { do: 'updatePlugin', bot: null, key: 'mem0', allow: 'always' }],
+    ['a plugin removal with no key', { do: 'removePlugin', bot: null, key: '' }],
     ['a plugin switch for a bot with a blank name', { do: 'setPlugin', bot: ' ', key: 'kanban', enabled: true }],
     ['a toolset switch with no name', { do: 'setToolset', bot: null, name: ' ', enabled: true }],
     ['a toolset switch with no state', { do: 'setToolset', bot: null, name: 'web' }],
@@ -749,15 +755,15 @@ describe('validators', () => {
       'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
       'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
-      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
+      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removePlugin', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
       'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
-      'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'toolsetSetup', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
+      'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'toolsetSetup', 'tune', 'unlockPasswordManager', 'updatePlugin', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
 })
 
 const CATALOG: readonly CatalogPlugin[] = [
-  { name: 'mem0', description: 'Memory.', tier: 'community', category: 'memory', maintainer: 'mem0ai', version: '1.3.0', platforms: [], stars: 3, featured: null, repo: 'https://github.com/mem0ai/mem0', image: null }
+  { name: 'mem0', description: 'Memory.', tier: 'community', category: 'memory', maintainer: 'mem0ai', version: '1.3.0', platforms: [], stars: 3, featured: null, repo: 'https://github.com/mem0ai/mem0', image: null, adds: { tools: [], hooks: [], middleware: [], needsEnv: [] }, knownIssues: [], docsUrl: '' }
 ]
 const still = <T>(value: T) => ({ get: () => value, subscribe: () => () => {} })
 const LINK: Link = { state: 'blocked', why: 'hermes-missing', message: 'A link of this test.' }

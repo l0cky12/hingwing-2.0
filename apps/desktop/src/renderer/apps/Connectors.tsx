@@ -14,7 +14,8 @@ import { run, runAt, useTopic } from '../store'
 import { useSwitches } from '../switches'
 import { TABS, tabAfterKey, type Tab } from './connectors-tabs'
 import { ComputerUseNote, SetupNote, useComputerUse } from './ComputerUse'
-import { afterInstall, askWords, catalogKind, installedKind, AVAILABLE_PAGE } from './plugins-view'
+import { InstalledPluginCard, usePluginChanges } from './InstalledPlugins'
+import { afterInstall, askWords, catalogKind, AVAILABLE_PAGE } from './plugins-view'
 import { TemplateDialog } from './Templates'
 import { ToolServerForm, useToolServers } from './ToolServers'
 import { namedTools, STATES, toolCount } from './tool-servers-view'
@@ -173,12 +174,19 @@ function usePlugins(bot: BotId | null) {
   const [catalog, setCatalog] = useState<Listed<CatalogPlugin>>({ at: 'reading' })
   const [installing, setInstalling] = useState<Installing>(null)
   const [said, setSaid] = useState<{ readonly ok: boolean; readonly words: string } | null>(null)
+  const [shown, setShown] = useState<string | null>(null)
   const openRef = useRef(true)
 
   useEffect(() => {
     openRef.current = true
     return () => { openRef.current = false }
   }, [])
+
+  const changes = usePluginChanges({
+    bot, open: openRef, listed: setRead, said: setSaid,
+    restart: key => setRestart(keys => new Set([...keys, key]))
+  })
+  const held = changes.doing !== null || installing?.at === 'installing'
 
   const readCatalog = () => {
     setCatalog({ at: 'reading' })
@@ -189,7 +197,7 @@ function usePlugins(bot: BotId | null) {
   useEffect(readCatalog, [])
 
   const ask = (name: string) => {
-    if (installing?.at === 'installing') return
+    if (installing?.at === 'installing' || changes.doing !== null) return
     setInstalling({ name, at: 'confirming' })
     setSaid(null)
   }
@@ -206,7 +214,10 @@ function usePlugins(bot: BotId | null) {
     setSaid(afterInstall(outcome, next))
   }
 
-  return { read, restart, ...switches, catalog, installing, said, readCatalog, ask, cancel: () => setInstalling(null), install }
+  return {
+    read, restart, ...switches, catalog, installing, said, readCatalog, ask, cancel: () => setInstalling(null), install,
+    changes, held, shown, show: (key: string) => setShown(open => (open === key ? null : key))
+  }
 }
 
 interface CardProps {
@@ -405,9 +416,11 @@ interface OfferProps {
   readonly onAsk: () => void
   readonly onInstall: () => void
   readonly onCancel: () => void
+  /** Another plugin action is running, so Install waits. */
+  readonly held?: boolean
 }
 
-export function OfferCard({ plugin, installing, onAsk, onInstall, onCancel }: OfferProps) {
+export function OfferCard({ plugin, installing, onAsk, onInstall, onCancel, held = false }: OfferProps) {
   const mine = installing?.name === plugin.name ? installing.at : null
   const below = mine === 'confirming' && (
     <>
@@ -423,20 +436,21 @@ export function OfferCard({ plugin, installing, onAsk, onInstall, onCancel }: Of
       <div className="hub-actions">
         {mine === 'confirming' && <button type="button" aria-label={`Cancel installing ${plugin.name}`} onClick={onCancel}>Cancel</button>}
         {mine === 'confirming' && <button type="button" aria-label={`Install ${plugin.name}`} onClick={onInstall}>Install</button>}
-        {mine === null && <button type="button" aria-label={`Install ${plugin.name}`} disabled={installing?.at === 'installing'} onClick={onAsk}>Install</button>}
+        {mine === null && <button type="button" aria-label={`Install ${plugin.name}`} disabled={held || installing?.at === 'installing'} onClick={onAsk}>Install</button>}
       </div>
     </Card>
   )
 }
 
 function PluginsPanel({ name, plugins }: { readonly name: string; readonly plugins: ReturnType<typeof usePlugins> }) {
-  const { read: installed, restart, problem, of, catalog, installing, said } = plugins
+  const { read: installed, restart, problem, of, catalog, installing, said, changes, held, shown } = plugins
   const [query, setQuery] = useState<ConnectorsQuery>({ text: '', filter: 'all' })
   const [limit, setLimit] = useState(AVAILABLE_PAGE)
   const items = installed.at === 'read' ? installed.items : null
   const offered = catalog.at === 'read' ? catalog.items : null
   const view = useMemo(() => (items === null ? null : pluginsView(items, offered ?? [], query)), [items, offered, query])
   const art = useMemo(() => new Map((offered ?? []).map(plugin => [plugin.name, plugin.image])), [offered])
+  const entries = useMemo(() => new Map((offered ?? []).map(plugin => [plugin.name, plugin])), [offered])
   const onQuery = (next: ConnectorsQuery) => {
     setQuery(next)
     setLimit(AVAILABLE_PAGE)
@@ -458,6 +472,7 @@ function PluginsPanel({ name, plugins }: { readonly name: string; readonly plugi
           </div>
           <p className="tool-said" role="status">{said?.ok === true ? said.words : ''}</p>
           {said?.ok === false && <p className="tool-problem" role="alert">{said.words}</p>}
+          {[changes.lacks.update, changes.lacks.remove].map(why => why !== null && <p key={why} className="hub-note" role="status">{why}</p>)}
           {catalog.at === 'reading' && <p className="hub-note" role="status">{"Loading Hermes's plugin catalog…"}</p>}
           {catalog.at === 'refused' && (
             <div className="hub-note">
@@ -477,12 +492,13 @@ function PluginsPanel({ name, plugins }: { readonly name: string; readonly plugi
               <h3 className="hub-heading">{SHELF_WORDS.added} <span className="hub-count">{view.added.length}</span></h3>
               <ul className="hub-grid" data-art>
                 {view.added.map(plugin => (
-                  <Card
-                    key={plugin.key} name={plugin.name} kind={installedKind(plugin)} tile={<PluginTile name={plugin.name} image={art.get(plugin.catalogName ?? plugin.name) ?? null} />}
-                    detail={plugin.description} later={restart.has(plugin.key)}
+                  <InstalledPluginCard
+                    key={plugin.key} plugin={plugin} catalog={entries.get(plugin.catalogName ?? plugin.name)} tile={<PluginTile name={plugin.name} image={art.get(plugin.catalogName ?? plugin.name) ?? null} />}
+                    later={restart.has(plugin.key)} shown={shown === plugin.key} onShow={() => plugins.show(plugin.key)} held={held} changes={changes}
+                    browse={url => void run({ do: 'browse', url })}
                   >
                     <Switch aria-label={`Use ${plugin.name}`} {...of(plugin)} />
-                  </Card>
+                  </InstalledPluginCard>
                 ))}
               </ul>
             </section>
@@ -494,7 +510,7 @@ function PluginsPanel({ name, plugins }: { readonly name: string; readonly plugi
                 {view.available.slice(0, limit).map(plugin => (
                   <OfferCard
                     key={plugin.name} plugin={plugin} installing={installing}
-                    onAsk={() => plugins.ask(plugin.name)} onInstall={() => void plugins.install(plugin.name)} onCancel={plugins.cancel}
+                    onAsk={() => plugins.ask(plugin.name)} onInstall={() => void plugins.install(plugin.name)} onCancel={plugins.cancel} held={held}
                   />
                 ))}
               </ul>
