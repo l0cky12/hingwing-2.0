@@ -278,7 +278,7 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
       event.preventDefault()
       depth = 0
       setDragging(false)
-      if (canAttach && event.dataTransfer !== null) void latestTake.current(window.highwing.attachDropped([...event.dataTransfer.files]))
+      if (canAttach && event.dataTransfer !== null) void latestTake.current(window.highwing.attachFiles([...event.dataTransfer.files]))
     }
     const handlers = { dragenter: enter, dragleave: leave, dragover: over, drop }
     for (const [type, handler] of Object.entries(handlers)) window.addEventListener(type, handler as EventListener)
@@ -287,8 +287,15 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
     }
   }, [canAttach])
 
+  // A file manager puts the files' paths on the clipboard as text too, so files on this computer win over the text.
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const { items, types } = event.clipboardData
+    const { files, items, types } = event.clipboardData
+    const onDisk = [...files].filter(file => window.highwing.onDisk(file))
+    if (onDisk.length > 0) {
+      event.preventDefault()
+      if (canAttach) void take(window.highwing.attachFiles(onDisk))
+      return
+    }
     if (types.includes('text/plain') || ![...items].some(item => item.kind === 'file' && item.type.startsWith('image/'))) return
     event.preventDefault()
     if (canAttach) void take(window.highwing.attachPaste())

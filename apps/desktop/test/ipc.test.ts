@@ -1730,7 +1730,7 @@ describe('the attach calls', () => {
   it('hold the clipboard image, and the dropped files that have a path on this computer', async () => {
     const rig = harness()
     await expect(rig.handlers.get(CHANNEL.attachPaste)!(rig.event())).resolves.toMatchObject([{ ok: true, attachment: { name: 'Pasted image 1.png' } }])
-    await expect(rig.handlers.get(CHANNEL.attachDrop)!(rig.event(), [{ name: 'shot.png', path: '/tmp/shot.png' }, { name: 'web.png', path: null }])).resolves.toEqual([
+    await expect(rig.handlers.get(CHANNEL.attachFiles)!(rig.event(), [{ name: 'shot.png', path: '/tmp/shot.png' }, { name: 'web.png', path: null }])).resolves.toEqual([
       { ok: true, attachment: { id: 'id-2', name: 'shot.png', kind: 'image', size: 3 } },
       { ok: false, name: 'web.png', reason: "web.png isn't a file on this computer, so Highwing can't attach it." }
     ])
@@ -1739,7 +1739,7 @@ describe('the attach calls', () => {
   it('hold no more of a large drop than one message carries, copy none of the rest, and name each one left out', async () => {
     const rig = harness()
     const dropped = Array.from({ length: MAX_ATTACHMENTS + 2 }, (_, index) => ({ name: `f${index}.png`, path: `/tmp/f${index}.png` }))
-    const results = await rig.handlers.get(CHANNEL.attachDrop)!(rig.event(), dropped) as readonly { readonly ok: boolean }[]
+    const results = await rig.handlers.get(CHANNEL.attachFiles)!(rig.event(), dropped) as readonly { readonly ok: boolean }[]
     expect(results.filter(result => result.ok)).toHaveLength(MAX_ATTACHMENTS)
     expect(results.slice(MAX_ATTACHMENTS)).toEqual([MAX_ATTACHMENTS, MAX_ATTACHMENTS + 1].map(index => (
       { ok: false, name: `f${index}.png`, reason: `A message holds up to ${MAX_ATTACHMENTS} attachments, so f${index}.png wasn't attached.` }
@@ -1750,8 +1750,8 @@ describe('the attach calls', () => {
   it('hold nothing for a foreign frame or a drop that names a relative path', async () => {
     const rig = harness()
     for (const channel of [CHANNEL.attachPick, CHANNEL.attachPaste]) await expect(rig.handlers.get(channel)!(rig.event('https://example.com/'))).resolves.toEqual([])
-    await expect(rig.handlers.get(CHANNEL.attachDrop)!(rig.event(), [{ name: 'x', path: 'x' }])).resolves.toEqual([])
-    await expect(rig.handlers.get(CHANNEL.attachDrop)!(rig.event('https://example.com/'), [{ name: 'shot.png', path: '/tmp/shot.png' }])).resolves.toEqual([])
+    await expect(rig.handlers.get(CHANNEL.attachFiles)!(rig.event(), [{ name: 'x', path: 'x' }])).resolves.toEqual([])
+    await expect(rig.handlers.get(CHANNEL.attachFiles)!(rig.event('https://example.com/'), [{ name: 'shot.png', path: '/tmp/shot.png' }])).resolves.toEqual([])
     expect(rig.staged).toEqual([])
   })
 
@@ -1834,7 +1834,7 @@ describe('the attach calls', () => {
   it('stop answering once disposed', () => {
     const { handlers, served } = harness()
     served.dispose()
-    for (const channel of [CHANNEL.attachPick, CHANNEL.attachPaste, CHANNEL.attachDrop]) expect(handlers.has(channel)).toBe(false)
+    for (const channel of [CHANNEL.attachPick, CHANNEL.attachPaste, CHANNEL.attachFiles]) expect(handlers.has(channel)).toBe(false)
   })
 })
 

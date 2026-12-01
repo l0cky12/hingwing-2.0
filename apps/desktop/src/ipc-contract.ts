@@ -464,8 +464,10 @@ export interface Bridge {
   attachPick(): Promise<readonly StageResult[]>
   /** Holds the image on the clipboard. No image there: an empty list. */
   attachPaste(): Promise<readonly StageResult[]>
-  /** Holds the files of a drop. The window never names a path: the bridge reads it from each `File`. */
-  attachDropped(files: readonly File[]): Promise<readonly StageResult[]>
+  /** Holds the files of a drop or a paste. The window never names a path: the bridge reads it from each `File`. */
+  attachFiles(files: readonly File[]): Promise<readonly StageResult[]>
+  /** Whether the `File` is one on this computer, such as a file copied in the file manager, and not one a page built, such as a copied picture. */
+  onDisk(file: File): boolean
   /** Hermes turns the recording into text, which comes back to the composer. Nothing goes to the chat. `epoch` is as for `run`. */
   transcribe(recording: Recording, epoch: number): Promise<CommandOutcome<string>>
   /**
@@ -486,7 +488,7 @@ export type ScreenFrame = 'open' | ArrayBuffer | { readonly closed: number }
 export const CHANNEL = {
   watch: 'highwing:watch', unwatch: 'highwing:unwatch', push: 'highwing:push', run: 'highwing:run', file: 'highwing:file', inlinePage: 'highwing:inline-page', image: 'highwing:image', saveImage: 'highwing:save-image', copyImage: 'highwing:copy-image',
   drafts: 'highwing:drafts', keepDraft: 'highwing:keep-draft', pickPicture: 'highwing:pick-picture', choosePicture: 'highwing:choose-picture', attachPick: 'highwing:attach-pick',
-  attachPaste: 'highwing:attach-paste', attachDrop: 'highwing:attach-drop', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', screenAutoStart: 'highwing:screen-auto-start', setScreenAutoStart: 'highwing:set-screen-auto-start', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
+  attachPaste: 'highwing:attach-paste', attachFiles: 'highwing:attach-files', screen: 'highwing:screen', taskBoard: 'highwing:task-board', taskChat: 'highwing:task-chat', commandRules: 'highwing:command-rules', editCommandRule: 'highwing:edit-command-rule', screenAutoStart: 'highwing:screen-auto-start', setScreenAutoStart: 'highwing:set-screen-auto-start', routineRuns: 'highwing:routine-runs', routineEditsOffered: 'highwing:routine-edits-offered', editRoutine: 'highwing:edit-routine', botMemory: 'highwing:bot-memory', transcribe: 'highwing:transcribe'
 } as const
 
 const WEB_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:'])
