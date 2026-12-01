@@ -6,7 +6,6 @@ import { BotRow, type BotPick } from './BotPick'
 
 type Read = { readonly at: 'reading' } | { readonly at: 'read'; readonly on: boolean } | { readonly at: 'failed'; readonly words: string }
 
-/** Whether the picked bot's Hermes starts its screen by itself. Hermes keeps the setting, so the row asks it each time it shows, for each bot and each connection. */
 export function ScreenAutoStart({ pick }: { readonly pick: BotPick }) {
   const online = useTopic('link')?.state === 'online'
   return (

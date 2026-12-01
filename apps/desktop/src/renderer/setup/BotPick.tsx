@@ -19,7 +19,6 @@ export function pickOf(bots: Bots | undefined, open: OpenChat | undefined, chose
   return { bot, target: bot?.id ?? shownBot(open) }
 }
 
-/** Holds the pick for as long as the component that calls it stays mounted. */
 export function useBotPick(): BotPick {
   const bots = useTopic('bots')
   const open = useTopic('open')
@@ -27,7 +26,6 @@ export function useBotPick(): BotPick {
   return { bots, ...pickOf(bots, open, chosen), choose }
 }
 
-/** The row that names the picked bot and offers the others. `keeps` ends "Each bot keeps its own". Draws nothing while no roster lists a bot. */
 export function BotRow({ pick, keeps }: { readonly pick: BotPick; readonly keeps: string }) {
   const id = useId()
   if (pick.bot === null) return null

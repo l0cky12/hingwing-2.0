@@ -12,15 +12,14 @@ const KINDS: readonly Segment<RuleKind>[] = RULE_ORDER.map(kind => ({ value: kin
 
 export function PermissionsCard({ off, pick }: { readonly off: (row: RowId) => boolean; readonly pick: BotPick }) {
   const online = useTopic('link')?.state === 'online'
-  const perBot = !(off('allowed') && off('denied') && off('add-rule'))
+  const rulesShown = !(off('allowed') && off('denied') && off('add-rule'))
   return (
     <div className="card rows">
-      {perBot && online && <BotRow pick={pick} keeps="command rules" />}
+      {rulesShown && online && <BotRow pick={pick} keeps="command rules" />}
       <div className="row" hidden={off('permissions')}>
         <div className="text"><p className="label">Commands are approved on the composer.</p></div>
       </div>
-      {/* Mounted only while shown: it asks Hermes as it mounts. */}
-      {perBot && <CommandRules off={off} pick={pick} online={online} />}
+      {rulesShown && <CommandRules off={off} pick={pick} online={online} />}
     </div>
   )
 }
