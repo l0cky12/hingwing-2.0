@@ -2,7 +2,7 @@ import {
   APPROVAL_MODES, BOT_MARKS, BOT_TEMPLATES, BOT_TONES, EFFORTS, EXPORT_FORMATS, GROUP_NAME_MAX, GROUP_SIZE, isGroupId, isManagerName, isPetSlug, onThisComputer, PICK_MODES, PICTURE_MAX_BYTES, pictureDataUrlOf, PLAIN_CONTROLS, ROUTINE_ACTIONS, SCHEDULE_MAX, targetOf,
   type About, type AdmissionId, type AvatarTone, type Attachment, type AttachmentId, type BotDraft, type BotEdit, type BotId, type BotMark, type BotMemory, type Bots, type BranchId, type BusyMode, type ChatRef,
   type CheckpointId, type CommandRules, type CheckStep, type Command, type CommandOutcome, type Edited, type ControlAction, type GroupChat, type GroupDraft, type GroupId, type Groups, type Header, type HelperId, type Item, type Link, type ModelOption, type PetIdea, type PetPick, type PetSketchId,
-  type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
+  type Attention, type BotStatuses, type CatalogPlugin, type LibraryItemId, type LibraryRead, type OpenChat, type OpenTurn, type ProcessId, type PromptId, type PromptReply, type QueuedAction, type Quote, type Recording, type RelayDesk, type RequestId, type RequestReply,
   type PickMode, type RestoreScope, type ResultOf, type RoutineEdit, type RoutineId, type ScreenAsk, type ScreenUse, type ScreenView, type Server, type ServerId, type ServerSetup, type Session, type SessionId, type SettledTurn, type SetupFailure, type Sidebar, type SkillLibrary, type SlashCatalog, type RoutineRun, type Target, type RuleEdit, type TaskBoard, type TaskChat, type Timed, type TurnId, type Unstarted
 } from '@highwing/hermes/domain'
 import { isAppearance, type Appearance } from './appearance'
@@ -218,7 +218,7 @@ const isSoundsChange = (raw: unknown): raw is Partial<Sounds> =>
 
 export const SHORTCUT_IDS = [
   'palette', 'newChat', 'details', 'find', 'sheet', 'bot', 'previousBot', 'nextBot', 'cycleBot', 'cycleBotBack', 'back', 'forward', 'focusComposer',
-  'addSelection', 'newGroup', 'settings', 'apps', 'tasks', 'compactSidebar', 'send', 'dictate', 'zoomIn', 'zoomOut', 'zoomReset'
+  'addSelection', 'newGroup', 'settings', 'apps', 'tasks', 'needsYou', 'compactSidebar', 'send', 'dictate', 'zoomIn', 'zoomOut', 'zoomReset'
 ] as const
 export type ShortcutId = typeof SHORTCUT_IDS[number]
 /** `command` is Ctrl on Linux and Windows and Cmd on macOS. `ctrl` is Ctrl everywhere. `ctrlAlt` is Ctrl and Alt together. */
@@ -315,6 +315,8 @@ export interface AppTopics {
   readonly groupChat: GroupChat | null
   /** Per bot: whether it is working or waiting on the user, whether it holds a reply not yet seen, and whether it is muted. */
   readonly activity: BotStatuses
+  /** Every chat with a turn under way, in every listed bot, newest first. The `waiting` ones wait on the user. */
+  readonly attention: Attention
   /** The screen of the open chat's bot, or null while a group chat is open. */
   readonly screen: ScreenView | null
   /** The sudo password Hermes waits for to install a screen's programs, or null while it waits for none. It belongs to no chat. */
@@ -350,7 +352,7 @@ export interface AppTopics {
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, attention: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 

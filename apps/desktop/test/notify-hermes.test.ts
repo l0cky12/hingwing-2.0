@@ -150,7 +150,7 @@ describe('notifications from a Hermes on the scripted gateway', { timeout: 30_00
     await expect.poll(() => story?.sync.state).toBe('live')
     const turns = story!.history.length
     await hermes.run({ do: 'send', sessionId: STORY, text: TEXT })
-    await expect.poll(() => trayView(hermes.attention.get()).count).toBe(1)
+    await expect.poll(() => trayView(hermes.attention.get().chats).count).toBe(1)
     await hermes.run({ do: 'answer', sessionId: STORY, promptId: PROMPT, reply: { kind: 'choice', value: 'once' } })
     await expect.poll(() => story!.run.state === 'idle' && story!.history.length > turns).toBe(true)
     return opened

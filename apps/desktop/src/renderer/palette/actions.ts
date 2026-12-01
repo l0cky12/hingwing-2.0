@@ -1,5 +1,6 @@
 import { shownChat, type Bots, type Link, type OpenChat, type Session, type Sidebar, type Target } from '@highwing/hermes/domain'
 import type { ShortcutId, WindowCommand } from '../../ipc-contract'
+import type { AsideView } from '../aside'
 import { newChatIn } from '../new-chat'
 
 export interface Scene {
@@ -13,12 +14,17 @@ export interface Scene {
   readonly draftId: string
 }
 
+/** A view of the window to show, where an action sends no command to main. */
+export interface ShowView { readonly show: AsideView }
+
 export interface ActionRow {
   readonly id: string
   readonly label: string
   readonly keys: ShortcutId | null
-  readonly offer: (scene: Scene) => WindowCommand | null
+  readonly offer: (scene: Scene) => WindowCommand | ShowView | null
 }
+
+const view = (show: AsideView) => ({ settingsOpen }: Scene): ShowView | null => (settingsOpen ? null : { show })
 
 export const ACTIONS: readonly ActionRow[] = [
   { id: 'new-chat', label: 'New chat', keys: 'newChat', offer: ({ open, draftId }) => newChatIn(open, draftId) },
@@ -30,6 +36,8 @@ export const ACTIONS: readonly ActionRow[] = [
       return sessionId !== null && session?.run.state === 'running' && session.sync.state === 'live' ? { do: 'stop', sessionId } : null
     }
   },
+  { id: 'needs-you', label: 'Needs you', keys: 'needsYou', offer: view('needs-you') },
+  { id: 'tasks', label: 'Tasks', keys: 'tasks', offer: view('tasks') },
   { id: 'settings', label: 'Open Settings', keys: null, offer: ({ target, settingsOpen }) => (target === null || settingsOpen ? null : { do: 'editTarget' }) },
   { id: 'reconnect', label: 'Reconnect', keys: null, offer: ({ link }) => (link?.state === 'blocked' ? { do: 'reconnect', start: false } : null) },
   {

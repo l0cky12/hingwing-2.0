@@ -10,7 +10,7 @@ Every common action has a shortcut, and Ctrl+/ (Cmd+/ on a Mac) opens a "Keyboar
 - `keys-sheet` opens the sheet with Ctrl+/, holds every other shortcut while it is open, and closes on Escape with focus back.
 - `keys-group` opens New group chat with Ctrl+Shift+N, and Ctrl+N does nothing while that dialog is open.
 - `keys-settings` opens Settings with Ctrl+, and lists the shortcuts in sections on its Keyboard shortcuts page, which a search narrows.
-- `keys-tasks` opens the task board with Ctrl+Shift+T, and the sheet lists it under Windows.
+- `keys-tasks` opens the task board with Ctrl+Shift+T, and the sheet lists it under Windows. Ctrl+Shift+Y opens Needs you the same way, which [Needs you](./needs-you.md) drives.
 - `keys-zoom` zooms in and out by half a level and back to actual size.
 
 ## How to get to it (user POV)

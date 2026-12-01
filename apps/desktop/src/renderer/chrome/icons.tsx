@@ -23,7 +23,9 @@ const GLYPHS = {
   save: <><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></>,
   close: <path d="M18 6 6 18M6 6l12 12" />,
   zoomIn: <path d="M12 5v14M5 12h14" />,
-  zoomOut: <path d="M5 12h14" />
+  zoomOut: <path d="M5 12h14" />,
+  needsYou: <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" /></>,
+  tasks: <><rect width="5" height="16" x="3" y="4" rx="1" /><rect width="5" height="10" x="10" y="4" rx="1" /><rect width="4" height="13" x="17" y="4" rx="1" /></>
 } as const satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof GLYPHS

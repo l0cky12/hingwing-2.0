@@ -1,12 +1,14 @@
 import { shownChat, type Target } from '@highwing/hermes/domain'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type MouseEvent, type SetStateAction } from 'react'
 import type { WindowCommand } from '../../ipc-contract'
+import { showAside } from '../aside'
 import { Avatar } from '../bots/Avatar'
 import { agoOf } from '../chats/chat-list'
 import { landAt } from '../chat/landing'
 import { isShortcut, MAC, useShortcuts } from '../keys'
 import { chordOf, modalOpen, rowOf, type Shortcut } from '../shortcuts'
 import { run, useTopic } from '../store'
+import type { ShowView } from './actions'
 import { begin, NOT_SEARCHED, settle, type MessageSearch } from './messages'
 import { activeIn, comebackOf, paletteOf, step, termsOf, type PaletteItem, type PaletteView, type Row } from './palette-view'
 
@@ -81,7 +83,7 @@ interface SheetProps {
   readonly target: Target | null
   readonly settingsOpen: boolean
   readonly onClose: () => void
-  readonly onPick: (command: WindowCommand, query: string) => void
+  readonly onPick: (command: WindowCommand | ShowView, query: string) => void
 }
 
 function Sheet({ opened, target, settingsOpen, onClose, onPick }: SheetProps) {
@@ -201,8 +203,9 @@ export function Palette({ target, settingsOpen, opened, onOpened: setOpened }: P
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [shown, setOpened])
   // The sheet goes before main answers: Hermes can take a while to open a bot, and while the sheet is modal the chat a pick opens cannot take focus.
-  const pick = (back: Element | null, command: WindowCommand, query: string) => {
+  const pick = (back: Element | null, command: WindowCommand | ShowView, query: string) => {
     setOpened(null)
+    if ('show' in command) return showAside(command.show)
     void run(command).then(outcome => {
       const note = comebackOf(outcome)
       if (note !== null) setOpened(held => held ?? { back, query, note })

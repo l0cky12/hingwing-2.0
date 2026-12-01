@@ -112,6 +112,7 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   groups: onHermes(hermes => current(hermes.groups)),
   groupChat: onHermes(hermes => current(hermes.groupChat)),
   activity: onHermes(hermes => current(hermes.activity)),
+  attention: onHermes(hermes => current(hermes.attention)),
   screen: onHermes(hermes => current(hermes.screen)),
   screenAsk: onHermes(hermes => current(hermes.screenAsk)),
   screenUse: onHermes(hermes => current(hermes.screenUse)),

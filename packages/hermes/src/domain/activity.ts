@@ -10,22 +10,54 @@ export type ChatBusy = 'working' | 'waiting'
 export interface Busy { readonly bot: BotId; readonly busy: ChatBusy }
 export type BusyChats = ReadonlyMap<SessionId, Busy>
 
-/** A chat of any bot with a turn under way. Plain JSON. */
+/** A chat with a turn under way, in any bot. Plain JSON: it crosses IPC. */
 export interface ChatAttention {
   readonly chat: SessionId
-  /** null: a chat of the socket's own profile that no listed bot owns. */
+  /** null: a chat of the socket's own profile while no roster names its bot. */
   readonly bot: BotId | null
   readonly busy: ChatBusy
   /** Empty while neither Hermes's live list nor the attached chat names it. */
   readonly title: string
-  /** Epoch ms of the chat's last activity, as Hermes's live list gives it. null for a chat that list has not named. */
+  /** When Highwing saw the chat turn `busy`, in epoch ms. null: it was already so when Highwing first looked, so how long is not known. */
   readonly since: number | null
+  /** Highwing has the chat attached, so its session carries the approval or question to answer. */
+  readonly held: boolean
+}
+export type LiveChat = Omit<ChatAttention, 'since'>
+
+export interface Attention {
+  /** Newest first. A chat busy for an unknown time comes last. */
+  readonly chats: readonly ChatAttention[]
+  /** false: Hermes lists no live chats to this socket, so `chats` holds only the attached ones. */
+  readonly everyChat: boolean
+}
+export const NO_ATTENTION: Attention = { chats: [], everyChat: true }
+
+export const waitingIn = (attention: Attention): readonly ChatAttention[] => attention.chats.filter(chat => chat.busy === 'waiting')
+
+const newestFirst = (a: ChatAttention, b: ChatAttention): number => {
+  if (a.since === b.since) return a.chat < b.chat ? -1 : 1
+  if (a.since === null) return 1
+  return b.since === null ? -1 : b.since - a.since
 }
 
-export function sameAttention(a: readonly ChatAttention[], b: readonly ChatAttention[]): boolean {
-  return a.length === b.length && a.every((row, index) => {
-    const other = b[index]
-    return other !== undefined && row.chat === other.chat && row.bot === other.bot && row.busy === other.busy && row.title === other.title && row.since === other.since
+/**
+ * Times each live chat. A chat keeps its time while its `busy` stays the same, and one that changed takes `now`.
+ * `unseen` says a chat new to `before` was out of sight until now, so nobody saw it begin.
+ */
+export function timed(before: readonly ChatAttention[], live: readonly LiveChat[], now: number, unseen: (chat: LiveChat) => boolean): readonly ChatAttention[] {
+  const held = new Map(before.map(row => [row.chat, row]))
+  return live.map(row => {
+    const was = held.get(row.chat)
+    const since = was === undefined ? (unseen(row) ? null : now) : was.busy === row.busy ? was.since : now
+    return { ...row, since }
+  }).sort(newestFirst)
+}
+
+export function sameAttention(a: Attention, b: Attention): boolean {
+  return a.everyChat === b.everyChat && a.chats.length === b.chats.length && a.chats.every((one, at) => {
+    const other = b.chats[at]!
+    return one.chat === other.chat && one.bot === other.bot && one.busy === other.busy && one.title === other.title && one.since === other.since && one.held === other.held
   })
 }
 

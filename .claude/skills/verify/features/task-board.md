@@ -16,7 +16,7 @@ A card opens the chat working on it. Highwing reads the card's detail, takes the
 
 ## How to get to it (user POV)
 
-- Press Ctrl+Shift+T (Cmd+Shift+T on a Mac). The shortcut sheet (Ctrl+/) lists it under Windows as Tasks.
+- Press Ctrl+Shift+T (Cmd+Shift+T on a Mac), click Tasks at the foot of the sidebar, or pick Tasks in the command palette. The shortcut sheet (Ctrl+/) lists it under Windows as Tasks. [Needs you](./needs-you.md) drives the button.
 - Click a card to open its chat. Click Refresh to read the board again, and Close to leave.
 
 ## Driving it with highwing-verify

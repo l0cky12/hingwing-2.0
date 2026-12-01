@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { activityDesk, type Attached } from '../src/activity'
-import { faceOf, NOTHING_UNREAD, statusesOf, statusIn, unreadAfter, type BotStatuses, type Busy, type ChatBusy, type Unread, type UnreadChat } from '../src/domain/activity'
+import { faceOf, NOTHING_UNREAD, sameAttention, statusesOf, statusIn, timed, unreadAfter, waitingIn, type BotStatuses, type Busy, type ChatAttention, type ChatBusy, type LiveChat, type Unread, type UnreadChat } from '../src/domain/activity'
 import type { BotId } from '../src/domain/bots'
 import type { SessionId } from '../src/domain/session'
+import { METHOD_NOT_FOUND, RpcRefusal } from '../src/wire/link'
 
 const [ADA, SAM] = ['ada', 'sam'] as BotId[] as [BotId, BotId]
 const [ONE, TWO, THREE] = ['s1', 's2', 's3'] as SessionId[] as [SessionId, SessionId, SessionId]
@@ -71,23 +72,144 @@ describe('a bot named like an object property', () => {
   })
 })
 
-describe('activityDesk', () => {
-  const row = (id: SessionId, status: string, count: number, title = '', lastActive = 0) => ({
-    current: false, id, session_key: id, last_active: lastActive, started_at: 0, message_count: count, model: '', preview: '', title, status
+const live = (chat: SessionId, bot: BotId | null, state: ChatBusy, more: Partial<LiveChat> = {}): LiveChat => ({ chat, bot, busy: state, title: '', held: false, ...more })
+const SEEN = () => false
+const UNSEEN = () => true
+
+describe('timed', () => {
+  it('times a chat from when it was seen to turn busy, and leaves one first seen busy untimed', () => {
+    expect(timed([], [live(ONE, ADA, 'waiting')], 5_000, SEEN)).toEqual([{ ...live(ONE, ADA, 'waiting'), since: 5_000 }])
+    expect(timed([], [live(ONE, ADA, 'waiting')], 5_000, UNSEEN)).toEqual([{ ...live(ONE, ADA, 'waiting'), since: null }])
   })
-  const desk = (replies: (readonly ReturnType<typeof row>[])[], shown: ReadonlySet<SessionId> = NOTHING_SHOWN, attached: ReadonlyMap<SessionId, Attached> = new Map(), from: { readonly unread: Unread; readonly muted: readonly BotId[] } = { unread: NOTHING_UNREAD, muted: [] }) => {
+
+  it('keeps the time of a chat still in the same state, and times again one that went from working to waiting', () => {
+    const before = timed([], [live(ONE, ADA, 'working'), live(TWO, SAM, 'waiting')], 1_000, SEEN)
+    const after = timed(before, [live(ONE, ADA, 'waiting'), live(TWO, SAM, 'waiting', { title: 'Renamed' })], 9_000, UNSEEN)
+    expect(after.map(({ chat, since, title }) => [chat, since, title])).toEqual([[ONE, 9_000, ''], [TWO, 1_000, 'Renamed']])
+  })
+
+  it('lists the newest first, and a chat of unknown age last', () => {
+    const old = timed([], [live(TWO, SAM, 'waiting')], 1_000, SEEN)
+    const unknown = timed(old, [live(TWO, SAM, 'waiting'), live(ONE, ADA, 'waiting')], 2_000, UNSEEN)
+    const all = timed(unknown, [live(TWO, SAM, 'waiting'), live(ONE, ADA, 'waiting'), live(THREE, null, 'working')], 3_000, SEEN)
+    expect(all.map(row => row.chat)).toEqual([THREE, TWO, ONE])
+  })
+})
+
+describe('waitingIn and sameAttention', () => {
+  const rows: readonly ChatAttention[] = [{ ...live(ONE, ADA, 'working'), since: 2 }, { ...live(TWO, SAM, 'waiting'), since: 1 }]
+
+  it('counts only the chats that wait on the user', () => {
+    expect(waitingIn({ chats: rows, everyChat: true }).map(row => row.chat)).toEqual([TWO])
+  })
+
+  it('tells a list from one with a row, a title, a time or its reach changed', () => {
+    const one = { chats: rows, everyChat: true }
+    expect(sameAttention(one, { chats: rows.map(row => ({ ...row })), everyChat: true })).toBe(true)
+    expect(sameAttention(one, { chats: rows, everyChat: false })).toBe(false)
+    expect(sameAttention(one, { chats: rows.slice(1), everyChat: true })).toBe(false)
+    expect(sameAttention(one, { chats: [rows[0]!, { ...rows[1]!, title: 'Renamed' }], everyChat: true })).toBe(false)
+    expect(sameAttention(one, { chats: [rows[0]!, { ...rows[1]!, since: null }], everyChat: true })).toBe(false)
+    expect(sameAttention(one, { chats: [rows[0]!, { ...rows[1]!, held: true }], everyChat: true })).toBe(false)
+  })
+})
+
+describe('activityDesk', () => {
+  const row = (id: SessionId, status: string, count: number, title = '') => ({
+    current: false, id, session_key: id, last_active: 0, started_at: 0, message_count: count, model: '', preview: '', title, status
+  })
+  type Reply = readonly ReturnType<typeof row>[] | Error
+  const desk = (replies: Reply[], shown: ReadonlySet<SessionId> = NOTHING_SHOWN, attached: ReadonlyMap<SessionId, Attached> = new Map(), from: { readonly unread: Unread; readonly muted: readonly BotId[] } = { unread: NOTHING_UNREAD, muted: [] }, reach: 'host' | 'profile' = 'host') => {
     const kept: (readonly UnreadChat[])[] = []
     const keptUnread: Unread[] = []
     const keptMuted: (readonly BotId[])[] = []
     let changes = 0
-    const conn = { reach: 'host', as: () => ({ call: async () => ({ sessions: replies.shift() ?? [] }) }) } as unknown as Parameters<typeof activityDesk>[0]
+    const time = { now: 1_000 }
+    const call = async () => {
+      const reply = replies.shift() ?? []
+      if (reply instanceof Error) throw reply
+      return { sessions: reply }
+    }
+    const conn = { reach, as: () => ({ call }) } as unknown as Parameters<typeof activityDesk>[0]
     const made = activityDesk(conn, {
       unread: from.unread, keep: unread => (keptUnread.push(unread), kept.push(unread.chats)), muted: from.muted, keepMuted: bots => void keptMuted.push(bots),
-      local: () => ({ attached, shown }), changed: () => void changes++
+      local: () => ({ attached, shown }), now: () => time.now, changed: () => void changes++
     })
-    return { made, kept, keptUnread, keptMuted, changes: () => changes }
+    return { made, kept, keptUnread, keptMuted, time, changes: () => changes }
   }
   const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+  const listed = (made: { readonly attention: { readonly chats: readonly ChatAttention[] } }) => made.attention.chats.map(({ chat, bot, busy: state, title, since, held }) => [chat, bot, state, title, since, held])
+
+  it('lists every busy chat of every bot with its title, and times one it saw begin', async () => {
+    const { made, time } = desk([[row(ONE, 'waiting', 2, 'Deploy')], [row(TWO, 'idle', 2, 'Notes')], [row(ONE, 'waiting', 2, 'Deploy')], [row(TWO, 'working', 3, 'Notes')]])
+    made.roster([ADA, SAM])
+    await settle()
+    expect(listed(made), 'already waiting at the first look, so of unknown age').toEqual([[ONE, ADA, 'waiting', 'Deploy', null, false]])
+    expect(made.attention.everyChat).toBe(true)
+    time.now = 7_000
+    made.poll()
+    await settle()
+    expect(listed(made)).toEqual([[TWO, SAM, 'working', 'Notes', 7_000, false], [ONE, ADA, 'waiting', 'Deploy', null, false]])
+  })
+
+  it('lists an attached chat as held, by what its session says and under its own title', async () => {
+    const attached = new Map<SessionId, Attached>([[ONE, { bot: ADA, busy: null, title: 'Mine' }]])
+    const { made, time } = desk([[row(ONE, 'working', 2, 'Stale')], [row(ONE, 'working', 2, 'Stale')]], NOTHING_SHOWN, attached)
+    made.roster([ADA])
+    await settle()
+    expect(listed(made), 'idle to its session, whatever the list said').toEqual([])
+    attached.set(ONE, { bot: ADA, busy: 'waiting', title: 'Mine' })
+    time.now = 4_000
+    made.update()
+    expect(listed(made)).toEqual([[ONE, ADA, 'waiting', 'Mine', 4_000, true]])
+    attached.set(ONE, { bot: ADA, busy: 'waiting', title: '' })
+    made.poll()
+    await settle()
+    expect(listed(made), 'a session with no title yet takes the listed one').toEqual([[ONE, ADA, 'waiting', 'Stale', 4_000, true]])
+  })
+
+  it('lists an attached busy chat no bot owns, and lets an attached chat say it is idle or name itself', async () => {
+    const attached = new Map<SessionId, Attached>([
+      [ONE, { bot: undefined, busy: 'waiting', title: 'Own profile' }],
+      [TWO, { bot: ADA, busy: null, title: '' }],
+      [THREE, { bot: ADA, busy: 'waiting', title: 'Renamed' }]
+    ])
+    const { made } = desk([[row(TWO, 'waiting', 2, 'Stale'), row(THREE, 'waiting', 2, 'Old')]], NOTHING_SHOWN, attached)
+    made.roster([ADA])
+    await settle()
+    expect(listed(made)).toEqual([[ONE, null, 'waiting', 'Own profile', null, true], [THREE, ADA, 'waiting', 'Renamed', null, true]])
+    expect(made.statuses).toEqual({ ada: { busy: 'waiting', unread: false, muted: false } })
+  })
+
+  it('says a Hermes that lists no live chats shows only the attached ones, with no bot when no roster names one', async () => {
+    const unknownMethod = new RpcRefusal(METHOD_NOT_FOUND, null, 'Method not found')
+    const attached = new Map<SessionId, Attached>([[ONE, { bot: undefined, busy: 'waiting', title: 'Old' }]])
+    const { made, changes } = desk([unknownMethod], NOTHING_SHOWN, attached)
+    made.update()
+    expect(listed(made), 'attached while already waiting').toEqual([[ONE, null, 'waiting', 'Old', null, true]])
+    expect(made.statuses, 'no bot to mark').toEqual({})
+    made.roster([ADA])
+    await settle()
+    expect(made.attention.everyChat).toBe(false)
+    expect(changes()).toBe(2)
+  })
+
+  it('says a socket bound to one profile shows only the attached chats', () => {
+    const { made } = desk([], NOTHING_SHOWN, new Map(), { unread: NOTHING_UNREAD, muted: [] }, 'profile')
+    made.update()
+    expect(made.attention).toEqual({ chats: [], everyChat: false })
+  })
+
+  it('tells nobody when a sweep finds the same chats', async () => {
+    const { made, changes } = desk([[row(ONE, 'waiting', 2, 'Deploy')], [row(ONE, 'waiting', 2, 'Deploy')]])
+    made.roster([ADA])
+    await settle()
+    const before = made.attention
+    made.poll()
+    await settle()
+    expect(made.attention).toBe(before)
+    expect(changes()).toBe(1)
+  })
 
   it('marks a chat unread when a turn started and ended between two sweeps', async () => {
     const { made, kept } = desk([[row(ONE, 'idle', 2)], [row(ONE, 'idle', 4)]])
@@ -171,32 +293,6 @@ describe('activityDesk', () => {
     expect(keptMuted).toEqual([[ADA]])
     made.mute(ADA, false)
     expect(made.statuses).toEqual({ ada: { busy: 'waiting', unread: true, muted: false } })
-  })
-
-  it('lists every busy chat of every bot newest first, with the title and time of Hermes\'s live list', async () => {
-    const { made } = desk([[row(ONE, 'waiting', 2, 'Deploy', 1_800_000_000.5), row(TWO, 'idle', 3, 'Done')], [row(THREE, 'working', 1, 'Draft', 1_800_000_100)]])
-    made.roster([ADA, SAM])
-    await settle()
-    await settle()
-    expect(made.attention).toEqual([
-      { chat: THREE, bot: SAM, busy: 'working', title: 'Draft', since: 1_800_000_100_000 },
-      { chat: ONE, bot: ADA, busy: 'waiting', title: 'Deploy', since: 1_800_000_000_500 }
-    ])
-  })
-
-  it('lists an attached busy chat no bot owns, and lets an attached chat say it is idle or name itself', async () => {
-    const attached = new Map<SessionId, Attached>([
-      [ONE, { bot: undefined, busy: 'waiting', title: 'Own profile' }],
-      [TWO, { bot: ADA, busy: null, title: '' }],
-      [THREE, { bot: ADA, busy: 'waiting', title: 'Renamed' }]
-    ])
-    const { made } = desk([[row(TWO, 'waiting', 2, 'Stale'), row(THREE, 'waiting', 2, 'Old', 5)]], NOTHING_SHOWN, attached)
-    made.roster([ADA])
-    await settle()
-    expect(made.attention).toEqual([
-      { chat: THREE, bot: ADA, busy: 'waiting', title: 'Renamed', since: 5_000 },
-      { chat: ONE, bot: null, busy: 'waiting', title: 'Own profile', since: null }
-    ])
   })
 
   it('drops the unread chats, the mark and the mute of a bot that left', async () => {

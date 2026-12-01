@@ -33,10 +33,11 @@ function addSelectionToComposer() {
 interface ShortcutsProps {
   readonly onSheet: () => void
   readonly onTasks: () => void
+  readonly onNeedsYou: () => void
 }
 
 /** Every window shortcut that needs no component of its own, from one listener. */
-export function Shortcuts({ onSheet, onTasks }: ShortcutsProps) {
+export function Shortcuts({ onSheet, onTasks, onNeedsYou }: ShortcutsProps) {
   const bots = useTopic('bots')
   const open = useTopic('open')
   const visits = useRef(NO_VISITS)
@@ -78,11 +79,12 @@ export function Shortcuts({ onSheet, onTasks }: ShortcutsProps) {
         case 'zoomReset': return window.highwing.zoom('reset')
         case 'sheet': return event.repeat ? undefined : onSheet()
         case 'tasks': return event.repeat ? undefined : onTasks()
+        case 'needsYou': return event.repeat ? undefined : onNeedsYou()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [bots, open, onSheet, onTasks])
+  }, [bots, open, onSheet, onTasks, onNeedsYou])
 
   return null
 }
