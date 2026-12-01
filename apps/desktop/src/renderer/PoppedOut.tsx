@@ -7,9 +7,28 @@ import { Chat } from './chat/Chat'
 import { TypesetMath } from './chat/text'
 import { accentTone, toneOfBot } from './chrome/accent'
 import { Banner, ChatBar, useChatName } from './chrome/Chrome'
-import { Epoch, useTopic } from './store'
+import { Icon } from './chrome/icons'
+import { heldDraft, slotOf } from './composer/drafts'
+import { Epoch, run, useTopic } from './store'
 
-function PoppedScreen({ chat, accent, target }: { readonly chat: Shown; readonly accent: Accent; readonly target: Target | null }) {
+function WindowButtons({ chat, shown }: { readonly chat: PoppedChat; readonly shown: Shown }) {
+  const onTop = useTopic('onTop')
+  const pressed = onTop?.chats.includes(chat.sessionId) === true
+  return (
+    <>
+      {onTop?.able === true && (
+        <button type="button" className="pop-out" aria-label="Keep on top" title="Keep on top" aria-pressed={pressed} onClick={() => void run({ do: 'keepOnTop', sessionId: chat.sessionId, on: !pressed })}>
+          <Icon name="pin" />
+        </button>
+      )}
+      <button type="button" className="pop-out" aria-label="Open in main window" title="Open in main window" onClick={() => void run({ do: 'backToMain', ...chat, draft: heldDraft(slotOf(shown)) })}>
+        <Icon name="popIn" />
+      </button>
+    </>
+  )
+}
+
+function PoppedScreen({ popped, chat, accent, target }: { readonly popped: PoppedChat; readonly chat: Shown; readonly accent: Accent; readonly target: Target | null }) {
   const bar = useRef<HTMLElement>(null)
   const link = useTopic('link')
   const { name } = useChatName(chat)
@@ -22,7 +41,7 @@ function PoppedScreen({ chat, accent, target }: { readonly chat: Shown; readonly
     <div className="window" data-popped>
       <div className="screen">
         <div className="top">
-          <ChatBar bar={bar} shown={chat} group={null} target={target} />
+          <ChatBar bar={bar} shown={chat} group={null} target={target}><WindowButtons chat={popped} shown={chat} /></ChatBar>
           {link !== undefined && <Banner link={link} target={target} />}
         </div>
         <Chat chat={chat} main={null} />
@@ -46,7 +65,7 @@ export function PoppedOut({ chat }: { readonly chat: PoppedChat }) {
   return (
     <TypesetMath value={appearance.math}>
       <Epoch value={epochOf(setup)}>
-        <PoppedScreen key={epochOf(setup)} chat={shown} accent={accent} target={target} />
+        <PoppedScreen key={epochOf(setup)} popped={chat} chat={shown} accent={accent} target={target} />
       </Epoch>
     </TypesetMath>
   )

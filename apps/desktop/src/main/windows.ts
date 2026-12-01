@@ -6,6 +6,7 @@ import { attachContextMenu, type ShowMenu } from './context-menu'
 import type { Opener } from './files'
 import { INLINE_SCHEME } from './inline-page'
 import type { PreviewPane } from './preview'
+import type { Place, WindowPlaces } from './window-places'
 
 const INDEX_HTML = join(import.meta.dirname, '../renderer/index.html')
 const DEV_URL = process.env.ELECTRON_RENDERER_URL
@@ -31,15 +32,21 @@ const paper = () => APP_CSS_PAPER[nativeTheme.shouldUseDarkColors ? 'dark' : 'li
 
 const CHAT_SIZE = { width: 760, height: DESIGN_SIZE.height } as const
 
-function appWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, size: { readonly width: number; readonly height: number }): BrowserWindow {
+/** `place`: where the window opens, or null for `size` where the window system puts it. */
+function appWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, size: { readonly width: number; readonly height: number }, place: Place | null, onTop = false): BrowserWindow {
   const window = new BrowserWindow({
-    ...size, useContentSize: true,
+    ...(place === null ? { ...size, useContentSize: true } : place.box), show: place?.maximized !== true, alwaysOnTop: onTop,
     title: 'Highwing', backgroundColor: paper(),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true }
   })
-  // Hidden rather than removed, so the default menu's keys such as Ctrl+Q still work. The window was sized with the bar, so its content is put back to its size.
+  // Hidden rather than removed, so the default menu's keys such as Ctrl+Q still work. The window was sized with the bar, so it is put back to its size.
   window.setMenuBarVisibility(false)
-  window.setContentSize(size.width, size.height)
+  if (place === null) window.setContentSize(size.width, size.height)
+  else window.setBounds(place.box)
+  if (place?.maximized === true) {
+    window.maximize()
+    window.show()
+  }
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (isWebLink(url)) void opener.browse(url)
     return { action: 'deny' }
@@ -63,16 +70,18 @@ function load(window: BrowserWindow, query: Record<string, string>): void {
   } else void window.loadFile(INDEX_HTML, { query })
 }
 
-export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPane, 'attach'>, show: ShowMenu): BrowserWindow {
-  const window = appWindow(opener, show, DESIGN_SIZE)
+export function openWindow(opener: Pick<Opener, 'browse'>, pane: Pick<PreviewPane, 'attach'>, show: ShowMenu, places: WindowPlaces): BrowserWindow {
+  const window = appWindow(opener, show, DESIGN_SIZE, places.placeFor('main'))
+  places.follow(window, 'main')
   pane.attach(window)
   load(window, {})
   return window
 }
 
 /** The preview pane stays with the main window, so a chat's own window draws none. */
-export function openChatWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, chat: PoppedChat): BrowserWindow {
-  const window = appWindow(opener, show, CHAT_SIZE)
+export function openChatWindow(opener: Pick<Opener, 'browse'>, show: ShowMenu, places: WindowPlaces, chat: PoppedChat, onTop: boolean): BrowserWindow {
+  const window = appWindow(opener, show, CHAT_SIZE, places.placeFor('chat'), onTop)
+  places.follow(window, 'chat')
   load(window, poppedQuery(chat))
   return window
 }

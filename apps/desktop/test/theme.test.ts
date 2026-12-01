@@ -154,7 +154,7 @@ describe('the window behind the page', () => {
 
   it("is the page's paper in the palette the desktop asks for, and follows each switch until the window closes", () => {
     electron.dark = true
-    openWindow({ browse: async () => {} }, { attach: () => {} }, () => {})
+    openWindow({ browse: async () => {} }, { attach: () => {} }, () => {}, { placeFor: () => null, follow: () => {} })
     const window = electron.windows.at(-1)!
     expect(window.background).toBe(paperOf(true))
     flip(false)

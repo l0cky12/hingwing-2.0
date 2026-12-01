@@ -1,4 +1,4 @@
-import { shownChat, type AvatarTone, type Shown, type ShownGroup, type Target } from '@highwing/hermes/domain'
+import { shownChat, type AvatarTone, type SessionId, type Shown, type ShownGroup, type Target } from '@highwing/hermes/domain'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { appearanceStyle, type Appearance } from '../appearance'
 import { introInFront } from '../intro'
@@ -34,6 +34,7 @@ import { Settings } from './setup/Settings'
 import { Intro } from './setup/Intro'
 import { FirstRun, Saved } from './setup/Setup'
 import { Epoch, run, useTopic } from './store'
+import { takeDraft } from './composer/drafts'
 
 const NO_CHAT = async () => ({ ok: false, refusal: { kind: 'rejected', message: 'There is no chat to send to.' } }) as const
 
@@ -46,6 +47,28 @@ function samePaneOnFirstMessage(shown: Shown | ShownGroup): string {
     case 'run': return `run:${shown.sessionId}`
     case 'group': return `group:${shown.group}`
   }
+}
+
+/** Takes each chat a window of its own gives back: its draft at once, and the focus into the message box once the chat shows. */
+function Handoffs(): null {
+  const handoff = useTopic('handoff')
+  const open = useTopic('open')
+  const seen = useRef<number | null>(null)
+  const focusFor = useRef<SessionId | null>(null)
+  useEffect(() => {
+    if (handoff === undefined) return
+    if (seen.current !== null && handoff !== null && handoff.count > seen.current) {
+      takeDraft(handoff.draft)
+      focusFor.current = handoff.sessionId
+    }
+    seen.current = handoff?.count ?? 0
+  }, [handoff])
+  useEffect(() => {
+    if (focusFor.current === null || shownChat(open)?.sessionId !== focusFor.current) return
+    focusFor.current = null
+    composerBox()?.focus()
+  }, [open, handoff])
+  return null
 }
 
 function OpenPane() {
@@ -294,6 +317,7 @@ export function App() {
       {(setup.at === 'pinned' || live !== null) && (
         <Epoch value={epochOf(setup)}>
           <ChatWindow key={epochOf(setup)} hidden={screen.show === 'saved' || cover} settings={screen.show === 'settings' ? screen.setup : null} target={live?.target ?? null} mode={mode} theme={theme} accent={accent} width={width} onSearch={search} />
+          <Handoffs key={epochOf(setup)} />
           {/* Outside the window a new connection remounts, so a pick main refused for the old one comes back over the new one. */}
           {screen.show !== 'saved' && !cover && <Palette target={live?.target ?? null} settingsOpen={screen.show === 'settings'} opened={palette} onOpened={setPalette} />}
         </Epoch>

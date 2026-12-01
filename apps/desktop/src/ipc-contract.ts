@@ -285,8 +285,15 @@ export const isLibraryCommand = (command: AppCommand): command is LibraryCommand
 export interface PoppedChat { readonly sessionId: SessionId; readonly bot: BotId | null }
 /** Opens the chat in its own window, or brings forward the window it already has. */
 export type PopOutCommand = { readonly do: 'popOut' } & PoppedChat
+export type KeepOnTopCommand = { readonly do: 'keepOnTop'; readonly sessionId: SessionId; readonly on: boolean }
+/** Shows the chat in the main window with the draft its own window held, and closes its own window. `draft.key` is the chat's. */
+export type BackToMainCommand = { readonly do: 'backToMain'; readonly draft: Draft } & PoppedChat
+/** `able`: whether the window system lets an app keep a window in front. `chats`: the chats whose windows it keeps there. */
+export interface OnTop { readonly able: boolean; readonly chats: readonly SessionId[] }
+/** A chat a window of its own gave back to the main window. `count` goes up with each, so the main window takes only new ones. */
+export interface Handoff { readonly count: number; readonly sessionId: SessionId; readonly draft: Draft }
 
-export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
+export type AppCommand = Command | SetupCommand | PreviewCommand | PopOutCommand | KeepOnTopCommand | BackToMainCommand | ModeCommand | ThemeCommand | AccentCommand | SidebarWidthCommand | SendKeyCommand | ShowWorkCommand | SpellCheckCommand | FollowScreenCommand | UpdateCheckCommand | CheckUpdateCommand | InstallUpdateCommand | SnoozeCommand | NoticeCommand | SoundsCommand | KeyBindingsCommand | OnCloseCommand | AppearanceCommand | IntroCommand | PluginCatalogCommand | LinkPreviewCommand | LinkPreviewsCommand | LibraryCommand
 export type WindowCommand = Exclude<AppCommand, { readonly do: 'setBotPicture' | 'refreshBots' | 'readMade' }>
 export type HubResult<C extends AppCommand> = C extends Command ? ResultOf<C> : void
 export type AppResult<C extends AppCommand> =
@@ -296,7 +303,7 @@ export type AppResult<C extends AppCommand> =
   : C extends { do: 'readLibrary' } ? LibraryRead
   : HubResult<C>
 
-/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance` and `intro`, which belong to the window. */
+/** Every topic and what it carries. Each has one value per connection, except `preview`, `mode`, `theme`, `accent`, `sidebarWidth`, `sendKey`, `showWork`, `spellCheck`, `linkPreviews`, `followScreen`, `update`, `snoozes`, `notices`, `sounds`, `toasts`, `cue`, `keyBindings`, `onClose`, `appearance`, `intro`, `onTop` and `handoff`, which belong to the window. */
 export interface AppTopics {
   readonly setup: Setup
   readonly servers: ServerBook
@@ -347,10 +354,13 @@ export interface AppTopics {
   readonly onClose: OnClose
   readonly appearance: Appearance
   readonly intro: Intro
+  readonly onTop: OnTop
+  /** The newest chat given back to the main window, or null before any. */
+  readonly handoff: Handoff | null
 }
 export type AppTopic = keyof AppTopics
 
-const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true }
+const APP_TOPICS: { readonly [T in AppTopic]: true } = { setup: true, servers: true, link: true, about: true, sidebar: true, slash: true, bots: true, open: true, relay: true, groups: true, groupChat: true, routines: true, activity: true, screen: true, screenAsk: true, screenUse: true, skills: true, preview: true, mode: true, theme: true, accent: true, sidebarWidth: true, sendKey: true, showWork: true, spellCheck: true, linkPreviews: true, followScreen: true, update: true, snoozes: true, notices: true, sounds: true, toasts: true, cue: true, keyBindings: true, onClose: true, appearance: true, intro: true, onTop: true, handoff: true }
 
 export const isAppTopic = (raw: unknown): raw is AppTopic => typeof raw === 'string' && Object.hasOwn(APP_TOPICS, raw)
 
@@ -1126,6 +1136,16 @@ export const validators: Validators = {
     const sessionId = sessionIdOf(raw)
     const bot = raw.bot === null ? null : botIdOf(raw.bot)
     return sessionId && (raw.bot === null || bot !== null) ? { do: 'popOut', sessionId, bot } : null
+  },
+  keepOnTop: raw => {
+    const sessionId = sessionIdOf(raw)
+    return sessionId && typeof raw.on === 'boolean' ? { do: 'keepOnTop', sessionId, on: raw.on } : null
+  },
+  backToMain: raw => {
+    const sessionId = sessionIdOf(raw)
+    const bot = raw.bot === null ? null : botIdOf(raw.bot)
+    const draft = parseDraft(raw.draft)
+    return sessionId && (raw.bot === null || bot !== null) && draft?.key === `chat:${sessionId}` ? { do: 'backToMain', sessionId, bot, draft } : null
   },
   linkPreview: raw => (webPage(raw.url) && raw.url.length <= LINK_URL_MAX ? { do: 'linkPreview', url: raw.url } : null),
   examples: () => ({ do: 'examples' }),

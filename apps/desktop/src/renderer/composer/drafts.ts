@@ -99,6 +99,15 @@ function plant(draft: Draft) {
   if (!drafts.has(draft.key) && !typed.has(draft.key)) keep(draft, 'soon')
 }
 
+/** Everything the slot holds now, typed but not yet saved included. */
+export const heldDraft = (slot: NonNullable<DraftSlot>): Draft => ({ ...slot, ...heldOf(slot) })
+
+/** Puts a draft another window held in its slot here, over what this window had there. */
+export function takeDraft(draft: Draft) {
+  keep(draft, 'now')
+  changed()
+}
+
 export const writeDraft = (slot: DraftSlot, text: string) => put(slot, { text }, 'soon')
 
 export const attachTo = (slot: DraftSlot, attachments: readonly Attachment[]) => {

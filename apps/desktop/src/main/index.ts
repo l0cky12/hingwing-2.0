@@ -1,7 +1,7 @@
 import { checkTarget, gatewaysByUrl, liveRoute, openHermes, pickedRoute, remoteRoute, sshRead, timeWay, type Dialer, type Hermes, type Route } from '@highwing/hermes'
 import { byKind, type BotId, type GatewayUrl, type ServerId, type Servers, type SshHost, type Target } from '@highwing/hermes/domain'
 import { fixtureDownload, fixtureLatency, fixtureCall, fixtureTranscribe, loadFixture, maskedFrame, recordingDialer, scriptedDialer } from '@highwing/hermes/testing'
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, session, shell, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, screen, session, shell, type OpenDialogOptions } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -39,6 +39,7 @@ import { keyringSeal, signInStore, UNSEALED } from './sign-ins'
 import { unreadStore, UNREAD_DIR } from './unread'
 import { installUpdates } from './self-update'
 import { grantsPermission, isAppUrl, openChatWindow, openWindow } from './windows'
+import { canPlaceWindows, CHATS_ON_TOP, WINDOW_PLACES, windowPlaces } from './window-places'
 import { RELEASE_FEED, updateChecker } from './updates'
 import { isLoopbackPage } from './web-get'
 import { isWebPage } from '../ipc-contract'
@@ -161,6 +162,9 @@ app.whenReady().then(async () => {
   const intro = await ownIntro(settingsDir)
   const onClose = await preferenceStore(settingsDir, ON_CLOSE)
   const appearance = await preferenceStore(settingsDir, APPEARANCE)
+  const placesKept = await preferenceStore(settingsDir, WINDOW_PLACES)
+  const onTopKept = await preferenceStore(settingsDir, CHATS_ON_TOP)
+  const places = windowPlaces(placesKept, () => ({ all: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() }))
   nativeTheme.themeSource = theme.get()
   theme.subscribe(source => (nativeTheme.themeSource = source))
   session.defaultSession.setSpellCheckerEnabled(spellCheck.get())
@@ -215,7 +219,7 @@ app.whenReady().then(async () => {
   const chatCovered = feed(false)
   const recordCue = HIGHWING_NOTIFY_LOG ? recordingCue(HIGHWING_NOTIFY_LOG) : null
   const menus = HIGHWING_MENU_LOG ? recordingMenus(HIGHWING_MENU_LOG, HIGHWING_MENU_PICK) : desktopMenus(Menu)
-  const chats = chatWindows(chat => openChatWindow(opener, menus, chat))
+  const chats = chatWindows((chat, onTop) => openChatWindow(opener, menus, places, chat, onTop), onTopKept, canPlaceWindows(process.platform, app.commandLine.getSwitchValue('ozone-platform')), raise)
   const served = serveWindows(
     owner, ipcMain, isAppUrl, opener, images, drafts, pane, { pick: (bot, live) => pickPicture(pictureDeps, bot, live), choose: () => choosePicture(pictureDeps) },
     { store: attachments, sources }, saver, ownLibrary({ owner, pane, saver }), { mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, followScreen, updateCheck, snoozes, notices, sounds, keyBindings, onClose, appearance }, intro,
@@ -239,7 +243,7 @@ app.whenReady().then(async () => {
       recordCue?.(cue)
     }
   })
-  const window = openWindow(opener, pane, menus)
+  const window = openWindow(opener, pane, menus, places)
   main = window
   window.once('closed', chats.closeAll)
   const stopChats = closeOnNewConnection(owner.setup, chats)
@@ -248,7 +252,7 @@ app.whenReady().then(async () => {
   const stopLinks = links.serve(owner, intro.intro, raise)
   const stopRefresh = refreshBotsOnFocus(app, owner)
   let closed: Promise<void> | null = null
-  const close = () => (closed ??= (installer?.holdForQuit(), stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled()]).then(() => {})))
+  const close = () => (closed ??= (installer?.holdForQuit(), stopChats(), chats.closeAll(), served.dispose(), stopScreen(), stopNotices(), stopLinks(), stopRefresh(), stopTray(), checker.dispose(), Promise.all([owner.close(), drafts.settled(), unread.settled(), mode.settled(), theme.settled(), accent.settled(), sidebarWidth.settled(), sendKey.settled(), showWork.settled(), spellCheck.settled(), linkPreviews.settled(), followScreen.settled(), updateCheck.settled(), snoozes.settled(), notices.settled(), sounds.settled(), keyBindings.settled(), onClose.settled(), appearance.settled(), intro.settled(), probes.settled(), lastBots.settled(), mutedBots.settled(), placesKept.settled(), onTopKept.settled()]).then(() => {})))
   app.on('window-all-closed', () => void close().finally(() => app.quit()))
   // A quit from the menu or the session never emits window-all-closed, and a check or an attach still running would outlive the app.
   // Electron does not wait for a will-quit listener, so the quit is held until a draft or a preference still being written is on disk.

@@ -20,6 +20,7 @@ function fakeWindow(chat: PoppedChat) {
     restore: () => { said.push('restore'); minimized = false },
     show: () => void said.push('show'),
     focus: () => { said.push('focus'); focused = true },
+    setAlwaysOnTop: flag => void said.push(flag ? 'on top' : 'among others'),
     close: () => { said.push('close'); destroyed = true; closed?.() },
     once: (_event, listener) => (closed = listener)
   }
@@ -31,14 +32,16 @@ function fakeWindow(chat: PoppedChat) {
   }
 }
 
-function registry() {
-  const built: ReturnType<typeof fakeWindow>[] = []
-  const windows = chatWindows(chat => {
-    const made = fakeWindow(chat)
+function registry({ able = true, kept = [] as readonly SessionId[] } = {}) {
+  const built: (ReturnType<typeof fakeWindow> & { readonly onTop: boolean })[] = []
+  const onTop = feed(kept)
+  let raised = 0
+  const windows = chatWindows((chat, top) => {
+    const made = { ...fakeWindow(chat), onTop: top }
     built.push(made)
     return made.window
-  })
-  return { windows, built }
+  }, onTop, able, () => void raised++)
+  return { windows, built, kept: onTop, raised: () => raised }
 }
 
 describe('chatWindows', () => {
@@ -81,6 +84,53 @@ describe('chatWindows', () => {
     expect(built.map(made => made.said)).toEqual([['close'], ['close']])
     windows.open(STORY)
     expect(built).toHaveLength(3)
+  })
+})
+
+describe('a chat window kept on top', () => {
+  it('stays in front, is kept by chat, and opens in front next time', () => {
+    const { windows, built, kept } = registry()
+    windows.open(STORY)
+    expect(built[0]!.onTop).toBe(false)
+    windows.keepOnTop(STORY.sessionId, true)
+    expect(built[0]!.said).toEqual(['on top'])
+    expect(kept.get()).toEqual([STORY.sessionId])
+    expect(windows.onTop.get()).toEqual({ able: true, chats: [STORY.sessionId] })
+    built[0]!.closeByUser()
+    windows.open(STORY)
+    windows.open(PLAN)
+    expect(built.map(made => made.onTop)).toEqual([false, true, false])
+  })
+
+  it('goes back among the other windows when let go, and is no longer kept', () => {
+    const { windows, built, kept } = registry({ kept: [STORY.sessionId, PLAN.sessionId] })
+    windows.open(STORY)
+    windows.keepOnTop(STORY.sessionId, false)
+    expect(built[0]!.said).toEqual(['among others'])
+    expect(kept.get()).toEqual([PLAN.sessionId])
+  })
+
+  it('is never asked for where the window system keeps no window in front', () => {
+    const { windows, built, kept } = registry({ able: false, kept: [STORY.sessionId] })
+    windows.open(STORY)
+    windows.keepOnTop(PLAN.sessionId, true)
+    expect(built[0]!.onTop).toBe(false)
+    expect(kept.get()).toEqual([STORY.sessionId])
+    expect(windows.onTop.get().able).toBe(false)
+  })
+})
+
+describe('a chat sent back to the main window', () => {
+  it('hands its draft to the main window, raises it, and closes its own window', () => {
+    const { windows, built, raised } = registry()
+    windows.open(STORY)
+    windows.open(PLAN)
+    const draft = { key: `chat:${STORY.sessionId}`, bot: STORY.bot, text: 'half a thought', attachments: [], quote: null } as const
+    windows.handOff(STORY.sessionId, draft)
+    windows.handOff(STORY.sessionId, draft)
+    expect(windows.handoff.get()).toEqual({ count: 2, sessionId: STORY.sessionId, draft })
+    expect(raised()).toBe(2)
+    expect(built.map(made => made.said)).toEqual([['close'], []])
   })
 })
 

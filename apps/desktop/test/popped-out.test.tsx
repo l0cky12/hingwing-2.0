@@ -45,4 +45,23 @@ describe('a chat in its own window', () => {
     expect(html, "the main window's bot's screen is not this chat's").not.toContain('computer-card')
     expect(html).not.toMatch(/<nav|aria-label="New chat"|aria-label="Open in new window"/)
   })
+
+  const BASE = { setup: { at: 'pinned' }, accent: 'bot', appearance: DEFAULT_APPEARANCE, open: OTHER, bots: listed(fact('rae', 'Rae')), 'session:story': STORY }
+  const shown = (onTop: unknown) => {
+    topics.values = { ...BASE, onTop }
+    return renderToStaticMarkup(<PoppedOut chat={{ sessionId: 'story' as SessionId, bot: 'rae' as BotId }} />)
+  }
+
+  it('has Keep on top, pressed while this chat is kept on top, and Open in main window', () => {
+    expect(shown({ able: true, chats: [] })).toMatch(/aria-label="Keep on top"[^>]*aria-pressed="false"/)
+    expect(shown({ able: true, chats: ['story'] })).toMatch(/aria-label="Keep on top"[^>]*aria-pressed="true"/)
+    expect(shown({ able: true, chats: ['other'] })).toMatch(/aria-label="Keep on top"[^>]*aria-pressed="false"/)
+    expect(shown({ able: true, chats: [] })).toContain('aria-label="Open in main window"')
+  })
+
+  it('hides Keep on top where the window system keeps no window in front, and keeps Open in main window', () => {
+    const html = shown({ able: false, chats: ['story'] })
+    expect(html).not.toContain('Keep on top')
+    expect(html).toContain('aria-label="Open in main window"')
+  })
 })

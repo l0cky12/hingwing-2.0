@@ -1,6 +1,8 @@
 import type { Feed } from '@highwing/hermes'
 import type { SessionId } from '@highwing/hermes/domain'
-import { epochOf, type PoppedChat, type Setup } from '../ipc-contract'
+import { epochOf, type Draft, type Handoff, type OnTop, type PoppedChat, type Setup } from '../ipc-contract'
+import { feed } from './connection'
+import type { PreferenceStore } from './preferences'
 
 export interface RaisableWindow {
   isDestroyed(): boolean
@@ -12,6 +14,7 @@ export interface RaisableWindow {
 
 export interface ChatWindow extends RaisableWindow {
   isFocused(): boolean
+  setAlwaysOnTop(flag: boolean): void
   close(): void
   once(event: 'closed', listener: () => void): unknown
 }
@@ -29,16 +32,33 @@ export interface ChatWindows {
   /** The chat whose window has focus. null: none has. */
   focused(): SessionId | null
   closeAll(): void
+  /** Which chats' windows stay in front of every other window, kept across launches. */
+  readonly onTop: Feed<OnTop>
+  keepOnTop(sessionId: SessionId, on: boolean): void
+  /** Tells the main window to take the chat's draft, brings the main window forward, and closes the chat's own window. */
+  handOff(sessionId: SessionId, draft: Draft): void
+  readonly handoff: Feed<Handoff | null>
 }
 
-/** One window per chat. `build` makes and loads a chat's window. */
-export function chatWindows(build: (chat: PoppedChat) => ChatWindow): ChatWindows {
+/**
+ * One window per chat. `build` makes and loads a chat's window, in front of every other when `onTop`.
+ * `able`: whether the window system lets an app keep a window in front.
+ */
+export function chatWindows(
+  build: (chat: PoppedChat, onTop: boolean) => ChatWindow, kept: Pick<PreferenceStore<readonly SessionId[]>, 'get' | 'set'>, able: boolean, raiseMain: () => void
+): ChatWindows {
   const shown = new Map<SessionId, ChatWindow>()
+  const onTop = feed<OnTop>({ able, chats: kept.get() })
+  const handoff = feed<Handoff | null>(null)
+  const live = (sessionId: SessionId) => {
+    const window = shown.get(sessionId)
+    return window === undefined || window.isDestroyed() ? null : window
+  }
   return {
     open: chat => {
-      const held = shown.get(chat.sessionId)
-      if (held !== undefined && !held.isDestroyed()) return bringForward(held)
-      const window = build(chat)
+      const held = live(chat.sessionId)
+      if (held !== null) return bringForward(held)
+      const window = build(chat, able && kept.get().includes(chat.sessionId))
       shown.set(chat.sessionId, window)
       window.once('closed', () => {
         if (shown.get(chat.sessionId) === window) shown.delete(chat.sessionId)
@@ -48,7 +68,21 @@ export function chatWindows(build: (chat: PoppedChat) => ChatWindow): ChatWindow
     closeAll: () => {
       for (const window of shown.values()) if (!window.isDestroyed()) window.close()
       shown.clear()
-    }
+    },
+    onTop,
+    keepOnTop: (sessionId, on) => {
+      if (!able) return
+      const chats = [...kept.get().filter(id => id !== sessionId), ...(on ? [sessionId] : [])]
+      kept.set(chats)
+      onTop.set({ able, chats })
+      live(sessionId)?.setAlwaysOnTop(on)
+    },
+    handOff: (sessionId, draft) => {
+      handoff.set({ count: (handoff.get()?.count ?? 0) + 1, sessionId, draft })
+      raiseMain()
+      live(sessionId)?.close()
+    },
+    handoff
   }
 }
 

@@ -8,7 +8,7 @@ import { fixtureCall, loadFixture, play, RuleBook } from '@highwing/hermes/testi
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APPEARANCE, type Appearance } from '../src/appearance'
 import { DUE, EXAMPLES, nextIntro, OFF, type Intro, type IntroEvent } from '../src/intro'
-import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type UpdateStatus, type Draft, type FileOutcome, type ImageOutcome, type ImageRequest, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type PaneLayout, type PoppedChat, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
+import { applyPush, CHANNEL, NO_SERVERS, isWebLink, MAX_ATTACHMENTS, parseCommand, parseDraft, parseFileRequest, RECORDING_MAX_BYTES, validators, type AppTopics, type UpdateStatus, type Draft, type FileOutcome, type Handoff, type OnTop, type ImageOutcome, type ImageRequest, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type PaneLayout, type PoppedChat, type Sounds, type Toast, type Preview, type PreviewCommand, type Push, type SendKey, type Setup, type ShowWork, type SidebarWidth, type Snoozes, type Theme, type Topic } from '../src/ipc-contract'
 import { feed, ownConnection, pinnedConnection, type ConnectionOwner } from '../src/main/connection'
 import { live as liveAt, savedAt } from './support/live'
 import type { Opener } from '../src/main/files'
@@ -537,6 +537,10 @@ describe('validators', () => {
     ['a new window for no chat', { do: 'popOut', bot: 'research' }],
     ['a new window for a chat with a blank bot', { do: 'popOut', sessionId: 's1', bot: ' ' }],
     ['a new window that leaves out whose chat it is', { do: 'popOut', sessionId: 's1' }],
+    ['a keep on top that is neither on nor off', { do: 'keepOnTop', sessionId: 's1', on: 'yes' }],
+    ['a keep on top for no chat', { do: 'keepOnTop', on: true }],
+    ["a chat sent back with another chat's draft", { do: 'backToMain', sessionId: 's1', bot: null, draft: { key: 'chat:s2', bot: null, text: 'hi' } }],
+    ['a chat sent back with no draft', { do: 'backToMain', sessionId: 's1', bot: null }],
     ['a mode Highwing does not have', { do: 'setMode', mode: 'inbox' }],
     ['a mode switch that names no mode', { do: 'setMode' }],
     ['a theme Highwing does not have', { do: 'setTheme', theme: 'sepia' }],
@@ -745,9 +749,9 @@ describe('validators', () => {
 
   it('cover every command verb', () => {
     expect(Object.keys(validators).sort()).toEqual([
-      'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkUpdate', 'checkpointDiff',
+      'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'backToMain', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkUpdate', 'checkpointDiff',
       'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
-      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
+      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepOnTop', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
       'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
       'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
       'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
@@ -929,6 +933,8 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   const toLibrary: { readonly command: unknown; readonly live: () => boolean }[] = []
   const library: LibraryOwner = { run: async (command, live) => (toLibrary.push({ command, live }), { ok: true, value: null } as never) }
   const popped: PoppedChat[] = []
+  const keptOnTop: { readonly sessionId: SessionId; readonly on: boolean }[] = []
+  const handedOff: { readonly sessionId: SessionId; readonly draft: Draft }[] = []
   const sources: AttachSources = { pick: async () => ['/home/me/error.png', '/home/me/big.zip'], pasted: async () => ({ name: 'Pasted image 1.png', bytes: PNG }) }
   const clipped: Blob[] = []
   // Electron answers an empty image for bytes it can't decode. A bare PNG signature has nothing to decode.
@@ -949,7 +955,10 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
     { ask: async (source, path) => (inlined.push({ path, named: source.named(path) }), { ok: true, url: `highwing-inline://token${path}` }) },
     { toasts: { ...toasts, dismiss: id => void dismissed.push(id) }, cue, chatCovered: covered, test: () => void tests++ },
     { get: update.get, subscribe: update.subscribe, check: async () => void checkedNow.push('now'), install: () => update.get().check.state === 'ready' && installs.push('now') > 0 },
-    { open: chat => void popped.push(chat) },
+    {
+      open: chat => void popped.push(chat), onTop: feed<OnTop>({ able: true, chats: [] }), handoff: feed<Handoff | null>(null),
+      keepOnTop: (sessionId, on) => void keptOnTop.push({ sessionId, on }), handOff: (sessionId, draft) => void handedOff.push({ sessionId, draft })
+    },
     { read: async url => (linksAsked.push(url), { s: 'failed' }) },
     clipboard
   )
@@ -971,7 +980,7 @@ function harness(ownerOf?: (hermes: Hermes) => ConnectionOwner) {
   }
   return {
     listeners, handlers, pushes, destroyed, event, emit: (session: Session) => emit(session), commands, opened, loaded, kept, picked, lives, stored, previewed, toPane, inlined, toLibrary, staged, served,
-    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, followScreen, updateCheck, update, checkedNow, installs, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
+    reads, asked, answers: (next: HttpAnswer) => void (answer = next), saves, written, clipped, popped, keptOnTop, handedOff, exportsAs, setCatalog, setBots, setOpen, mode, theme, accent, sidebarWidth, sendKey, showWork, spellCheck, linkPreviews, linksAsked, followScreen, updateCheck, update, checkedNow, installs, snoozes, notices, sounds, keyBindings, onClose, appearance, intro, dismissed, covered, tests: () => tests
   }
 }
 
@@ -1054,7 +1063,7 @@ describe('serveWindows', () => {
 
   it('serves every app topic a full value from its own feed, and nothing for a name that is no topic', () => {
     const { listeners, pushes, event } = harness()
-    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, screenAsk: null, screenUse: NO_SCREEN_USE, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, followScreen: false, update: { running: '0.1.0', way: 'installer', check: { state: 'off' } }, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' } }
+    const served: AppTopics = { setup: { at: 'pinned' }, servers: NO_SERVERS, link: LINK, about: ABOUT, sidebar: SIDEBAR, slash: [], bots: { state: 'loading' }, open: NOTHING_OPEN, relay: NO_RELAYS, groups: NO_GROUPS, groupChat: null, routines: 0, activity: RESEARCH_WAITING, screen: null, screenAsk: null, screenUse: NO_SCREEN_USE, skills: { state: 'reading', bot: null }, preview: { state: 'closed' }, mode: 'chats', theme: 'system', accent: 'bot', sidebarWidth: 'full', sendKey: 'enter', showWork: 'all', spellCheck: true, linkPreviews: true, followScreen: false, update: { running: '0.1.0', way: 'installer', check: { state: 'off' } }, snoozes: {}, notices: { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }, sounds: { muted: false, cue: 'chime' }, toasts: [{ id: 4, title: 'Hermes finished', body: 'Done.', opens: 'box-0001' as SessionId }], cue: 0, keyBindings: {}, onClose: 'quit', appearance: DEFAULT_APPEARANCE, intro: { at: 'off' }, onTop: { able: true, chats: [] }, handoff: null }
     const watch = listeners.get(CHANNEL.watch)!
     Object.keys(served).forEach((name, id) => watch(event(), id, name))
     expect(pushes).toEqual(Object.entries(served).map(([name, full]) => ({ topic: name, rev: 1, full })))
@@ -1320,6 +1329,30 @@ describe('serveWindows', () => {
     await expect(run(event(), popOut, 2)).resolves.toEqual({ ok: true, value: undefined })
     expect(popped).toEqual([{ sessionId: 'box-0001', bot: 'box-bot' }])
     expect(commands).toEqual([])
+  })
+
+  it('keeps a chat on top from any window, whatever connection it was sent for', async () => {
+    const { handlers, event, keptOnTop, commands } = harness()
+    const run = handlers.get(CHANNEL.run)!
+    await expect(run(event(), { do: 'keepOnTop', sessionId: 'box-0001', on: true }, 7)).resolves.toEqual({ ok: true, value: undefined })
+    await expect(run(event('https://example.com/'), { do: 'keepOnTop', sessionId: 'box-0001', on: false })).resolves.toMatchObject({ ok: false })
+    expect(keptOnTop).toEqual([{ sessionId: 'box-0001', on: true }])
+    expect(commands).toEqual([])
+  })
+
+  it('opens a chat sent back in the main window first, then hands its draft over, and only for the live connection', async () => {
+    const { handlers, event, commands, handedOff } = harness(hermes => switchable(hermes))
+    const run = handlers.get(CHANNEL.run)!
+    await run(event(), { do: 'editTarget' }, 1)
+    await run(event(), { do: 'checkTarget', target: { kind: 'local' }, into: 'replace' }, 1)
+    await new Promise(resolve => setImmediate(resolve))
+    const draft = { key: 'chat:box-0001', bot: 'box-bot', text: 'half a thought', attachments: [], quote: null }
+    const back = { do: 'backToMain', sessionId: 'box-0001', bot: 'box-bot', draft }
+    await expect(run(event(), back, 1)).resolves.toMatchObject({ ok: false, refusal: { kind: 'stale' } })
+    expect(handedOff).toEqual([])
+    await expect(run(event(), back, 2)).resolves.toEqual({ ok: true, value: undefined })
+    expect(commands).toEqual([{ do: 'open', ref: { kind: 'chat', sessionId: 'box-0001', bot: 'box-bot' } }])
+    expect(handedOff).toEqual([{ sessionId: 'box-0001', draft }])
   })
 
   it("refuses the bot menu's mark and New chat sent for an older connection, and passes them for the live one", async () => {

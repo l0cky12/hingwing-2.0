@@ -73,7 +73,8 @@ export interface Alerts {
   test(): void
 }
 export type Updates = Pick<UpdateChecker, 'get' | 'subscribe' | 'check'> & Pick<Installer, 'install'>
-interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts; readonly updates: Updates }
+type Chats = Pick<ChatWindows, 'open' | 'onTop' | 'keepOnTop' | 'handOff' | 'handoff'>
+interface Owners { readonly owner: ConnectionOwner; readonly pane: PreviewOwner; readonly preferences: Preferences; readonly intro: Pick<IntroOwner, 'intro'>; readonly alerts: Alerts; readonly updates: Updates; readonly chats: Chats }
 
 /** A Hermes topic is bound to the connection that is live when the window asks. A window that sees a new epoch asks again. */
 const onHermes = (source: (hermes: Hermes, topic: Topic) => Source) => ({ owner }: Owners, topic: Topic): Source =>
@@ -102,6 +103,8 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   onClose: ({ preferences }) => current(preferences.onClose),
   appearance: ({ preferences }) => current(preferences.appearance),
   intro: ({ intro }) => current(intro.intro),
+  onTop: ({ chats }) => current(chats.onTop),
+  handoff: ({ chats }) => current(chats.handoff),
   link: onHermes(hermes => current(hermes.link)),
   about: onHermes(hermes => current(hermes.about)),
   sidebar: onHermes(hermes => current(hermes.sidebar)),
@@ -215,12 +218,12 @@ export function serveWindows(
   owner: ConnectionOwner, ipc: IpcMainLike, isAppUrl: (url: string) => boolean, opener: Opener, images: ImageLoader, drafts: Pick<DraftStore, 'keep' | 'load'>,
   pane: PreviewOwner, pictures: Pictures, attaching: Attaching,
   saver: Saver, library: LibraryOwner, preferences: Preferences, intro: Pick<IntroOwner, 'intro' | 'apply'>, catalog: PluginCatalog, inline: Pick<InlinePages, 'ask'>, alerts: Alerts, updates: Updates,
-  chats: Pick<ChatWindows, 'open'>,
+  chats: Chats,
   previews: LinkCards,
   clipboard: ImageClipboard
 ): { dispose(): void } {
   const windows = new Map<number, Map<number, Served>>()
-  const owners: Owners = { owner, pane, preferences, intro, alerts, updates }
+  const owners: Owners = { owner, pane, preferences, intro, alerts, updates, chats }
   const files = fileActions(opener, pane)
   const trusted = ({ senderFrame }: IpcEvent) => senderFrame !== null && senderFrame.parent === null && isAppUrl(senderFrame.url)
   const servedLive = (served: Served | undefined) => served !== undefined && served.servedBy === owner.hermes
@@ -335,6 +338,10 @@ export function serveWindows(
       alerts.toasts.dismiss(command.id)
       return DONE
     }
+    if (command.do === 'keepOnTop') {
+      chats.keepOnTop(command.sessionId, command.on)
+      return DONE
+    }
     if (command.do === 'coverChat') {
       alerts.chatCovered.set(command.covered)
       return DONE
@@ -365,6 +372,13 @@ export function serveWindows(
     if (isLibraryCommand(command)) return library.run(command, () => epoch === epochOf(owner.setup.get()))
     if (command.do === 'popOut') {
       chats.open({ sessionId: command.sessionId, bot: command.bot })
+      return DONE
+    }
+    if (command.do === 'backToMain') {
+      const { sessionId, bot, draft } = command
+      const opened = await owner.run({ do: 'open', ref: bot === null ? { kind: 'chat', sessionId } : { kind: 'chat', sessionId, bot } })
+      if (!opened.ok) return opened
+      chats.handOff(sessionId, draft)
       return DONE
     }
     if (command.do !== 'export') return owner.run(command)
