@@ -898,6 +898,28 @@ describe('rewinding', () => {
     expect(rewound(before, 99)).toBe(before)
   })
 
+  it('drops every loaded turn and rebuilds when a receipt cuts before the loaded page', () => {
+    const page = feed(
+      emptyTracked('s1' as SessionId), { in: 'attach' },
+      { in: 'attached', attempt: 1, snapshot: snapshot({ history: { turns: [storedTurn('x', [50, 51]), storedTurn('y', [52, 53]), storedTurn('z', [54, 55])], unfinished: null, older: { cursor: 'c1' } } }), replay: null }
+    )
+    const cut = reduce(page, event(9, { type: 'meta', revision: 2, cutBefore: 10 }, null))
+    expect(cut.fence.revision).toBe(2)
+    expect(cut.content.history.map(turn => turn.id), 'turns still shown after Hermes cut the chat before row 10').toEqual([])
+    expect(cut.content.rewound).toEqual({ x: null, y: null, z: null })
+    expect(cut.gate, 'rebuilds to show the rows Hermes kept before the cut').toMatchObject({ at: 'attaching', plan: { mode: 'rebuild' } })
+  })
+
+  it('counts the rows of a request left unfinished when a receipt cuts before the loaded page', () => {
+    const page = feed(
+      emptyTracked('s1' as SessionId), { in: 'attach' },
+      { in: 'attached', attempt: 1, snapshot: snapshot({ history: { turns: [], unfinished: { request: 'Fix the build', began: null, items: [], rows: [50] }, older: { cursor: 'c1' } } }), replay: null }
+    )
+    const cut = reduce(page, event(9, { type: 'meta', revision: 2, cutBefore: 10 }, null))
+    expect(cut.content.history).toEqual([])
+    expect(cut.gate).toMatchObject({ at: 'attaching', plan: { mode: 'rebuild' } })
+  })
+
   it('learns the row of a request that settled live from the completion receipt', () => {
     const state = feed(live(), event(1, started('t1')), event(2, ended(COMPLETE, 'Done', [7, 8], 7)))
     expect(state.content.history[0]?.request?.rowId).toBe(7)
