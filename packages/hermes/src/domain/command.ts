@@ -1,6 +1,6 @@
 import type { AppSignIn, AppsBoard } from './apps'
 import type { BotTemplateId, TemplateAnswers } from './bot-templates'
-import type { BotCreated, BotDeleted, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch } from './bots'
+import type { BotCreated, BotDeleted, BotDetails, BotDraft, BotEdit, BotId, BotMark, Marked, PetChoice, PetDrawn, PetIdea, PetPick, PetSketch, Side } from './bots'
 import type { GroupDraft, GroupId } from './groups'
 import type { MadeRead } from './library'
 import type { MessagesRead } from './messages'
@@ -276,6 +276,24 @@ export type Command =
    * of the roster.
    */
   | { readonly do: 'markBot'; readonly bot: BotId; readonly mark: BotMark }
+  /**
+   * Files the bot under the section of that name, or under none for null. The section is written on the bot's own
+   * Hermes record, so Hermes's other clients show it too. A name no bot is filed under makes a new section. Saved
+   * and answered as `markBot` is.
+   */
+  | { readonly do: 'fileBot'; readonly bot: BotId; readonly section: string | null }
+  /**
+   * Files every bot of a section under `name`, which renames the section, or under none for null, which deletes it.
+   * One write for each bot, stopping at the first one Hermes refuses. Sent again, it files the bots that are left.
+   */
+  | { readonly do: 'refileSection'; readonly section: string; readonly name: string | null }
+  /**
+   * Puts the bot just before or after another one in the order this computer keeps for this Hermes. Hermes is not
+   * told, so it works while the link is down.
+   */
+  | { readonly do: 'placeBot'; readonly bot: BotId; readonly beside: BotId; readonly side: Side }
+  /** As `placeBot`, for a section among the sections. */
+  | { readonly do: 'placeSection'; readonly section: string; readonly beside: string; readonly side: Side }
   /** Reads the roster again. Hermes sends no event when a profile changes. */
   | { readonly do: 'refreshBots' }
   /** Mutes or unmutes the bot's notifications on this computer. Hermes is not told, so it works while the link is down. */
@@ -385,7 +403,7 @@ export type ResultOf<C extends Command> =
   : C extends { do: 'connectApp' | 'appSignIn' } ? AppSignIn
   : C extends { do: 'memory' } ? readonly MemoryEntry[]
   : C extends { do: 'configStamp' } ? string
-  : C extends { do: 'markBot' } ? Marked
+  : C extends { do: 'markBot' | 'fileBot' | 'refileSection' | 'placeBot' | 'placeSection' } ? Marked
   : C extends { do: 'passwordManagers' | 'usePasswordManager' | 'unlockPasswordManager' | 'lockPasswordManager' } ? BotManagers
   : C extends { do: 'toolServers' | 'removeToolServer' } ? readonly ToolServer[]
   : C extends { do: 'addToolServer' } ? Added

@@ -205,3 +205,32 @@ describe('a flag Hermes confirmed', () => {
     expect(state.asked).toBe(2)
   })
 })
+
+describe("the user's order", () => {
+  const BOTS = { profiles: ['a', 'b', 'c'].map(name => ({ name, path: `/profiles/${name}` })) }
+  const drawn = (bots: Bots) => (bots.state === 'listed' ? bots.roster.sections.flatMap(section => section.bots.map(bot => bot.id)) : null)
+
+  it('redraws the bots Hermes last listed in a new order while the link is down, asking Hermes nothing', async () => {
+    const { list, state, answer } = hermes()
+    await answer(ask => ask.resolve(BOTS))
+    list.linked('waiting')
+    const asked = state.asked
+    expect(list.reorder({ sections: [], bots: ['c', 'a'] as BotId[] })).toBe(2)
+    expect(drawn(list.bots)).toEqual(['c', 'a', 'b'])
+    expect(list.order).toEqual({ sections: [], bots: ['c', 'a'] })
+    expect(state.asked).toBe(asked)
+    expect(list.reorder(list.order), 'the same order is no new edition').toBe(2)
+  })
+
+  it('shows refiled bots under their section and the new order in one edition, then asks Hermes again', async () => {
+    const { list, state, answer } = hermes()
+    await answer(ask => ask.resolve(BOTS))
+    const changes = state.changes
+    expect(list.refiled(['a', 'c'] as BotId[], { id: 'sec-1', name: 'Work' }, { sections: [], bots: ['c'] as BotId[] })).toBe(2)
+    expect(state.changes).toBe(changes + 1)
+    expect(list.bots).toMatchObject({ roster: { sections: [{ name: 'Work', bots: [{ id: 'c' }, { id: 'a' }] }, { name: null, bots: [{ id: 'b' }] }] } })
+    expect(list.sectionId('Work')).toBe('sec-1')
+    expect(list.sectionId('Home')).toBeNull()
+    expect(state.asked).toBe(2)
+  })
+})

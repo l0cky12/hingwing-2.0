@@ -1404,6 +1404,7 @@ export function parseBots(reply: CanonicalProfilesResult): readonly BotFacts[] {
       name: shownNameOf(row),
       isDefault: row.is_default === true,
       section: words(meta.sectionName),
+      sectionId: words(meta.sectionId),
       preview: isObject(session) ? words(session.preview) : null,
       description: words(row.description),
       chat: isObject(row.canonical_session) ? titledId(row.canonical_session) : null,

@@ -267,6 +267,12 @@ describe('validators', () => {
     expect(parseCommand({ do: 'controlRoutine', bot: 'rae', routine: 'a1', action: 'delete', extra: 1 })).toEqual({ do: 'controlRoutine', bot: 'rae', routine: 'a1', action: 'delete' })
     expect(parseCommand({ do: 'markBot', bot: 'rae', mark: 'hide', extra: 1 })).toEqual({ do: 'markBot', bot: 'rae', mark: 'hide' })
     expect(parseCommand({ do: 'setBotMuted', bot: 'rae', muted: true, extra: 1 })).toEqual({ do: 'setBotMuted', bot: 'rae', muted: true })
+    expect(parseCommand({ do: 'fileBot', bot: 'rae', section: 'Work', extra: 1 })).toEqual({ do: 'fileBot', bot: 'rae', section: 'Work' })
+    expect(parseCommand({ do: 'fileBot', bot: 'rae', section: null })).toEqual({ do: 'fileBot', bot: 'rae', section: null })
+    expect(parseCommand({ do: 'refileSection', section: 'Work', name: 'Office', extra: 1 })).toEqual({ do: 'refileSection', section: 'Work', name: 'Office' })
+    expect(parseCommand({ do: 'refileSection', section: 'Work', name: null })).toEqual({ do: 'refileSection', section: 'Work', name: null })
+    expect(parseCommand({ do: 'placeBot', bot: 'rae', beside: 'sam', side: 'before', extra: 1 })).toEqual({ do: 'placeBot', bot: 'rae', beside: 'sam', side: 'before' })
+    expect(parseCommand({ do: 'placeSection', section: 'Work', beside: 'Home', side: 'after', extra: 1 })).toEqual({ do: 'placeSection', section: 'Work', beside: 'Home', side: 'after' })
     expect(parseCommand({ do: 'setBotUnread', bot: 'rae', unread: false, extra: 1 })).toEqual({ do: 'setBotUnread', bot: 'rae', unread: false })
     expect(parseCommand({ do: 'open', ref: { kind: 'new', bot: 'rae', draftId: 'd1', upFront: true }, upFront: true }))
       .toEqual({ do: 'open', ref: { kind: 'new', bot: 'rae', draftId: 'd1' }, upFront: true })
@@ -469,6 +475,14 @@ describe('validators', () => {
     ['an up-front open of a new chat in no bot', { do: 'open', ref: { kind: 'new', bot: null, draftId: 'd1' }, upFront: true }],
     ['an up-front flag that is not true', { do: 'open', ref: { kind: 'new', bot: 'rae', draftId: 'd1' }, upFront: false }],
     ['a mark for a bot with no name', { do: 'markBot', bot: ' ', mark: 'pin' }],
+    ['a filing under a blank section', { do: 'fileBot', bot: 'rae', section: ' ' }],
+    ['a filing under a name with a space at its end, which the roster never holds', { do: 'fileBot', bot: 'rae', section: 'Work ' }],
+    ['a filing that names no section and no null', { do: 'fileBot', bot: 'rae' }],
+    ['a rename of no section', { do: 'refileSection', section: '', name: 'Work' }],
+    ['a rename to a blank name', { do: 'refileSection', section: 'Work', name: '' }],
+    ['a move beside no bot', { do: 'placeBot', bot: 'rae', beside: '', side: 'before' }],
+    ['a move to neither side', { do: 'placeBot', bot: 'rae', beside: 'sam', side: 'above' }],
+    ['a section move beside no section', { do: 'placeSection', section: 'Work', beside: null, side: 'after' }],
     ['a mute that is not on or off', { do: 'setBotMuted', bot: 'rae', muted: 'yes' }],
     ['an unread mark for a bot with no name', { do: 'setBotUnread', bot: '', unread: true }],
     ['an unread mark that is not on or off', { do: 'setBotUnread', bot: 'rae' }],
@@ -745,13 +759,17 @@ describe('validators', () => {
 
   it('cover every command verb', () => {
     expect(Object.keys(validators).sort()).toEqual([
-      'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots', 'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkUpdate', 'checkpointDiff',
-      'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control', 'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard',
-      'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget', 'examples', 'export', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager', 'markBot', 'memory', 'models', 'move',
-      'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placePreview', 'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect',
-      'reloadPreview', 'remove', 'removeApp', 'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send',
-      'sendToGroup', 'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey', 'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText', 'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper',
-      'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'toolsetSetup', 'tune', 'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
+      'accountUsage', 'addToolServer', 'answer', 'answerScreenAsk', 'appSignIn', 'apps', 'archive', 'arrangeWays', 'botModelSettings', 'botModels', 'botPicture', 'branch', 'browse', 'canDeleteBots',
+      'canGeneratePicture', 'checkScreen', 'checkTarget', 'checkUpdate', 'checkpointDiff', 'checkpoints', 'closePreview', 'completePath', 'compress', 'computerUse', 'configStamp', 'connectApp', 'contextBreakdown', 'control',
+      'controlRoutine', 'coverChat', 'createBot', 'createFromTemplate', 'createGroup', 'deleteBot', 'deleteGroup', 'describeBot', 'discard', 'dismissToast', 'done', 'drawBotPicture', 'editBot', 'editTarget',
+      'examples', 'export', 'fileBot', 'generatePicture', 'handBack', 'installPlugin', 'installScreen', 'installUpdate', 'keepTarget', 'killProcess', 'linkPreview', 'listRoutines', 'loadEarlier', 'lockPasswordManager',
+      'markBot', 'memory', 'models', 'move', 'open', 'openPreview', 'passwordManagers', 'petPicture', 'pets', 'pickModel', 'pin', 'placeBot', 'placePreview', 'placeSection',
+      'pluginCatalog', 'plugins', 'popOut', 'preview', 'previewLibraryItem', 'queued', 'react', 'readLibrary', 'readMessages', 'reconnect', 'refileSection', 'reloadPreview', 'remove', 'removeApp',
+      'removeBotPicture', 'removeMemory', 'removeServer', 'removeToolServer', 'rename', 'renameGroup', 'resetTaskModels', 'restore', 'retitle', 'rewind', 'saveLibraryItem', 'saveMemory', 'send', 'sendToGroup',
+      'setAccent', 'setAppearance', 'setBotBackup', 'setBotModel', 'setBotMuted', 'setBotUnread', 'setFollowScreen', 'setKeyBindings', 'setLinkPreviews', 'setMode', 'setNotice', 'setOnClose', 'setPlugin', 'setSendKey',
+      'setShowWork', 'setSidebarWidth', 'setSkill', 'setSounds', 'setSpellCheck', 'setTaskModel', 'setTheme', 'setToolset', 'setUpdateCheck', 'side', 'sketchBotPets', 'skillText', 'snooze', 'speechToText',
+      'start', 'startScreen', 'startToolsetSetup', 'stop', 'stopCheck', 'stopGroup', 'stopHelper', 'takeControl', 'taskModels', 'testNotice', 'toolServers', 'tools', 'toolsetSetup', 'tune',
+      'unlockPasswordManager', 'useBotPet', 'usePasswordManager', 'useServer', 'versions'
     ])
   })
 })
