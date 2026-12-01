@@ -113,6 +113,15 @@ describe('applyPush', () => {
 })
 
 describe('validators', () => {
+  it('take a message with no words only when it carries files', () => {
+    expect(parseCommand({ do: 'send', sessionId: 's1', text: '', attachments: ['a-1'] })).toEqual({ do: 'send', sessionId: 's1', text: '', attachments: ['a-1'] })
+    expect(parseCommand({ do: 'start', chat: { kind: 'new', bot: null, draftId: 'd1', sessionId: null }, text: '', attachments: ['a-1'] }))
+      .toEqual({ do: 'start', chat: { kind: 'new', bot: null, draftId: 'd1', sessionId: null }, text: '', attachments: ['a-1'] })
+    expect(parseCommand({ do: 'send', sessionId: 's1', text: '  ', attachments: [] })).toBeNull()
+    expect(parseCommand({ do: 'start', chat: { kind: 'new', bot: null, draftId: 'd1', sessionId: null }, text: '' })).toBeNull()
+    expect(parseCommand({ do: 'send', sessionId: 's1', attachments: ['a-1'] })).toBeNull()
+  })
+
   it('keep only the known fields of a good command', () => {
     expect(parseCommand({ do: 'send', sessionId: 's1', text: 'hello', extra: 'dropped' })).toEqual({ do: 'send', sessionId: 's1', text: 'hello', attachments: [] })
     expect(parseCommand({ do: 'send', sessionId: 's1', text: 'what is this', attachments: ['a-1', 'a-2'] }))

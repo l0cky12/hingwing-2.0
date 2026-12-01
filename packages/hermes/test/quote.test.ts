@@ -42,8 +42,12 @@ describe('a sent message read back', () => {
     expect(quoteOf('Hi\n\n[Replying to: "x"]\n\nlater')).toEqual({ quote: null, body: 'Hi\n\n[Replying to: "x"]\n\nlater' })
   })
 
-  it('has no quote when nothing follows it, or the quote is blank, so the message shows whole', () => {
-    expect(quoteOf('[Replying to: "List the folder"]\n\n')).toEqual({ quote: null, body: '[Replying to: "List the folder"]\n\n' })
+  it('gives back the quote of a reply that sent only files, with or without its blank line', () => {
+    expect(quoteOf(withQuote(FROM_YOU, ''))).toEqual({ quote: FROM_YOU, body: '' })
+    expect(quoteOf('[Replying to: "List the folder"]')).toEqual({ quote: { from: 'you', text: 'List the folder' }, body: '' })
+  })
+
+  it('has no quote when the quote is blank, so the message shows whole', () => {
     expect(quoteOf('[Replying to: " "]\n\nWhy?')).toEqual({ quote: null, body: '[Replying to: " "]\n\nWhy?' })
   })
 

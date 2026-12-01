@@ -59,6 +59,17 @@ describe('sending with attachments', () => {
     expect(attach?.params).toEqual({ session_id: SESSION, name: 'contract.pdf', data_url: `data:application/pdf;base64,${Buffer.from(PDF).toString('base64')}` })
   })
 
+  it('sends files with no words: the submit text is empty and the model reads only the references', async () => {
+    const opened = open(ERRAND, [ERROR_PNG, CONTRACT])
+    opened.watch()
+    await opened.clock.advance(0)
+    const outcome = opened.hermes.run({ do: 'send', sessionId: SESSION, text: '', attachments: [ERROR_PNG.id, CONTRACT.id] })
+    await opened.clock.advance(0)
+    expect(await outcome).toEqual({ ok: true, value: null })
+    const submit = opened.sent().find(call => call.method === 'prompt.submit')
+    expect(submit?.params).toMatchObject({ text: '', api_text: '@file:/hermes/default/attachments/contract.pdf', attachments: [{ path: '/hermes/default/cache/images/upload-1.png', mime: 'image/png' }] })
+  })
+
   it('stages an image by the type its bytes show, whatever its name says', async () => {
     const renamed = upload('a-4', 'photo.heic', 'image', 'image/png', PNG)
     const opened = open(ERRAND, [renamed])

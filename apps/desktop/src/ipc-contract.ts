@@ -520,6 +520,8 @@ type Obj = { readonly [key: string]: unknown }
 const isObject = (value: unknown): value is Obj => value !== null && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown): value is string => typeof value === 'string'
 const filled = (value: unknown): value is string => text(value) && value.trim() !== ''
+/** A message's words. Files can go with none. */
+const said = (value: unknown, attachments: readonly AttachmentId[]): value is string => (attachments.length > 0 ? text(value) : filled(value))
 const sessionIdOf = (raw: Obj) => (filled(raw.sessionId) ? (raw.sessionId as SessionId) : null)
 const botIdOf = (raw: unknown) => (filled(raw) ? (raw as BotId) : null)
 
@@ -679,12 +681,12 @@ export const validators: Validators = {
   start: raw => {
     const chat = unstartedOf(raw.chat)
     const attachments = attachmentIdsOf(raw.attachments)
-    return chat && attachments && filled(raw.text) ? { do: 'start', chat, text: raw.text, attachments } : null
+    return chat && attachments && said(raw.text, attachments) ? { do: 'start', chat, text: raw.text, attachments } : null
   },
   send: raw => {
     const sessionId = sessionIdOf(raw)
     const attachments = attachmentIdsOf(raw.attachments)
-    if (!sessionId || !attachments || !filled(raw.text)) return null
+    if (!sessionId || !attachments || !said(raw.text, attachments)) return null
     if (raw.busy === undefined) return { do: 'send', sessionId, text: raw.text, attachments }
     return text(raw.busy) && BUSY_MODES.includes(raw.busy) ? { do: 'send', sessionId, text: raw.text, attachments, busy: raw.busy as BusyMode } : null
   },

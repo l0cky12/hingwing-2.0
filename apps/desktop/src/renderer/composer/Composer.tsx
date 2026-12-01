@@ -185,6 +185,8 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
   const plan = planFor(attachments)
   const hint = group === undefined ? busyHint(plan, draft, catalog, editing) : group.warning
   const blocked = !canSend || pending || staging > 0
+  // An edit sends no attachments, so it needs words.
+  const sendable = draft.trim() !== '' || (editing === null && attachments.length > 0)
   const relayed = mentionedBots(draft, sources.bots.map(mention => mention.bot)).length > 0
   const picksMode = group === undefined && editing === null && plan !== 'idle' && !relayed && slashLineOf(draft, catalog) === null
   // The menu goes when the turn ends, and it may hold the focus then.
@@ -339,7 +341,7 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault()
-    if (!canSend || sending.current || staging > 0 || draft.trim() === '') return
+    if (!canSend || sending.current || staging > 0 || !sendable) return
     if (editing?.kind === 'sent' && editing.later > 0) setConfirming(true)
     else void deliver()
   }
@@ -355,7 +357,7 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
   const deliver = async (mode?: BusyMode) => {
     setConfirming(false)
     const text = draft.trim()
-    if (!canSend || sending.current || staging > 0 || text === '') return
+    if (!canSend || sending.current || staging > 0 || !sendable) return
     sending.current = true
     // Send disables itself while the message is on its way, so a focused Send would drop focus to the page.
     box.current?.focus()
@@ -405,7 +407,7 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
     }
     if (picksMode && sendsOpposite(event, sendKey)) {
       event.preventDefault()
-      if (!blocked && draft.trim() !== '') void deliver(oppositeOf(busy))
+      if (!blocked && sendable) void deliver(oppositeOf(busy))
       return
     }
     if (!sendsMessage(event, sendKey)) return
@@ -495,12 +497,12 @@ export function Composer({ slot, bot: own = null, missing = false, group, inputR
                 <svg aria-hidden="true" viewBox="0 0 10 10" width="10" height="10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor" /></svg>
               </button>
             )}
-            <button type="submit" form={FORM_ID} className={`send tone-${ownBot?.tone ?? 'ink'}${blocked || draft.trim() === '' ? '' : ' ready'}`} aria-label="Send" title={sendLabel === null ? 'Send' : `Send (${sendLabel})`} disabled={blocked}>
+            <button type="submit" form={FORM_ID} className={`send tone-${ownBot?.tone ?? 'ink'}${blocked || !sendable ? '' : ' ready'}`} aria-label="Send" title={sendLabel === null ? 'Send' : `Send (${sendLabel})`} disabled={blocked}>
               <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
             {picksMode && (
               <SendMenu
-                key={`send-${sessionId}`} chat={busy} opposite={opposite} disabled={blocked || draft.trim() === ''} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)}
+                key={`send-${sessionId}`} chat={busy} opposite={opposite} disabled={blocked || !sendable} planAs={mode => planFor(attachments, mode)} onPick={mode => void deliver(mode)}
                 onFocusIn={held => { inMenu.current = held }}
               />
             )}

@@ -72,6 +72,8 @@ interface Resubmit { readonly attachments: readonly { readonly path: string; rea
 interface Staged { readonly images: Resubmit['attachments']; readonly refs: readonly string[] }
 
 const attachmentOf = ({ id, name, kind, size }: Upload): Attachment => ({ id, name, kind, size })
+/** The model reads each attached file's reference after the words, and only the references when there are none. */
+const withRefs = (words: string, refs: readonly string[]) => (words === '' ? refs.join('\n') : `${words}\n\n${refs.join('\n')}`)
 /** Hermes reads an image's type from its name before its bytes, so the type Highwing read from the bytes goes as `ext` and the name not at all. */
 const IMAGE_EXT: Readonly<Record<string, string>> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
@@ -341,7 +343,7 @@ export class SessionActor {
     const inputId = this.deps.mintId() as InputId
     if (staged !== null) {
       const { images, refs } = staged
-      this.resubmits.set(inputId, { attachments: images, apiText: refs.length === 0 ? apiText : `${apiText ?? text}\n\n${refs.join('\n')}` })
+      this.resubmits.set(inputId, { attachments: images, apiText: refs.length === 0 ? apiText : withRefs(apiText ?? text, refs) })
     }
     const sending = { inputId, text, ...(apiText === undefined ? {} : { apiText }), attachments: uploads.map(attachmentOf) }
     this.act({ did: 'send', ...sending })
