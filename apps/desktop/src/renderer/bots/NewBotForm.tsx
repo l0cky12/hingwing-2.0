@@ -67,7 +67,7 @@ export function NewBotForm({ problemOf, sources, models, looks, onCreate, onDraw
   return (
     <BotForm
       title="New bot" submitLabel="Create" initial={EMPTY_DRAFT} problemOf={problemOf} models={models} onSubmit={create} onClose={onClose} focusName
-      waitingFor={waiting} afterPersona={below} sourceName={source?.name ?? null}
+      waitingFor={waiting} afterPersona={below} sourceName={source?.name ?? (start.from === 'bot' ? start.bot : null)}
     >
       {draft => <LookPicker look={look} name={draft.name} calls={looks} onLook={setLook} onWaiting={setWaiting} />}
     </BotForm>

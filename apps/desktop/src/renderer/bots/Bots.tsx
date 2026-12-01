@@ -351,7 +351,7 @@ export function BotsPanel({
     setRefused(null)
     setCopying(bot.id)
     const outcome = await onDuplicate(bot.id)
-    setCopying(null)
+    setCopying(held => (held === bot.id ? null : held))
     if (!outcome.ok) return setRefused(outcome.refusal.message)
     setMade(outcome.value)
     setSaid({ words: `Made ${outcome.value.bot}, a copy of ${bot.name}.` })
