@@ -1,19 +1,15 @@
 import { MANAGERS, type Bot, type BotId, type BotManagers, type Command, type CommandOutcome, type Manager, type ManagerName } from '@highwing/hermes/domain'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { botIn } from '../bots/roster-view'
 import { run, useTopic } from '../store'
-import { BotChooser, startingBot } from './BotChooser'
+import { BotRow, type BotPick } from './BotPick'
 import { NO_BOT, readOf, saysOf, sectionOf, STATES, stillUnlocked, type Read } from './managers-view'
 
 type ManagerCommand = Extract<Command, { do: 'passwordManagers' | 'usePasswordManager' | 'unlockPasswordManager' | 'lockPasswordManager' }>
 type Change = Exclude<ManagerCommand, { do: 'passwordManagers' }>
 
-export function PasswordManagers({ labelledBy }: { readonly labelledBy: string }) {
+export function PasswordManagers({ pick }: { readonly pick: BotPick }) {
   const link = useTopic('link')
-  const bots = useTopic('bots')
-  const open = useTopic('open')
-  const [chosen, setChosen] = useState<BotId | null>(null)
-  const bot = (chosen === null ? null : botIn(bots, chosen)) ?? startingBot(bots, open)
+  const { bot } = pick
   const online = link?.state === 'online'
   const [read, setRead] = useState<Read>({ at: 'reading' })
   const [busy, setBusy] = useState<ManagerName | null>(null)
@@ -55,15 +51,7 @@ export function PasswordManagers({ labelledBy }: { readonly labelledBy: string }
   if (section.show === 'note' || bot === null) return <div className="card managers"><div className="row"><p className="desc">{section.show === 'note' ? section.words : NO_BOT}</p></div></div>
   return (
     <div className="card managers" aria-busy={section.show === 'reading' || undefined}>
-      <div className="row">
-        <div className="text">
-          <p className="label" id={`${labelledBy}-bot`}>Bot</p>
-          <p className="desc">Each bot keeps its own password managers.</p>
-        </div>
-        <div className="control">
-          <BotChooser bots={bots} bot={bot} labelledBy={`${labelledBy}-bot`} onPick={setChosen} />
-        </div>
-      </div>
+      <BotRow pick={pick} keeps="password managers" />
       {section.show === 'reading' && <div className="row"><p className="desc">Asking Hermes…</p></div>}
       {section.show === 'failed' && (
         <div className="row">
