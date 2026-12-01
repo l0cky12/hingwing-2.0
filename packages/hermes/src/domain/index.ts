@@ -52,5 +52,6 @@ export type { Control, InstallFailure, Screen, ScreenAsk, ScreenSetup, ScreenUse
 export { label as versionLabel, type ChatVersions, type Landing, type Version, type Versions } from './versions'
 export { hermesVersionOf, type About, type HermesRelease } from './about'
 export { modelViewOf, sameModel, type ModelView } from './model'
+export { CF_ACCESS_ID, CF_ACCESS_SECRET, parseProxyHeaders, proxyHeadersFor, proxyHeadersOf, proxyProblemWords, type ParsedProxy, type ProxyChange, type ProxyForm, type ProxyHeader, type ProxyHeaders, type ProxyPlace, type ProxyProblem } from './proxy'
 export { CHECK_FAILURES, STEP_WORDS, URL_FAILURES, URL_PROBLEMS, byKind, failureOf, firstStep, gatewayHost, isPlainHttp, machineOf, onThisComputer, parseGatewayUrl, hostPart, parseSshHost, sameTarget, targetOf, type CheckFailure, type CheckStep, type Failure, type GatewayUrl, type ParsedUrl, type SetupFailure, type SshHost, type Target, type UrlFailure, type UrlProblem } from './reach'
 export { PICK_MODES, currentServer, hermesName, isPrivateHost, nextServers, rankWays, serverName, serversOf, wayLabel, type PickMode, type Server, type ServerEdit, type ServerId, type Servers, type Timed, type WayLabel } from './servers'

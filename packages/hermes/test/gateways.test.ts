@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { BotId } from '../src/domain/bots'
 import type { FarFile } from '../src/domain/library'
 import { BOARD_PATH } from '../src/domain/tasks'
+import { parseProxyHeaders, type ProxyHeaders } from '../src/domain/proxy'
 import { failureOf, URL_FAILURES, type CheckStep, type GatewayUrl, type UrlFailure } from '../src/domain/reach'
 import type { Link } from '../src/domain/session'
 import { DialError, gatewaysByUrl, memoryKeep, openHermes, type GatewayDeps, type Gateways, type Hermes, type Keep, type Route } from '../src/hub'
@@ -574,6 +575,101 @@ describe('the route to a gateway address, against the fake Webapp', () => {
     route.dispose()
     expect(await dialFailure(route.dial({ start: true }))).toMatchObject({ kind: 'dropped' })
     expect(count(web, 'POST /api/auth/ws-ticket')).toBe(1)
+  })
+})
+
+describe('a gateway address behind a proxy that checks a service token, against the fake Webapp', () => {
+  const tokenOf = (web: FakeWebapp): ProxyHeaders => {
+    const parsed = parseProxyHeaders({ clientId: web.proxy?.clientId ?? '', clientSecret: web.proxy?.clientSecret ?? '', other: 'X-Team: blue' }, web.url)
+    if (!parsed.ok || parsed.headers === null) throw new Error('the token did not parse')
+    return parsed.headers
+  }
+  const checkWith = (gateways: Gateways, web: FakeWebapp, headers: ProxyHeaders | null) => {
+    const steps: CheckStep[] = []
+    return { steps, result: gateways.check(web.url, { signal: new AbortController().signal, onStep: step => steps.push(step), proxy: { headers } }) }
+  }
+
+  it('says the proxy refused Highwing when no token is given, and opens no browser', async () => {
+    const web = await webapp('proxy-refused')
+    const { result, steps } = check(gatewaysTo(web, { browse: NO_BROWSER }), web.url)
+    expect(await result).toEqual({ ok: false, failure: 'proxy-refused' })
+    expect(steps).toEqual(['hermes'])
+    expect(web.turnedAway).toEqual(['GET /api/status'])
+    expect(failureOf('proxy-refused').words('127.0.0.1')).toBe('A proxy in front of 127.0.0.1 refused Highwing.')
+  })
+
+  it('sends the token on every request and the socket upgrade, and the proxy lets each one through', async () => {
+    const gateway = await listen(errandGateway())
+    const web = await webapp('proxy-refused', { gateway })
+    const gateways = gatewaysTo(web)
+    const { result, steps } = checkWith(gateways, web, tokenOf(web))
+    expect(await result).toEqual({ ok: true })
+    expect(steps).toEqual(STEPS)
+    const hermes = open(routeOf(gateways, web.url))
+    await linkIs(hermes, 'online')
+    await routeOf(gateways, web.url).call({ method: 'GET', path: BOARD_PATH, profile: null })
+    expect(web.turnedAway).toEqual([])
+    expect(web.requests).toEqual(['GET /api/status', 'GET /auth/native/authorize', 'GET /login', 'POST /auth/native/token', 'POST /api/auth/ws-ticket', 'POST /api/auth/ws-ticket', `GET ${BOARD_PATH}`])
+    expect(gateway.upgrades).toEqual([ACCEPTED(0), ACCEPTED(1)])
+    const fromHighwing = web.passed.filter(headers => headers.cookie === undefined)
+    expect(fromHighwing).toHaveLength(7)
+    for (const headers of fromHighwing) expect([headers['cf-access-client-id'], headers['cf-access-client-secret'], headers['x-team']]).toEqual([web.proxy?.clientId, web.proxy?.clientSecret, 'blue'])
+    expect(await gateways.proxied([web.url])).toEqual({ urls: [web.url], durable: false })
+  })
+
+  it('keeps the token of a check that passed, sealed in the keeper and for a restart, and keeps the old one when a check fails', async () => {
+    const web = await webapp('proxy-refused')
+    const proxies = memoryKeep()
+    const keep = memoryKeep()
+    const gateways = gatewaysTo(web, { keep, proxies })
+    expect(await checkWith(gateways, web, tokenOf(web)).result).toEqual({ ok: true })
+    expect(await proxies.load(web.url)).toContain(web.proxy?.clientSecret)
+
+    expect(await checkWith(gateways, web, null).result).toEqual({ ok: false, failure: 'proxy-refused' })
+    const restarted = gatewaysTo(web, { keep, proxies, browse: NO_BROWSER })
+    expect(await check(restarted, web.url).result).toEqual({ ok: true })
+    ;(await routeOf(restarted, web.url).dial({ start: false })).close()
+    expect(web.turnedAway).toEqual(['GET /api/status'])
+  })
+
+  it('forgets the token once the check that clears it passes, or the address is no longer kept', async () => {
+    const web = await webapp('proxy-refused')
+    const proxies = memoryKeep()
+    const gateways = gatewaysTo(web, { proxies })
+    expect(await checkWith(gateways, web, tokenOf(web)).result).toEqual({ ok: true })
+    await gateways.keepOnly([])
+    expect(await proxies.load(web.url)).toBeNull()
+    expect(await gateways.proxied([web.url])).toEqual({ urls: [], durable: false })
+    expect(await check(gateways, web.url).result).toEqual({ ok: false, failure: 'proxy-refused' })
+  })
+
+  it('takes a redirect to another origin, such as a proxy sign-in page, as a refusal, and never follows it', async () => {
+    const asked: string[] = []
+    const redirecting: typeof fetch = async input => {
+      asked.push(String(input))
+      return new Response(null, { status: 302, headers: { location: 'https://team.cloudflareaccess.com/cdn-cgi/access/login' } })
+    }
+    const url = 'https://hermes.example.com' as GatewayUrl
+    const { result } = check(gatewaysByUrl({ keep: memoryKeep(), browse: NO_BROWSER, fetch: redirecting }), url)
+    expect(await result).toEqual({ ok: false, failure: 'proxy-refused' })
+    expect(asked).toEqual(['https://hermes.example.com/api/status'])
+  })
+
+  it('times a way with the kept token, and sends it nowhere else', async () => {
+    const seen: (string | null)[] = []
+    const recording: typeof fetch = async (input, init) => {
+      seen.push(new Headers(init?.headers).get('cf-access-client-id'))
+      expect(init?.redirect).toBe('manual')
+      return new Response(null, { status: 204 })
+    }
+    const url = 'https://hermes.example.com' as GatewayUrl
+    const proxies = memoryKeep()
+    await proxies.save(url, JSON.stringify([{ name: 'CF-Access-Client-Id', value: 'id' }, { name: 'CF-Access-Client-Secret', value: 'secret' }]))
+    const gateways = gatewaysByUrl({ keep: memoryKeep(), proxies, browse: NO_BROWSER, fetch: recording })
+    await gateways.fetchAt(url)(url, { method: 'HEAD' })
+    await gateways.fetchAt(url)('https://elsewhere.example.com/', { method: 'HEAD' })
+    await gateways.fetchAt(url)('https://hermes.example.com:8443/', { method: 'HEAD' })
+    expect(seen).toEqual(['id', null, null])
   })
 })
 

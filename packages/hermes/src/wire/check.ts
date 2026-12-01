@@ -1,3 +1,4 @@
+import type { ProxyChange } from '../domain/proxy'
 import { byKind, CHECK_FAILURES, hostPart, type CheckStep, type SetupFailure, type SshHost, type Target } from '../domain/reach'
 import type { Gateways } from './gateways'
 import { win32 } from 'node:path'
@@ -17,6 +18,8 @@ export interface CheckOptions {
   readonly hermesBin?: string
   readonly clock?: Clock
   readonly gateways?: Pick<Gateways, 'check'>
+  /** The proxy headers a check of a gateway address sends. Absent: the ones kept for it. */
+  readonly proxy?: ProxyChange
 }
 
 const TAILSCALE_MS = 10_000

@@ -71,6 +71,8 @@ export interface Endpoint {
   readonly reach: Reach
   /** Where another socket to the same gateway is dialed. Absent: on `url`'s own origin. */
   readonly sibling?: (path: string) => Promise<string>
+  /** Sent with the upgrade, for a proxy in front of the gateway. Secret, as the ticket is. */
+  readonly headers?: Readonly<Record<string, string>>
 }
 /**
  * Each call mints its own ticket, so a reconnect can never reuse one. The ticket lives only in the
@@ -191,12 +193,15 @@ export function wireSocket(transport: { send(text: string): void; close(): void 
 /** A close before the socket opened: 4403 is the gateway's refusal and 1013 its drain (Hermes's `gateway/run_api.py:486-534`). */
 const CLOSE_KINDS: Readonly<Record<number, Why>> = { 4403: 'refused', 1013: 'draining' }
 
+/** Node's WebSocket is undici's, whose init sends `headers` with the upgrade. The DOM's type knows only the protocols. */
+const NodeWebSocket = WebSocket as unknown as new (url: string, init: { readonly protocols: string[]; readonly headers: Readonly<Record<string, string>> }) => WebSocket
+
 export function dialWith(mint: Mint): Dialer {
   return async ({ start }) => {
-    const { url, protocols, reach, sibling = async path => new URL(path, url).href } = await mint({ start })
+    const { url, protocols, reach, sibling = async path => new URL(path, url).href, headers = {} } = await mint({ start })
     return new Promise<WireSocket>((resolve, reject) => {
       // Node's built-in WebSocket sends no Origin header. The gateway refuses an upgrade that carries one.
-      const ws = new WebSocket(url, [...protocols])
+      const ws = new NodeWebSocket(url, { protocols: [...protocols], headers })
       const wire = wireSocket({ send: text => ws.send(text), close: () => ws.close() }, reach, sibling)
       let open = false
       ws.addEventListener('open', () => {

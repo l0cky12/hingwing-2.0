@@ -159,7 +159,7 @@ export type CheckFailure =
 
 /** What only the check of a gateway address can fail with. It can also fail with `hermes-too-old`. */
 export type UrlFailure =
-  | 'url-unreachable' | 'url-certificate' | 'not-hermes' | 'no-sign-in' | 'dashboard'
+  | 'url-unreachable' | 'url-certificate' | 'proxy-refused' | 'not-hermes' | 'no-sign-in' | 'dashboard'
   | 'sign-in-cancelled' | 'sign-in-timed-out' | 'sign-in-refused'
   | 'url-no-socket' | 'url-legacy'
 
@@ -259,6 +259,11 @@ export const URL_FAILURES: Readonly<Record<UrlFailure, Failure>> = {
     step: 'hermes',
     words: machine => `This computer doesn't trust the certificate of ${machine}.`,
     fix: () => "Give that address a certificate this computer trusts, such as one from Tailscale Serve or Let's Encrypt."
+  },
+  'proxy-refused': {
+    step: 'hermes',
+    words: machine => `A proxy in front of ${machine} refused Highwing.`,
+    fix: () => 'If Cloudflare Access or another proxy guards this address, open Behind a proxy? and give the service token or headers it checks. If you gave them, check each one.'
   },
   'not-hermes': {
     step: 'hermes',

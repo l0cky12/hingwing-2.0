@@ -8,13 +8,17 @@
  * - a refresh token works once: each refresh returns a new pair and ends the old one;
  * - `/api/auth/ws-ticket`, the kanban board, the toolset routes, `/api/config` and the download route answer 401 without the bearer of a live sign-in;
  * - the socket is behind the loopback gate: one single-use ticket, no `Origin`.
+ * In `proxy-refused` it sits behind a Cloudflare Access of its own, over https, that answers 403 to any
+ * request or upgrade without the service token `proxy` names, unless it holds the cookie of a browser
+ * that signed in to the proxy, as its user's does.
  * It has no sign-in page. Its user is `browse`, which follows the authorize address as the browser
  * of a user who signs in at once.
  */
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
-import type { IncomingMessage, ServerResponse } from 'node:http'
-import { createServer } from 'node:https'
-import type { AddressInfo } from 'node:net'
+import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, request as httpsRequest } from 'node:https'
+import { connect, type AddressInfo } from 'node:net'
+import { CF_ACCESS_ID, CF_ACCESS_SECRET } from '../domain/proxy'
 import { RULES_PATH } from '../domain/rules'
 import { BOARD_PATH } from '../domain/tasks'
 import { parseGatewayUrl, type GatewayUrl, type UrlFailure } from '../domain/reach'
@@ -47,7 +51,7 @@ const STATUS = {
 } as const
 
 interface Scenario {
-  readonly listener: 'http' | 'closed' | 'self-signed'
+  readonly listener: 'http' | 'closed' | 'self-signed' | 'proxy'
   readonly status: keyof typeof STATUS
   readonly user: 'signs-in' | 'leaves-the-page-open'
   readonly token: 'gives' | 'refuses'
@@ -63,6 +67,7 @@ export const WEBAPP_SCENARIOS: Readonly<Record<UrlFailure | 'ok' | 'too-old' | '
   ungated: { ...OK, status: 'ungated', verdict: 'no-sign-in' },
   'url-unreachable': { ...OK, listener: 'closed', verdict: 'url-unreachable' },
   'url-certificate': { ...OK, listener: 'self-signed', verdict: 'url-certificate' },
+  'proxy-refused': { ...OK, listener: 'proxy', verdict: 'proxy-refused' },
   'not-hermes': { ...OK, status: 'html', verdict: 'not-hermes' },
   'no-sign-in': { ...OK, status: 'cookie-only', verdict: 'no-sign-in' },
   dashboard: { ...OK, status: 'dashboard', verdict: 'dashboard' },
@@ -75,8 +80,17 @@ export const WEBAPP_SCENARIOS: Readonly<Record<UrlFailure | 'ok' | 'too-old' | '
 
 export type WebappScenarioName = keyof typeof WEBAPP_SCENARIOS
 
+/** The service token the fake's proxy takes, and the certificate a client must trust to reach it. */
+export interface FakeProxy { readonly clientId: string; readonly clientSecret: string; readonly ca: string }
+
 export interface FakeWebapp {
   readonly url: GatewayUrl
+  /** null: no proxy is in front. */
+  readonly proxy: FakeProxy | null
+  /** Each request and upgrade the proxy turned away, as `GET /api/status`. */
+  readonly turnedAway: readonly string[]
+  /** The headers of each request and upgrade the proxy let through, by name in lower case, for a test to read what was sent. */
+  readonly passed: readonly IncomingHttpHeaders[]
   readonly browse: (url: string) => Promise<void>
   readonly opened: readonly string[]
   readonly pages: readonly string[]
@@ -130,13 +144,27 @@ const der = (tag: number, ...parts: readonly Buffer[]): Buffer => {
   return Buffer.concat([Buffer.from([tag, ...length]), body])
 }
 
-/** Signed with ECDSA on P-256. Electron's TLS offers no Ed25519, so there such a certificate fails the handshake before trust is ever judged. */
-function selfSigned(): { readonly key: string; readonly cert: string } {
+/**
+ * Signed with ECDSA on P-256. Electron's TLS offers no Ed25519, so there such a certificate fails the handshake before trust is ever judged.
+ * With `forLoopback` it is a version 3 certificate that names 127.0.0.1, so a client that trusts it reaches that address.
+ */
+function selfSigned(forLoopback = false): { readonly key: string; readonly cert: string } {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
   const ecdsaWithSha256 = der(0x30, der(0x06, Buffer.from([0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02])))
-  const name = der(0x30, der(0x31, der(0x30, der(0x06, Buffer.from([0x55, 0x04, 0x03])), der(0x0c, Buffer.from('fake-webapp')))))
+  // A store of trusted certificates finds one by its name, so each that may be trusted has its own.
+  const common = forLoopback ? `fake-webapp-${randomBytes(8).toString('hex')}` : 'fake-webapp'
+  const name = der(0x30, der(0x31, der(0x30, der(0x06, Buffer.from([0x55, 0x04, 0x03])), der(0x0c, Buffer.from(common)))))
   const validity = der(0x30, der(0x17, Buffer.from('250101000000Z')), der(0x17, Buffer.from('450101000000Z')))
-  const body = der(0x30, der(0x02, Buffer.from([1])), ecdsaWithSha256, name, validity, name, publicKey.export({ type: 'spki', format: 'der' }))
+  const extension = (oid: readonly number[], value: Buffer) => der(0x30, der(0x06, Buffer.from(oid)), der(0x04, value))
+  const v3 = forLoopback
+    ? {
+      version: der(0xa0, der(0x02, Buffer.from([2]))),
+      extensions: der(0xa3, der(0x30,
+        extension([0x55, 0x1d, 0x13], der(0x30, der(0x01, Buffer.from([0xff])))),
+        extension([0x55, 0x1d, 0x11], der(0x30, der(0x87, Buffer.from([127, 0, 0, 1]))))))
+    }
+    : { version: Buffer.alloc(0), extensions: Buffer.alloc(0) }
+  const body = der(0x30, v3.version, der(0x02, Buffer.from([1])), ecdsaWithSha256, name, validity, name, publicKey.export({ type: 'spki', format: 'der' }), v3.extensions)
   const cert = der(0x30, body, ecdsaWithSha256, der(0x03, Buffer.from([0]), sign('sha256', body, privateKey)))
   return {
     key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
@@ -150,6 +178,71 @@ async function untrusted(): Promise<{ readonly port: number; close(): Promise<vo
   return {
     port: (server.address() as AddressInfo).port,
     close: () => new Promise(resolve => {
+      server.closeAllConnections()
+      server.close(() => resolve())
+    })
+  }
+}
+
+const FORBIDDEN = '<!doctype html><title>Forbidden</title><p>Forbidden. You do not have access to this application.</p>'
+
+/**
+ * A Cloudflare Access of the fake's own in front of `port`, over https. A request or an upgrade gets through with both
+ * headers of its service token, or with the cookie its user's browser holds, and anything else gets a 403.
+ */
+async function behindAccess(port: number, turnedAway: string[], passed: IncomingHttpHeaders[]) {
+  const { key, cert } = selfSigned(true)
+  const token = { clientId: `${randomBytes(8).toString('hex')}.access`, clientSecret: randomBytes(32).toString('hex') }
+  const cookie = `CF_Authorization=${randomBytes(24).toString('base64url')}`
+  const lets = ({ method, url, headers }: IncomingMessage): boolean => {
+    const through = (headers[CF_ACCESS_ID.toLowerCase()] === token.clientId && headers[CF_ACCESS_SECRET.toLowerCase()] === token.clientSecret)
+      || (headers.cookie ?? '').split('; ').includes(cookie)
+    if (through) passed.push(headers)
+    else turnedAway.push(`${method} ${new URL(url ?? '/', 'https://fake-webapp').pathname}`)
+    return through
+  }
+  const server = createServer({ key, cert }, (request, response) => {
+    if (!lets(request)) return void response.writeHead(403, { 'content-type': 'text/html; charset=utf-8' }).end(FORBIDDEN)
+    const inward = httpRequest({ host: '127.0.0.1', port, method: request.method, path: request.url, headers: request.headers }, answer => {
+      response.writeHead(answer.statusCode ?? 502, answer.headers)
+      answer.pipe(response)
+    })
+    inward.on('error', () => response.destroy())
+    request.pipe(inward)
+  })
+  server.on('upgrade', (request: IncomingMessage, socket, head: Buffer) => {
+    if (!lets(request)) return void socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+    const inward = connect(port, '127.0.0.1', () => {
+      const lines = [`${request.method} ${request.url} HTTP/1.1`]
+      for (let at = 0; at < request.rawHeaders.length; at += 2) lines.push(`${request.rawHeaders[at]}: ${request.rawHeaders[at + 1]}`)
+      inward.write(`${lines.join('\r\n')}\r\n\r\n`)
+      inward.write(head)
+      inward.pipe(socket).pipe(inward)
+    })
+    inward.on('error', () => socket.destroy())
+    socket.on('error', () => inward.destroy())
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  return {
+    port: (server.address() as AddressInfo).port,
+    proxy: { ...token, ca: cert },
+    /** What the user's browser follows, as one that signed in to the proxy: a redirect at a time, with its cookie on the proxy's address. */
+    visit: async (first: string): Promise<string> => {
+      let at = first
+      for (let hop = 0; hop < 5; hop++) {
+        const url = new URL(at)
+        if (url.protocol === 'http:') return (await fetch(url)).text()
+        const answer = await new Promise<IncomingMessage>((resolve, reject) => {
+          httpsRequest(url, { ca: cert, headers: { cookie } }, resolve).on('error', reject).end()
+        })
+        answer.resume()
+        const next = answer.headers.location
+        if (next === undefined) return ''
+        at = new URL(next, url).href
+      }
+      return ''
+    },
+    close: () => new Promise<void>(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())
     })
@@ -294,16 +387,23 @@ export async function fakeWebapp(
   gateway.front({ prefix, upgrades: scenario.upgrades, serve: (request, response) => void serve(request, response) })
 
   const https = scenario.listener === 'self-signed' ? await untrusted() : null
+  const turnedAway: string[] = []
+  const passed: IncomingHttpHeaders[] = []
+  const access = scenario.listener === 'proxy' ? await behindAccess(gateway.port, turnedAway, passed) : null
   const address = {
     http: `http://127.0.0.1:${gateway.port}${prefix}`,
     closed: 'http://127.0.0.1:1',
-    'self-signed': `https://127.0.0.1:${https?.port}`
+    'self-signed': `https://127.0.0.1:${https?.port}`,
+    proxy: `https://127.0.0.1:${access?.port}${prefix}`
   }[scenario.listener]
   const parsed = parseGatewayUrl(address)
   if (!parsed.ok) throw new Error(`${address} is ${parsed.problem}`)
 
   return {
     url: parsed.url,
+    proxy: access?.proxy ?? null,
+    turnedAway,
+    passed,
     opened,
     pages,
     secrets,
@@ -311,12 +411,14 @@ export async function fakeWebapp(
     urls,
     browse: async url => {
       opened.push(url)
-      if (scenario.user === 'signs-in') void fetch(url).then(page => page.text()).then(text => void pages.push(text), () => {})
+      if (scenario.user === 'signs-in') void (access === null ? fetch(url).then(page => page.text()) : access.visit(url)).then(text => void pages.push(text), () => {})
     },
     lapse: () => {
       for (const refresh of signIns.keys()) signIns.set(refresh, null)
     },
     signOut: () => signIns.clear(),
-    close: async () => https?.close()
+    close: async () => {
+      await Promise.all([https?.close(), access?.close()])
+    }
   }
 }
