@@ -8,6 +8,7 @@ When the link to Hermes is not online, a banner under the top bar says why. If t
 - `offline-signed-out` shows the Sign in button, which opens the Connection screen and checks the saved address. [Connect by URL](./connect-by-url.md) drives it.
 - `offline-dropped` shows "Reconnecting to Hermes." with no button after the socket drops, with the buttons disabled.
 - `offline-recovered` removes the banner and makes the approval card answerable again after the redial.
+- `offline-upgrade-stalls` shows "Reconnecting to Hermes." 10 s after a dial whose WebSocket upgrade the gateway takes and never answers.
 
 ## How to get to it (user POV)
 
@@ -17,6 +18,8 @@ When the link to Hermes is not online, a banner under the top bar says why. If t
 
 - **Blocked.** Run `$H run --fake-host hermes-not-found --saved local --run offline-missing wait window wait offline shot offline-missing see "Highwing can't find the hermes command." click button Retry wait offline`. The saved connection is this computer, and the fake machine has no `hermes`. The banner holds its words and a Retry button, and is still there after Retry.
 - **Dropped.** Run `$H run --fixture fixtures/errand.jsonl --drop-after approval.request --run offline-drop wait live type "Message Hermes" @request click button Send wait offline shot offline-drop see "Reconnecting to Hermes." disabled button "Run once" disabled button Send wait approval shot approval-back`. `offline-drop.png` shows the banner, the greyed-out card and buttons, and the paused end. `approval-back.png` shows the card answerable with no banner.
+
+- **Upgrade never answered.** Run `$H run --fake-webapp upgrade-stalls --timeout 30000 --run offline-upgrade-stalls wait setup click radio Web type "Gateway address" @webapp click button Connect wait intro click button Skip wait offline shot offline-upgrade-stalls see "Reconnecting to Hermes."`. The setup check's upgrade goes through, and every later one is held open with no answer. `steps.log` shows the banner about 10 s after Skip.
 
 ## Gotchas
 

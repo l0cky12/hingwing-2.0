@@ -7,6 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import type { Duplex } from 'node:stream'
 import { DOWNLOAD_PATH } from '../wire/download'
 import { FAR_IMAGE_ROUTES } from '../wire/far-image'
 import { GATEWAY_PROTOCOL, TICKET_PREFIX, type Clock, type Endpoint, type Reach } from '../wire/link'
@@ -35,7 +36,7 @@ export interface Front {
    * `gateway.ready` names no session authority (tui_gateway/ws.py:660-662). `refused`: no upgrade
    * gets through, as behind a proxy that passes no WebSocket.
    */
-  readonly upgrades: 'gateway' | 'legacy' | 'refused'
+  readonly upgrades: 'gateway' | 'legacy' | 'refused' | 'stall-after-first'
   serve(request: IncomingMessage, response: ServerResponse): void
 }
 
@@ -148,11 +149,13 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock, onAsked: 
     answer(response, reply.status, reply.body)
   }
 
+  const stalled = new Set<Duplex>()
   const http = createServer((request, response) => (request.headers[HTTP_TICKET_HEADER] === undefined ? front.serve(request, response) : void ticketed(request, response)))
   http.on('upgrade', (request, socket, head) => {
     const upgrade = judge(request)
     upgrades.push(upgrade)
     if (upgrade.refused !== null) return void socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+    if (front.upgrades === 'stall-after-first' && upgrades.length > 1) return void stalled.add(socket.on('close', () => stalled.delete(socket)))
     const reach = minted[upgrade.ticket ?? -1]?.reach
     wss.handleUpgrade(request, socket, head, ws => {
       if (front.upgrades === 'legacy') return void ws.send(JSON.stringify(LEGACY_READY))
@@ -191,6 +194,7 @@ export async function loopback(gateway: ScriptedGateway, clock: Clock, onAsked: 
     },
     close: () => new Promise(resolve => {
       for (const client of wss.clients) client.terminate()
+      for (const socket of stalled) socket.destroy()
       http.close(() => resolve())
     })
   }
