@@ -5,6 +5,7 @@ import { manualClock } from '../src/testing/clock'
 import { FAKE_HOST, FAKE_LAN_HOST, SCENARIOS, type FakeHost, type ScenarioName } from '../src/testing/fake-host'
 import { checkTarget, peerFailure, tailnetOf, tailscaleCandidates, type Peer } from '../src/wire/check'
 import type { Clock } from '../src/wire/link'
+import { hermesCandidates } from '../src/wire/ssh'
 import { host, until } from './support/host'
 import { isDeepStrictEqual } from 'node:util'
 import { gatewaysByUrl, memoryKeep, type Gateways } from '../src/hub'
@@ -69,6 +70,16 @@ describe('tailscaleCandidates', () => {
     ['macOS', 'darwin', { ProgramFiles: 'C:\\Program Files' }]
   ] as const)('tries only PATH on %s', (_what, platform, env) => {
     expect(tailscaleCandidates(platform, env)).toEqual(['tailscale'])
+  })
+})
+
+describe('hermesCandidates', () => {
+  it.each(['linux', 'darwin'] as const)('tries PATH on %s, then each place the installer puts hermes', platform => {
+    expect(hermesCandidates(platform, '/home/ada')).toEqual(['hermes', '/home/ada/.local/bin/hermes', '/usr/local/bin/hermes', '/home/ada/.hermes/hermes-agent/venv/bin/hermes'])
+  })
+
+  it('tries only PATH on Windows, whose installer puts its folder on the user PATH, not in a shell startup file', () => {
+    expect(hermesCandidates('win32', 'C:\\Users\\ada')).toEqual(['hermes'])
   })
 })
 
@@ -150,6 +161,15 @@ describe('checkTarget, against the fake host', () => {
     await expect(checkTarget(REMOTE, asked)).resolves.toEqual({ ok: true })
     await expect(checkTarget({ kind: 'local' }, asked)).resolves.toEqual({ ok: true })
     expect(held.calls).toEqual(['gateway tickets --probe --json', 'gateway tickets --probe --json'])
+  })
+
+  it.runIf(process.platform !== 'win32')('finds the Hermes the installer put in ~/.local/bin when PATH lacks that folder', async () => {
+    const held = await host('ok')
+    const home = tempDir('highwing-home-')
+    held.moveTool('hermes', join(home, '.local', 'bin', 'hermes'))
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('PATH', held.bin)
+    await expect(checkTarget({ kind: 'local' }, { signal: new AbortController().signal, onStep: () => {} })).resolves.toEqual({ ok: true })
   })
 
   it('runs the first Tailscale this computer has, past a place with none', async () => {

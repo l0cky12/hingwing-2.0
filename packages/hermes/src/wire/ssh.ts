@@ -34,6 +34,11 @@ export const askProfileRegistry = (profile: string): string => `${JSON.stringify
 export const HERMES_PATHS = ['$HOME/.local/bin/hermes', '/usr/local/bin/hermes', '$HOME/.hermes/hermes-agent/venv/bin/hermes'] as const
 export const NOT_FOUND = 127
 
+/** The installer adds ~/.local/bin to PATH only in shell startup files, which an app started from the desktop's menu often never read. */
+export function hermesCandidates(platform: NodeJS.Platform, home: string): readonly string[] {
+  return platform === 'win32' ? ['hermes'] : ['hermes', ...HERMES_PATHS.map(path => path.replace('$HOME', home))]
+}
+
 /**
  * Hermes's own locator (hermes_cli/gateway_connections_ssh_remote.py:201-224) as one `sh` command:
  * the login shell's `hermes`, then the install locations. A non-interactive ssh command often has no
@@ -93,6 +98,14 @@ export function runTool(bin: string, args: readonly string[], { deadlineMs, sign
     child.on('error', (error: NodeJS.ErrnoException) => done(error.code === 'ENOENT' ? { end: 'missing' } : { end: 'cut', stderr }))
     child.on('close', code => done(code === null ? { end: 'cut', stderr } : { end: 'exit', code, stdout, stderr }))
   })
+}
+
+export async function runFirst(bins: readonly string[], args: readonly string[], options: ToolOptions): Promise<ToolRun> {
+  for (const bin of bins) {
+    const run = await runTool(bin, args, options)
+    if (run.end !== 'missing') return run
+  }
+  return { end: 'missing' }
 }
 
 /**

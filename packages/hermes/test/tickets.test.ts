@@ -1,6 +1,8 @@
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { tempDir } from '../../../scripts/temp-dir'
 import { DialError, liveRoute, TicketRefused } from '../src/hub'
 import { profiled } from '../src/wire/link'
 import { FAKE_BUILD, type HermesRun, type ScenarioName } from '../src/testing/fake-host'
@@ -9,6 +11,8 @@ import { ASK_NATIVE_HTTP, ATTACH, PROBE, SERVE, type HermesArgs, type SshRun } f
 import { callWith, downloadWith, mintWith, transcribeWith, type KeptProbe, type MintOptions, type ProbeKeep, type RunHermes } from '../src/wire/tickets'
 import { manualClock } from '../src/testing/clock'
 import { closing, errandGateway, host, listen, until } from './support/host'
+
+afterEach(() => void vi.unstubAllEnvs())
 
 const failureOf = (dial: Promise<unknown>) => dial.then(
   () => { throw new Error('the dial went through') },
@@ -351,6 +355,17 @@ describe('liveRoute, against the fake hermes of this computer', () => {
 
   it('still dials a Hermes too old to probe, with attach alone', async () => {
     expect(await dialed('hermes-too-old')).toMatchObject({ reach: 'profile', calls: ['gateway tickets --probe --json', 'gateway attach --json --start --timeout 75'] })
+  })
+
+  it.runIf(process.platform !== 'win32')('dials the Hermes the installer put in ~/.local/bin when PATH lacks that folder', async () => {
+    const here = await host('ok', await listen(errandGateway()))
+    const home = tempDir('highwing-home-')
+    here.moveTool('hermes', join(home, '.local', 'bin', 'hermes'))
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('PATH', here.bin)
+    const socket = await liveRoute().dial({ start: true })
+    socket.close()
+    expect(socket.reach).toBe('host')
   })
 
   it('reads a missing hermes command as hermes-missing, and no gateway as not-running', async () => {
