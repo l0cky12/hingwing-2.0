@@ -34,7 +34,8 @@ interface PageFacts { readonly title: string | null; readonly site: string | nul
 const OFF: LinkPreview = { s: 'off' }
 const FAILED: LinkPreview = { s: 'failed' }
 
-function kept<T>(cap: number, now: () => number, load: (key: string) => Promise<T | null>): (key: string) => Promise<T | null> {
+/** A null read is kept as a miss only while `missable` holds. With previews off, a read fails because it was turned away, which says nothing of the link. */
+function kept<T>(cap: number, now: () => number, missable: () => boolean, load: (key: string) => Promise<T | null>): (key: string) => Promise<T | null> {
   // A Map iterates in insertion order, so deleting and setting again on each ask keeps the least recently asked first.
   const held = new Map<string, { readonly at: number; readonly value: T | null }>()
   const flying = new Map<string, Promise<T | null>>()
@@ -49,6 +50,7 @@ function kept<T>(cap: number, now: () => number, load: (key: string) => Promise<
     if (running !== undefined) return running
     const loading = load(key).then(value => {
       flying.delete(key)
+      if (value === null && !missable()) return value
       held.delete(key)
       held.set(key, { at: now(), value })
       for (const oldest of held.keys()) {
@@ -220,14 +222,14 @@ function withoutFragment(url: string): string {
 export function linkCards(deps: LinkCardDeps): LinkCards {
   const gatedGet: WebGet = (url, signal) => (deps.enabled() ? deps.get(url, signal) : Promise.reject(new Error('Link previews are off')))
 
-  const pages = kept<PageFacts>(PAGES_KEPT, deps.now, url => within(deps.pageTimeoutMs, async signal => {
+  const pages = kept<PageFacts>(PAGES_KEPT, deps.now, deps.enabled, url => within(deps.pageTimeoutMs, async signal => {
     const reply = await gatedGet(url, signal)
     if (!ok(reply.status) || !HTML.test(reply.contentType ?? '')) return null
     const { bytes } = await readUpTo(reply.body, HEAD_CAP)
     return { ...headOf(textOf(bytes, reply.contentType), reply.url), host: new URL(reply.url).host.replace(/^www\./, '') }
   }))
 
-  const icons = kept<Icon>(ICONS_KEPT, deps.now, url => within(deps.iconTimeoutMs, async signal => {
+  const icons = kept<Icon>(ICONS_KEPT, deps.now, deps.enabled, url => within(deps.iconTimeoutMs, async signal => {
     const reply = await gatedGet(url, signal)
     if (!ok(reply.status)) return null
     const { bytes, whole } = await readUpTo(reply.body, ICON_CAP)
@@ -235,7 +237,7 @@ export function linkCards(deps: LinkCardDeps): LinkCards {
     return type && { type, bytes }
   }))
 
-  /** An icon is not asked for while previews are off, so no refusal is read and kept as a miss. The icon tries share one budget, so a slow icon host delays the card by `iconTimeoutMs` at most, however many icons it tries. */
+  /** The icon tries share one budget, so a slow icon host delays the card by `iconTimeoutMs` at most, however many icons it tries. */
   async function firstIcon(candidates: readonly string[]): Promise<Icon | null> {
     let spent = false
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -247,7 +249,7 @@ export function linkCards(deps: LinkCardDeps): LinkCards {
     })
     const tries = (async () => {
       for (const candidate of candidates) {
-        if (spent || !deps.enabled()) return null
+        if (spent) return null
         const icon = await icons(candidate)
         if (icon !== null) return icon
       }

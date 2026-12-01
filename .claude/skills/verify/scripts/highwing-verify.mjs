@@ -1678,18 +1678,19 @@ async function serveReleaseFeed(reply) {
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' }
 
-/** The path as a person wrote it, or null for an escape that is malformed or decodes to a control character. */
+/** The path as a person wrote it, or null for an escape that is malformed. */
 function decoded(asked) {
   try {
-    const path = decodeURIComponent(asked)
-    return /[\u0000-\u001f\u007f-\u009f]/.test(path) ? null : path
+    return decodeURIComponent(asked)
   } catch {
     return null
   }
 }
 
+/** Whether a Location header can carry it: no control character, and nothing Node's writeHead throws on. */
 function headerSafe(value) {
   try {
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(value)) return false
     validateHeaderValue('location', value)
     return true
   } catch {

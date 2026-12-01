@@ -10,14 +10,15 @@ export interface LinkCardHandle {
   send(event: CardEvent): void
 }
 
-export function useLinkCard(href: string): LinkCardHandle {
+export function useLinkCard(href: string, anchor: RefObject<HTMLElement | null>): LinkCardHandle {
   const [intent, send] = useReducer(cardStep, AT_REST)
-  const [target, setTarget] = useState(href)
-  if (target !== href) {
-    setTarget(href)
-    send('retarget')
-  }
   const id = useId()
+  const cardFor = useRef(href)
+  useLayoutEffect(() => {
+    if (cardFor.current === href) return
+    cardFor.current = href
+    send({ retarget: { over: anchor.current?.matches(':hover') ?? false } })
+  }, [href, anchor])
   useEffect(() => {
     const ms = waitOf(intent.phase)
     if (ms === null) return

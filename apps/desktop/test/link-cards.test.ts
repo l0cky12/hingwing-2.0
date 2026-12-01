@@ -129,6 +129,19 @@ describe('linkCards, the previews main reads for links', () => {
     expect(gets.filter(url => url === B)).toHaveLength(1)
   })
 
+  it('does not keep a failure that came while previews were off', async () => {
+    let land!: (answer: Answer) => void
+    const { cards, gets, turn } = rig({ [A]: () => new Promise(resolve => (land = resolve)) })
+    const reading = cards.read(A)
+    await Promise.resolve()
+    turn(false)
+    land({ status: 503, body: 'busy', contentType: 'text/html' })
+    expect(await reading).toEqual({ s: 'off' })
+    turn(true)
+    expect(await cards.read(A)).toEqual({ s: 'failed' })
+    expect(gets).toEqual([A, A])
+  })
+
   it('keeps a preview and asks the site once', async () => {
     const { cards, gets } = rig({ [A]: html(PAGE_A), 'https://docs.example.com/icon.png': image(PNG) })
     const first = await cards.read(A)

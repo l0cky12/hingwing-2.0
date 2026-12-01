@@ -12,13 +12,18 @@ export type CardIntent =
   | { readonly phase: 'leaving'; readonly over: false; readonly focused: false; readonly drawn: Drawn }
 
 export type CardPhase = CardIntent['phase']
-/** `retarget` is the link's URL changing under the card, as a bare URL does while its reply streams. */
-export type CardEvent = 'enter' | 'leave' | 'focus' | 'blur' | 'elapsed' | 'dismiss' | 'retarget' | { readonly answer: LinkPreview }
+/** `retarget` is the link's URL changing under the card, as a bare URL does while its reply streams. `over` says whether the pointer is on the link now, since one on the old card went with it. */
+export type CardEvent = 'enter' | 'leave' | 'focus' | 'blur' | 'elapsed' | 'dismiss' | { readonly answer: LinkPreview } | { readonly retarget: { readonly over: boolean } }
 
 export const AT_REST: CardIntent = { phase: 'rest', over: false, focused: false }
 
 export function cardStep(held: CardIntent, event: CardEvent): CardIntent {
   if (typeof event === 'object') {
+    if ('retarget' in event) {
+      if (held.phase !== 'asking' && held.phase !== 'shown' && held.phase !== 'leaving') return held
+      const { over } = event.retarget
+      return over || held.focused ? { phase: 'waiting', over, focused: held.focused } : AT_REST
+    }
     if (held.phase !== 'asking') return held
     const { over, focused } = held
     return event.answer.s === 'off' ? { phase: 'dismissed', over, focused } : { phase: 'shown', over, focused, drawn: event.answer }
@@ -26,10 +31,6 @@ export function cardStep(held: CardIntent, event: CardEvent): CardIntent {
   if (event === 'elapsed') {
     if (held.phase === 'waiting') return { ...held, phase: 'asking' }
     return held.phase === 'leaving' ? AT_REST : held
-  }
-  if (event === 'retarget') {
-    if (held.phase !== 'asking' && held.phase !== 'shown' && held.phase !== 'leaving') return held
-    return held.over || held.focused ? { phase: 'waiting', over: held.over, focused: held.focused } : AT_REST
   }
   if (event === 'dismiss') return held.over || held.focused ? { phase: 'dismissed', over: held.over, focused: held.focused } : AT_REST
   const over = event === 'enter' || (event !== 'leave' && held.over)

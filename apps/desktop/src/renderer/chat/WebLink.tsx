@@ -7,7 +7,7 @@ import { siteMark } from './sites'
 
 export function WebLink({ href, children }: { readonly href: string; readonly children: ReactNode }) {
   const { open, setOpen, holder, toggle, onKeyDown } = useMenu<HTMLSpanElement, HTMLAnchorElement>()
-  const card = useLinkCard(href)
+  const card = useLinkCard(href, toggle)
   const Mark = siteMark(href)
   // The open menu sits where the card would, and its 2 px gap is a pointer leave, so no card while it is open.
   const shown = open ? null : card.drawn

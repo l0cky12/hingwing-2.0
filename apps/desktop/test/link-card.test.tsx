@@ -66,16 +66,21 @@ describe('cardStep, when a link card shows', () => {
 
   it("drops the page it drew when the link's URL changes, and asks again for the new one", () => {
     const shown = walk(['enter', 'elapsed', { answer: PAGE }])
-    const moved = walk(['retarget'], shown)
+    const moved = walk([{ retarget: { over: true } }], shown)
     expect(moved).toEqual({ phase: 'waiting', over: true, focused: false })
     expect(drawnOf(moved)).toBeNull()
     expect(walk(['elapsed'], moved)).toEqual({ phase: 'asking', over: true, focused: false })
-    expect(walk(['retarget'], walk(['focus', 'elapsed']))).toEqual({ phase: 'waiting', over: false, focused: true })
-    expect(walk(['leave', 'retarget'], shown)).toEqual(AT_REST)
+    expect(walk([{ retarget: { over: false } }], walk(['focus', 'elapsed']))).toEqual({ phase: 'waiting', over: false, focused: true })
+  })
+
+  it('does not hold a card for a pointer that was on the old card, which went with it', () => {
+    const shown = walk(['enter', 'elapsed', { answer: PAGE }])
+    expect(walk([{ retarget: { over: false } }], shown)).toEqual(AT_REST)
+    expect(walk(['leave', { retarget: { over: false } }], shown)).toEqual(AT_REST)
   })
 
   it('keeps its facts and phases consistent in every state any events can reach', () => {
-    const events: CardEvent[] = ['enter', 'leave', 'focus', 'blur', 'elapsed', 'dismiss', 'retarget', { answer: PAGE }, { answer: FAILED }, { answer: OFF }]
+    const events: CardEvent[] = ['enter', 'leave', 'focus', 'blur', 'elapsed', 'dismiss', { retarget: { over: true } }, { retarget: { over: false } }, { answer: PAGE }, { answer: FAILED }, { answer: OFF }]
     const reached = new Map([[JSON.stringify(AT_REST), AT_REST]])
     for (const before of reached.values()) {
       for (const event of events) {
