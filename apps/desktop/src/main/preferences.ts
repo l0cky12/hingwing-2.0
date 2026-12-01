@@ -3,7 +3,7 @@ import type { BotId } from '@highwing/hermes/domain'
 import { open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE, isAppearance, type Appearance } from '../appearance'
-import { isAccent, isKeyBindings, knownKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
+import { isAccent, isBesideWidths, isKeyBindings, knownKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type BesideWidths, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
 import { feed } from './connection'
 
 export interface Preference<T, Missing = T> {
@@ -19,6 +19,7 @@ export const MODE: Preference<Mode> = { file: 'mode.json', key: 'mode', is: isMo
 export const THEME: Preference<Theme> = { file: 'theme.json', key: 'theme', is: isTheme, fallback: 'system' }
 export const ACCENT: Preference<Accent> = { file: 'accent.json', key: 'accent', is: isAccent, fallback: 'bot' }
 export const SIDEBAR_WIDTH: Preference<SidebarWidth> = { file: 'sidebar-width.json', key: 'width', is: isSidebarWidth, fallback: 'full' }
+export const BESIDE_WIDTHS: Preference<BesideWidths> = { file: 'beside-widths.json', key: 'widths', is: isBesideWidths, fallback: {} }
 export const ON_CLOSE: Preference<OnClose> = { file: 'on-close.json', key: 'onClose', is: isOnClose, fallback: 'quit' }
 export const SEND_KEY: Preference<SendKey> = { file: 'send-key.json', key: 'sendKey', is: isSendKey, fallback: 'enter' }
 export const SHOW_WORK: Preference<ShowWork> = { file: 'show-work.json', key: 'showWork', is: isShowWork, fallback: 'all' }

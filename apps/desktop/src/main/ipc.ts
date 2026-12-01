@@ -1,9 +1,9 @@
 import type { CallHermes, Feed, Hermes } from '@highwing/hermes'
 import { isTaskId, type BotId, type CommandOutcome, type Session, type SessionId } from '@highwing/hermes/domain'
 import {
-  CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, PAGE_REFUSED, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseInlinePageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
+  besideWidthsWith, CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, PAGE_REFUSED, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseInlinePageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
   CLIPBOARD_TYPE, type Accent, type AppTopic, type KeyBindings, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
-  type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
+  type SendKey, type ShowWork, type SidebarWidth, type BesideWidths, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
 import { writeFile } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
@@ -64,7 +64,7 @@ const NEVER: Source = () => () => {}
 /** The pane's side of a window: its topic, its commands, and the files a window previews. */
 export type PreviewOwner = Pick<PreviewPane, 'preview' | 'show' | 'run'>
 type Shown<T> = Pick<PreferenceStore<T>, 'get' | 'subscribe' | 'set'>
-export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly linkPreviews: Shown<boolean>; readonly followScreen: Shown<boolean>; readonly updateCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
+export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly besideWidths: Shown<BesideWidths>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly linkPreviews: Shown<boolean>; readonly followScreen: Shown<boolean>; readonly updateCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
 /** What main shows of its notices inside the window, and the test alert Settings sends. */
 export interface Alerts {
   readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss'>
@@ -87,6 +87,7 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   theme: ({ preferences }) => current(preferences.theme),
   accent: ({ preferences }) => current(preferences.accent),
   sidebarWidth: ({ preferences }) => current(preferences.sidebarWidth),
+  besideWidths: ({ preferences }) => current(preferences.besideWidths),
   sendKey: ({ preferences }) => current(preferences.sendKey),
   showWork: ({ preferences }) => current(preferences.showWork),
   spellCheck: ({ preferences }) => current(preferences.spellCheck),
@@ -280,6 +281,10 @@ export function serveWindows(
     }
     if (command.do === 'setSidebarWidth') {
       preferences.sidebarWidth.set(command.width)
+      return DONE
+    }
+    if (command.do === 'setBesideWidth') {
+      preferences.besideWidths.set(besideWidthsWith(preferences.besideWidths.get(), command))
       return DONE
     }
     if (command.do === 'setOnClose') {

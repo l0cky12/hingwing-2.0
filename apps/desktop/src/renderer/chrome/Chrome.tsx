@@ -13,6 +13,7 @@ import { newChatIn } from '../new-chat'
 import { useHermesName } from './HermesFoot'
 import { Icon } from './icons'
 import { NewChatButton } from './SidebarHead'
+import { SidePanelButton } from '../panel/SidePanel'
 import { run, useTopic } from '../store'
 
 /**
@@ -128,7 +129,7 @@ export function TopBar({ target }: { readonly target: Target | null }) {
   const group = useOpenGroup()
   return (
     <ChatBar bar={bar} shown={shown} group={group} target={target}>
-      {group === null ? <>{poppable(shown) && <PopOutButton shown={shown} />}<NewChatButton /></> : <GroupMembers faces={group.faces} />}
+      {group === null ? <><SidePanelButton bar={bar} />{poppable(shown) && <PopOutButton shown={shown} />}<NewChatButton /></> : <GroupMembers faces={group.faces} />}
     </ChatBar>
   )
 }

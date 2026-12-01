@@ -62,9 +62,9 @@ describe('settingsViewOf with a search', () => {
   it('lists matches from several pages in page order', () => {
     const view = settingsViewOf('keys', 'sidebar', 'idle')
     expect(view.pages).toEqual(['appearance', 'keys'])
-    expect([...view.rows]).toEqual(['sidebar', 'key:details', 'key:compactSidebar'])
-    expect(view.announcement).toBe('3 settings found for “sidebar”')
-    expect([...view.hits]).toEqual([['appearance', 1], ['keys', 2]])
+    expect([...view.rows]).toEqual(['sidebar', 'key:details', 'key:compactSidebar', 'key:sidePanel'])
+    expect(view.announcement).toBe('4 settings found for “sidebar”')
+    expect([...view.hits]).toEqual([['appearance', 1], ['keys', 3]])
   })
 
   it.each([

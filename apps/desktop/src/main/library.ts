@@ -1,5 +1,5 @@
 import type { Hermes } from '@highwing/hermes'
-import { fileNameOf, type BotId, type CommandOutcome, type FarFile, type LibraryItem, type LibraryItemId, type LibraryRead } from '@highwing/hermes/domain'
+import { fileNameOf, type BotId, type CommandOutcome, type FarFile, type LibraryItem, type LibraryItemId, type LibraryRead, type SessionId } from '@highwing/hermes/domain'
 import { libraryOf } from '@highwing/thread'
 import { copyFile, stat, writeFile } from 'node:fs/promises'
 import { isLocal, isWebPage, OTHER_CONNECTION, type AppResult, type LibraryCommand } from '../ipc-contract'
@@ -21,7 +21,7 @@ export interface LibraryDeps {
 
 const DONE: CommandOutcome<void> = { ok: true, value: undefined }
 const refused = (kind: 'stale' | 'rejected', message: string): CommandOutcome<never> => ({ ok: false, refusal: { kind, message } })
-const STALE_LIST = refused('stale', 'This list is out of date. Open the Library tab again.')
+const STALE_LIST = refused('stale', 'This list is out of date. Open it again.')
 const MISSING = new Set(['ENOENT', 'ENOTDIR'])
 
 type Write = (to: string) => Promise<void>
@@ -70,6 +70,16 @@ export function ownLibrary({ owner, pane, saver }: LibraryDeps): LibraryOwner {
     return { ok: true, value: { items, chats: chats.length + unread, reach, unread } }
   }
 
+  const readChat = async (bot: BotId, chat: SessionId, live: () => boolean): Promise<CommandOutcome<readonly LibraryItem[]>> => {
+    const hermes = owner.hermes
+    const made = await owner.run({ do: 'readChatMade', bot, chat })
+    if (!made.ok) return made
+    if (hermes === null || owner.hermes !== hermes || !live()) return OTHER_CONNECTION
+    const items = libraryOf([made.value], isWebPage)
+    keep(hermes, bot, items)
+    return { ok: true, value: items }
+  }
+
   const preview = async (bot: BotId, id: LibraryItemId): Promise<CommandOutcome<void>> => {
     const item = itemOf(bot, id)
     if (item === undefined) return STALE_LIST
@@ -97,6 +107,7 @@ export function ownLibrary({ owner, pane, saver }: LibraryDeps): LibraryOwner {
   type Run<K extends LibraryCommand['do']> = (command: Extract<LibraryCommand, { do: K }>, live: () => boolean) => Promise<CommandOutcome<AppResult<Extract<LibraryCommand, { do: K }>>>>
   const COMMANDS: { readonly [K in LibraryCommand['do']]: Run<K> } = {
     readLibrary: ({ bot, step }, live) => read(bot, step, live),
+    readChatLibrary: ({ bot, chat }, live) => readChat(bot, chat, live),
     previewLibraryItem: ({ bot, id }) => preview(bot, id),
     saveLibraryItem: ({ bot, id }, live) => save(bot, id, live)
   }

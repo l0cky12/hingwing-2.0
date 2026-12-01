@@ -21,10 +21,8 @@ import { composerBox, Shortcuts } from './chrome/Shortcuts'
 import { ShortcutSheet } from './chrome/ShortcutSheet'
 import { Toasts } from './chrome/Toasts'
 import { CuePlayer } from './cues'
-import { Preview } from './preview/Preview'
 import { Composer } from './composer/Composer'
-import { showComputer, useComputerShown } from './computer/computer-model'
-import { ComputerView, ScreenButton, ScreenPassword } from './computer/Computer'
+import { ScreenButton, ScreenPassword } from './computer/Computer'
 import { ScreenFollower } from './computer/Follow'
 import { Connectors, ConnectorsButton } from './apps/Connectors'
 import { Palette, paletteFrom, type Opened } from './palette/Palette'
@@ -34,6 +32,8 @@ import { Settings } from './setup/Settings'
 import { Intro } from './setup/Intro'
 import { FirstRun, Saved } from './setup/Setup'
 import { Epoch, run, useTopic } from './store'
+import { BesideRoom } from './beside/Beside'
+import { pagePreviewed } from './beside/room'
 
 const NO_CHAT = async () => ({ ok: false, refusal: { kind: 'rejected', message: 'There is no chat to send to.' } }) as const
 
@@ -206,7 +206,6 @@ function useReportCoveredChat() {
 
 function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSearch }: ChatWindowProps) {
   const preview = useTopic('preview')
-  const screen = useTopic('screen')
   useAccentOnRoot(accentTone(accent, toneOfBot(useTopic('bots'), shownChat(useTopic('open'))?.bot ?? null)))
   useSettingsChord(target, settings !== null)
   const { root, pick } = useSwitchModeKeepingFocus(mode)
@@ -222,18 +221,14 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
   }, [settingsOpen, hidden, showTasks])
   const foot = <div className="account"><HermesFoot target={target} ref={settingsButton} /><ConnectorsButton onOpen={openConnectors} /><ScreenButton /><ModeToggle mode={mode} onPick={pick} /></div>
   const previewed = preview?.state === 'open' ? preview.address : null
-  useEffect(() => {
-    if (previewed !== null) showComputer(false)
-  }, [previewed])
+  useEffect(() => pagePreviewed(previewed), [previewed])
   const covered = settings !== null || aside !== null
-  const computer = useComputerShown() && !covered ? screen ?? null : null
-  const paned = (preview?.state === 'open' || computer !== null) && !covered
   const compact = mode === 'bots' && width === 'compact'
   // Settings floats over the window, which stays mounted and inert, so the chat keeps its scroll and draft.
   // The sheet sits outside the window because Ctrl+/ can open it over Settings, and a dialog in an inert window is inert.
   return (
     <>
-      <div ref={root} className="window" hidden={hidden} inert={settings !== null} data-preview={paned ? (computer === null && preview?.state === 'open' ? preview.layout : 'beside') : undefined} data-compact={compact || undefined}>
+      <div ref={root} className="window" hidden={hidden} inert={settings !== null} data-compact={compact || undefined}>
         {mode === 'bots' && <BotsSidebar head={<NewChatButton />} compact={compact} foot={foot} />}
         {mode === 'chats' && <ChatsSidebar head={<><SearchField onSearch={onSearch} /><NewChatButton /><BotPicker /></>} foot={foot} />}
         <div key="screen" ref={chat} className="screen" hidden={aside !== null && settings === null}>
@@ -243,7 +238,7 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
         {aside?.at === 'connectors' && settings === null && <Connectors onClose={closeAside} />}
         <DraftSweep />
         <Shortcuts onSheet={openSheet} onTasks={openTasks} />
-        {computer !== null ? <ComputerView view={computer} /> : paned && preview?.state === 'open' && <Preview preview={preview} />}
+        {!covered && <BesideRoom />}
       </div>
       {settings !== null && (
         <div className="settings-layer" hidden={hidden}>
