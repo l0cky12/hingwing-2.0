@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync, openSync, readSync, closeSync } from 'node:fs'
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -2156,7 +2156,7 @@ async function quitApp(ctx) {
 
 async function run(argv) {
   ownDisplay()
-  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'computer-use': 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'ssh-host': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'link-previews': 'value', 'update-check': 'value', release: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
+  const { options, rest } = parseOptions(argv, { fixture: 'value', run: 'value', timeout: 'value', 'drop-after': 'value', models: 'value', catalog: 'value', connectors: 'value', guarded: 'value', usage: 'value', profiles: 'value', paths: 'value', 'create-warnings': 'value', 'configure-clash': 'value', 'asset-fails': 'value', images: 'value', display: 'value', titles: 'value', transcribe: 'value', 'speech-to-text': 'value', microphone: 'value', pets: 'value', cron: 'value', memory: 'value', rules: 'value', vault: 'value', backups: 'value', mcp: 'value', plugins: 'value', 'plugin-catalog': 'value', 'plugin-refusals': 'value', media: 'value', tools: 'value', toolsets: 'value', 'computer-use': 'value', 'task-models': 'value', 'list-only': 'flag', 'delete-bots': 'value', 'delete-ms': 'value', kanban: 'value', video: 'flag', 'pick-file': 'value', pick: 'value', 'menu-pick': 'value', 'attach-limit': 'value', account: 'value', bound: 'flag', 'no-bot-chat': 'flag', tree: 'flag', yolo: 'value', 'yolo-denied': 'flag', approvals: 'value', 'yolo-elsewhere-after': 'value', serve: 'value', 'fake-host': 'value', 'hold-at': 'value', 'hermes-ms': 'value', 'hermes-in-local-bin': 'flag', saved: 'value', 'fake-webapp': 'value', 'webapp-url': 'value', 'ssh-host': 'value', 'login-form': 'flag', keyring: 'value', 'sign-in-ms': 'value', mode: 'value', theme: 'value', 'link-previews': 'value', 'update-check': 'value', release: 'value', 'system-theme': 'value', 'forced-colors': 'flag', 'more-contrast': 'flag', 'reduced-motion': 'flag', size: 'value', 'chat-only': 'flag', 'answered-elsewhere': 'flag', 'acted-elsewhere': 'flag', 'window-makes': 'value', 'answer-here': 'value', cancel: 'value', arg: 'value', launcher: 'flag', latency: 'value', 'timed-shot': 'value', 'cpu-profile': 'flag', stretch: 'value' })
   const steps = parseSteps(rest)
   const scenario = options['fake-host']
   const webScenario = options['fake-webapp']
@@ -2169,6 +2169,7 @@ async function run(argv) {
   if (realSsh && options.saved) fail('--ssh-host saves its own server, one ssh way to that host')
   if (!scenario && !byAddress && options.saved) fail('--saved needs --fake-host, --fake-webapp or --webapp-url: without one the app would run the real ssh, tailscale and hermes')
   if (!scenario && options['hold-at']) fail('--hold-at needs --fake-host, because it holds one of the fake machine\'s tools')
+  if (options['hermes-in-local-bin'] && !scenario) fail('--hermes-in-local-bin needs --fake-host, whose hermes it moves')
   if (options['hermes-ms'] && (!scenario || !/^\d+$/.test(options['hermes-ms']))) fail('--hermes-ms takes a whole number of ms and needs --fake-host, whose hermes commands it slows')
   if (realUrl && options.fixture) fail('--webapp-url reaches a real gateway, which plays no fixture')
   if (options.launcher && (scenario || byAddress)) fail('--launcher needs --fixture: the fake machine and the Webapp runs give the app a PATH with no systemd-run')
@@ -2272,6 +2273,17 @@ async function run(argv) {
   }
   const host = scenario ? await startFakeHost(scenario, fixture, options['hold-at'], options['hermes-ms'], scratch, calls) : null
 
+  // The app also looks for hermes in the installer's folders under HOME, so a run that promises no real tool gives it an empty home.
+  const home = host || byAddress ? join(scratch, 'home') : null
+  if (home) {
+    rmSync(home, { recursive: true, force: true })
+    mkdirSync(home, { recursive: true })
+  }
+  if (options['hermes-in-local-bin']) {
+    mkdirSync(join(home, '.local', 'bin'), { recursive: true })
+    renameSync(join(host.bin, 'hermes'), join(home, '.local', 'bin', 'hermes'))
+  }
+
   const noTools = byAddress ? join(scratch, 'bin') : null
   if (noTools) {
     rmSync(noTools, { recursive: true, force: true })
@@ -2287,7 +2299,7 @@ async function run(argv) {
     // The real destination goes back in place of the stand-in, so a Host of ~/.ssh/config keeps its User, Port and HostName.
     writeFileSync(join(sshShim, 'ssh'), `#!/bin/sh\nfor arg; do shift; if [ "$arg" = '${standInSsh}' ]; then set -- "$@" '${realSsh}'; else set -- "$@" "$arg"; fi; done\nexec '${ssh}' "$@"\n`, { mode: 0o700 })
   }
-  const env = { ...process.env, ...(host ? { PATH: host.bin } : {}), ...(noTools ? { PATH: noTools } : {}), ...(sshShim ? { PATH: `${sshShim}:${process.env.PATH}` } : {}) }
+  const env = { ...process.env, ...(home ? { HOME: home } : {}), ...(host ? { PATH: host.bin } : {}), ...(noTools ? { PATH: noTools } : {}), ...(sshShim ? { PATH: `${sshShim}:${process.env.PATH}` } : {}) }
   delete env.WAYLAND_DISPLAY
   delete env.ELECTRON_RENDERER_URL
   delete env.HIGHWING_FIXTURE
@@ -2325,7 +2337,7 @@ async function run(argv) {
   const desktopScheme = options['system-theme'] ? desktopColorScheme() : null
   ctx.bus = options['system-theme'] ? await startPrivateBus(scratch, options['system-theme'], chunk => appendFileSync(join(evidence, 'bus.log'), chunk)) : null
   if (ctx.bus) env.DBUS_SESSION_BUS_ADDRESS = ctx.bus.address
-  const gateway = host ? `the fake host "${scenario}" as the whole PATH, saved connection "${options.saved ?? 'none'}"`
+  const gateway = host ? `the fake host "${scenario}" as the whole PATH${options['hermes-in-local-bin'] ? ', its hermes in ~/.local/bin of an empty home' : ''}, saved connection "${options.saved ?? 'none'}"`
     : realSsh ? `the real tailscale and hermes on the PATH, one saved server with an ssh way to ${standInSsh}, which an ssh shim sends to the real host, recording the first session to record.jsonl`
     : byAddress ? `${webScenario ? `the fake Webapp "${webScenario}"${options['login-form'] ? " behind Hermes's password form" : ''}` : 'a real Webapp'} at ${ctx.web.url}, no tool on the PATH, saved connection "${options.saved ?? 'none'}", ${options.keyring ? `the ${options.keyring} keyring` : 'no keyring'}`
       : `HIGHWING_FIXTURE=${fixture}`
