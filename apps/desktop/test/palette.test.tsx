@@ -73,7 +73,7 @@ describe('ranking what the palette lists', () => {
     expect(listed(paletteOf(sceneOf(rows), ''))).toEqual([
       ['Chats', ['Send invoice reminder', 'Sort the invoices', 'Clean up Downloads']],
       ['Bots', ['Emu', 'dr eggbot', 'Research', 'Timothy · CEO', 'Hermes', 'highwing']],
-      ['Actions', ['New chat']]
+      ['Actions', ['New chat', 'Needs you', 'Tasks']]
     ])
     const many = Array.from({ length: 10 }, (_, at) => row(`m${at}`, `Chat ${at}`, { lastActiveAt: NOW - at * DAY }))
     expect(paletteOf(sceneOf(many), '  '), 'at most eight chats').toMatchObject({ sections: [{ heading: 'Chats', rows: { length: 8 } }, {}, {}] })
@@ -82,7 +82,7 @@ describe('ranking what the palette lists', () => {
 
   it('leaves hidden bots out of the list with nothing typed, and finds one by name', () => {
     const bots = listedBots(fact('default', 'Emu', { isDefault: true, hidden: true }), fact('old', 'Old Helper', { hidden: true }), fact('research', 'Research'))
-    expect(listed(paletteOf(sceneOf([], { bots }), ''))).toEqual([['Bots', ['Research']], ['Actions', ['New chat']]])
+    expect(listed(paletteOf(sceneOf([], { bots }), ''))).toEqual([['Bots', ['Research']], ['Actions', ['New chat', 'Needs you', 'Tasks']]])
     expect(listed(paletteOf(sceneOf([], { bots }), 'old'))).toEqual([['Bots', ['Old Helper']]])
     expect(listed(paletteOf(sceneOf([], { bots }), 'emu'))).toEqual([['Bots', ['Emu']]])
   })
@@ -92,8 +92,8 @@ describe('ranking what the palette lists', () => {
     const keys = keysIn(view)
     expect(keys[0]).toBe('chat:s2')
     expect(step(view, null, 1)).toBe(keys[1])
-    expect(step(view, null, -1), 'up from the first row').toBe('action:new-chat')
-    expect(step(view, 'action:new-chat', 1), 'down from the last row').toBe('chat:s2')
+    expect(step(view, null, -1), 'up from the first row').toBe('action:tasks')
+    expect(step(view, 'action:tasks', 1), 'down from the last row').toBe('chat:s2')
     expect(activeIn(view, 'bot:research')?.item.title).toBe('Research')
     expect(activeIn(view, 'chat:gone')?.item.key, 'a pick no longer listed').toBe('chat:s2')
   })
@@ -134,6 +134,14 @@ describe('the actions', () => {
     expect(offered('settings', sceneOf([], { target: local, settingsOpen: true })), 'Settings open').toBeNull()
   })
 
+  it('offers Needs you and Tasks as views of the window, and neither while Settings covers it', () => {
+    expect(offered('needs-you', sceneOf([]))).toEqual({ show: 'needs-you' })
+    expect(offered('tasks', sceneOf([]))).toEqual({ show: 'tasks' })
+    expect(offered('needs-you', sceneOf([], { settingsOpen: true }))).toBeNull()
+    expect(offered('tasks', sceneOf([], { settingsOpen: true }))).toBeNull()
+    expect(keysIn(paletteOf(sceneOf([]), 'needs'))).toContain('action:needs-you')
+  })
+
   it('offers Reconnect while the link is blocked, and Start Hermes while it waits on a Hermes that is not running', () => {
     expect(offered('reconnect', sceneOf([], { link: blocked }))).toEqual({ do: 'reconnect', start: false })
     expect(offered('start-hermes', sceneOf([], { link: blocked }))).toBeNull()
@@ -145,7 +153,7 @@ describe('the actions', () => {
 
   it('lists only what is offered, in the order of the table', () => {
     const view = paletteOf(sceneOf([], { link: blocked, openSession: running('live') }), '')
-    expect(view.show === 'rows' && view.sections.find(({ heading }) => heading === 'Actions')?.rows.map(({ item }) => item.title)).toEqual(['New chat', 'Stop', 'Reconnect'])
+    expect(view.show === 'rows' && view.sections.find(({ heading }) => heading === 'Actions')?.rows.map(({ item }) => item.title)).toEqual(['New chat', 'Stop', 'Needs you', 'Tasks', 'Reconnect'])
   })
 })
 

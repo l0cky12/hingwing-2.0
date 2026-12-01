@@ -47,6 +47,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   row('settings', 'Windows', 'Settings', 'command', ',', ',', { when: 'outsideSettings' }),
   row('apps', 'Windows', 'Connectors', 'command', 'm', 'M', { shift: true, when: 'outsideSettings' }),
   row('tasks', 'Windows', 'Tasks', 'command', 't', 'T', { shift: true, when: 'outsideSettings' }),
+  row('needsYou', 'Windows', 'Needs you', 'command', 'y', 'Y', { shift: true, when: 'outsideSettings' }),
   row('sheet', 'Windows', 'Keyboard shortcuts', 'command', '/', '/'),
   row('zoomIn', 'Zoom', 'Zoom in', 'command', '= +', '=', { shift: 'any' }),
   row('zoomOut', 'Zoom', 'Zoom out', 'command', '-', '-'),

@@ -2,6 +2,7 @@ import { shownChat, type AvatarTone, type Shown, type ShownGroup, type Target } 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { appearanceStyle, type Appearance } from '../appearance'
 import { introInFront } from '../intro'
+import { onShowAside, type AsideView } from './aside'
 import { isSettingsChord, isShortcut } from './keys'
 import { epochOf, type Accent, type Mode, type SidebarWidth, type Theme } from '../ipc-contract'
 import { BotPicker } from './bots/BotPicker'
@@ -16,6 +17,7 @@ import { Banner, TopBar } from './chrome/Chrome'
 import { UpdateNotice } from './chrome/UpdateNotice'
 import { HermesFoot } from './chrome/HermesFoot'
 import { ModeToggle } from './chrome/ModeSwitch'
+import { ViewButtons } from './chrome/ViewButtons'
 import { NewChatButton, SearchField } from './chrome/SidebarHead'
 import { composerBox, Shortcuts } from './chrome/Shortcuts'
 import { ShortcutSheet } from './chrome/ShortcutSheet'
@@ -28,6 +30,7 @@ import { ComputerView, ScreenButton, ScreenPassword } from './computer/Computer'
 import { ScreenFollower } from './computer/Follow'
 import { Connectors, ConnectorsButton } from './apps/Connectors'
 import { Palette, paletteFrom, type Opened } from './palette/Palette'
+import { NeedsYou } from './needs-you/NeedsYou'
 import { Tasks } from './tasks/Tasks'
 import { screenOf, type CardSetup } from './setup/screens'
 import { Settings } from './setup/Settings'
@@ -150,7 +153,7 @@ function useSettingsChord(target: Target | null, settingsOpen: boolean) {
 const FALLBACKS = ['.settings .change', '.settings > h2', '.composer textarea']
 const fallbackFocus = () => FALLBACKS.map(selector => document.querySelector(selector)).find(canHoldFocus) ?? null
 
-type Aside = { readonly at: 'tasks' } | { readonly at: 'connectors'; readonly back: Element | null }
+type Aside = { readonly at: AsideView } | { readonly at: 'connectors'; readonly back: Element | null }
 
 function useAside(pane: string | null, keys: boolean) {
   const [aside, setAside] = useState<Aside | null>(null)
@@ -180,7 +183,7 @@ function useAside(pane: string | null, keys: boolean) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [keys, aside, close, openConnectors])
-  return { aside, openTasks: useCallback(() => setAside({ at: 'tasks' }), []), openConnectors, close }
+  return { aside, show: useCallback((at: AsideView) => setAside(held => (held?.at === at ? held : { at })), []), openConnectors, close }
 }
 
 function useReportCoveredChat() {
@@ -215,12 +218,21 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
   const [sheet, setSheet] = useState<{ readonly back: Element | null } | null>(null)
   const openSheet = useCallback(() => setSheet(held => held ?? { back: document.activeElement }), [])
   const shown = useTopic('open')?.shown ?? null
-  const { aside, openTasks: showTasks, openConnectors, close: closeAside } = useAside(shown === null ? null : samePaneOnFirstMessage(shown), !hidden && settings === null)
+  const { aside, show: showAside, openConnectors, close: closeAside } = useAside(shown === null ? null : samePaneOnFirstMessage(shown), !hidden && settings === null)
   const settingsOpen = settings !== null
-  const openTasks = useCallback(() => {
-    if (!settingsOpen && !hidden) showTasks()
-  }, [settingsOpen, hidden, showTasks])
-  const foot = <div className="account"><HermesFoot target={target} ref={settingsButton} /><ConnectorsButton onOpen={openConnectors} /><ScreenButton /><ModeToggle mode={mode} onPick={pick} /></div>
+  const showView = useCallback((view: AsideView) => {
+    if (!settingsOpen && !hidden) showAside(view)
+  }, [settingsOpen, hidden, showAside])
+  useEffect(() => onShowAside(showView), [showView])
+  const openTasks = useCallback(() => showView('tasks'), [showView])
+  const openNeedsYou = useCallback(() => showView('needs-you'), [showView])
+  const viewShown = aside === null || aside.at === 'connectors' ? null : aside.at
+  const foot = (
+    <>
+      <ViewButtons shown={viewShown} onToggle={view => (view === viewShown ? closeAside() : showView(view))} />
+      <div className="account"><HermesFoot target={target} ref={settingsButton} /><ConnectorsButton onOpen={openConnectors} /><ScreenButton /><ModeToggle mode={mode} onPick={pick} /></div>
+    </>
+  )
   const previewed = preview?.state === 'open' ? preview.address : null
   useEffect(() => {
     if (previewed !== null) showComputer(false)
@@ -240,9 +252,10 @@ function ChatWindow({ hidden, settings, target, mode, theme, accent, width, onSe
           <ChatScreen target={target} />
         </div>
         {aside?.at === 'tasks' && settings === null && <Tasks onClose={closeAside} />}
+        {aside?.at === 'needs-you' && settings === null && <NeedsYou onClose={closeAside} />}
         {aside?.at === 'connectors' && settings === null && <Connectors onClose={closeAside} />}
         <DraftSweep />
-        <Shortcuts onSheet={openSheet} onTasks={openTasks} />
+        <Shortcuts onSheet={openSheet} onTasks={openTasks} onNeedsYou={openNeedsYou} />
         {computer !== null ? <ComputerView view={computer} /> : paned && preview?.state === 'open' && <Preview preview={preview} />}
       </div>
       {settings !== null && (
