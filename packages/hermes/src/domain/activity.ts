@@ -10,16 +10,13 @@ export type ChatBusy = 'working' | 'waiting'
 export interface Busy { readonly bot: BotId; readonly busy: ChatBusy }
 export type BusyChats = ReadonlyMap<SessionId, Busy>
 
-/**
- * A chat with a turn under way, in any bot. One row per chat, for every view that lists or counts chats across bots:
- * Needs you, the tray and the app icon read the `waiting` rows. Plain JSON: it crosses IPC.
- */
+/** A chat with a turn under way, in any bot. Plain JSON: it crosses IPC. */
 export interface ChatAttention {
   readonly chat: SessionId
   /** null: a chat of the socket's own profile while no roster names its bot. */
   readonly bot: BotId | null
   readonly busy: ChatBusy
-  /** As Hermes titles the chat. Empty while it has no title. */
+  /** Empty while neither Hermes's live list nor the attached chat names it. */
   readonly title: string
   /** When Highwing saw the chat turn `busy`, in epoch ms. null: it was already so when Highwing first looked, so how long is not known. */
   readonly since: number | null

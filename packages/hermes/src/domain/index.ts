@@ -44,7 +44,7 @@ export {
   botMemoryOf, MEMORY_CAPS_PATH, MEMORY_GRAPH_PATH, memoryEntryPath, NO_MEMORY_CAPS, parseMemoryCaps, parseMemoryEntry, parseMemoryGraph, pythonStrip, type BotMemory, type MemoryCaps, type MemoryCard, type MemoryFile, type MemoryFileName
 } from './memory'
 export type { PaneAsk } from './pane'
-export { faceOf, NO_ATTENTION, NO_STATUS, NOTHING_UNREAD, openedBot, sameAttention, sameStatuses, statusesOf, statusIn, timed, unreadAfter, waitingIn, withUnread, type Attention, type BotActivity, type BotStatus, type BotStatuses, type Busy, type BusyChats, type ChatAttention, type ChatBusy, type LiveChat, type Unread, type UnreadChat } from './activity'
+export { faceOf, NO_ATTENTION, NO_STATUS, NOTHING_UNREAD, openedBot, sameAttention, sameStatuses, statusesOf, statusIn, unreadAfter, waitingIn, withUnread, type Attention, type BotActivity, type BotStatus, type BotStatuses, type Busy, type BusyChats, type ChatAttention, type ChatBusy, type Unread, type UnreadChat } from './activity'
 export type { FoundMessage, MessagesRead } from './messages'
 export { fileNameOf, LIBRARY_STEP_CHATS, type ChatMade, type FarFile, type LibraryItem, type LibraryItemId, type LibraryRead, type MadeRead, type MadeRow, type OnHermes, type OnWeb } from './library'
 export { AUTO_START_PATH, autoStartPatch, NO_SCREEN_USE, parseAutoStart } from './screen'

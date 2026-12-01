@@ -72,8 +72,7 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
   let sweeping = false
   let again = false
 
-  /** `first`: the bot whose live chats Hermes listed for the first time just now. */
-  const update = (first?: BotId) => {
+  const update = (firstListed?: BotId) => {
     const { attached, shown } = deps.local()
     const live = new Map<SessionId, LiveChat>()
     for (const [bot, chats] of polled) for (const [chat, { busy: state, title }] of chats) live.set(chat, { chat, bot, busy: state, title, held: false })
@@ -88,7 +87,7 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
     const chats = unreadAfter(unread.chats, new Map([...unseen, ...busy]), after, shown)
     busy = after
     ended = new Map()
-    const outOfSight = ({ chat, bot }: LiveChat) => !watched.has(chat) && (bot === null || bot === first || !polled.has(bot))
+    const outOfSight = ({ chat, bot }: LiveChat) => !watched.has(chat) && (bot === null || bot === firstListed || !polled.has(bot))
     const next = { chats: timed(attention.chats, [...live.values()], deps.now(), outOfSight), everyChat: !unsupported && !bound }
     watched = new Set(attached.keys())
     if (chats !== unread.chats) keep({ ...unread, chats })
@@ -121,7 +120,7 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
       const { sessions } = await conn.as(bot).call('session.active_list', {})
       // The roster may have dropped the bot while it was asked.
       if (!bots.includes(bot)) return true
-      const first = !polled.has(bot)
+      const firstAnswer = !polled.has(bot)
       polled.set(bot, new Map(sessions.flatMap(row => {
         const state = STATUS_BUSY[row.status] ?? null
         return state === null ? [] : [[row.id as SessionId, { busy: state, title: row.title }] as const]
@@ -132,7 +131,7 @@ export function activityDesk(conn: Pick<Connection, 'reach' | 'as'>, deps: Activ
         if (before !== undefined && row.message_count > before && STATUS_BUSY[row.status] === null) ended.set(chat, { bot, busy: 'working' })
         counts.set(chat, row.message_count)
       }
-      update(first ? bot : undefined)
+      update(firstAnswer ? bot : undefined)
       return true
     } catch (error) {
       if (error instanceof RpcRefusal && error.code === METHOD_NOT_FOUND) {
