@@ -58,7 +58,9 @@ function fields(view: ThreadView, changing: Changing, beside: Beside): Field[] {
 
   const stepFields = (step: StepView, group: string | null) => {
     add(step.key, 'title', joined(step.title), group === null ? [] : [group])
+    if (step.detail !== null) add(step.key, 'detail', step.detail, group === null ? [] : [group])
     const opens = group === null ? [step.key] : [step.key, group]
+    if (step.record?.tool != null) add(step.key, 'name', step.record.tool, opens)
     step.record?.sections.forEach((section, index) => {
       if (section.kind === 'changes') {
         add(step.key, `path ${index}`, section.path, opens)

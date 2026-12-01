@@ -84,10 +84,11 @@ export function Step({ step, live, elapsed, open, onToggle }: StepProps) {
   const image = step.image === null ? null : <StepImage path={step.image} sessionId={sessionId} />
   const fix = step.fix === 'screen' ? <ScreenFix /> : null
   const title = <span className="title" data-find={fieldId(step.key, 'title')}><PhraseText words={step.title} /></span>
+  const detail = step.detail === null ? null : <span className="step-detail" data-find={fieldId(step.key, 'detail')}>{step.detail}</span>
   const meta = <span className="meta"><Stat stat={step.stat} />{step.duration !== null && <span className="dur">{step.duration}</span>}</span>
   const end = live ? { 'data-end': 'live' } : {}
   if (step.record === null) {
-    return <div className={cx('step', step.state, live && 'live')} {...end}><div className="head">{title}<Elapsed elapsed={elapsed} />{meta}</div>{image}{fix}</div>
+    return <div className={cx('step', step.state, live && 'live')} {...end}><div className="head">{title}<Elapsed elapsed={elapsed} />{meta}</div>{detail}{image}{fix}</div>
   }
   const [only] = step.record.sections
   const bare = step.record.sections.length === 1 && only !== undefined && only.kind !== 'changes' && 'empty' in only.body
@@ -96,10 +97,12 @@ export function Step({ step, live, elapsed, open, onToggle }: StepProps) {
       <button className="head" aria-expanded={open} onClick={() => onToggle(step.key)}>
         {title}<Elapsed elapsed={elapsed} /><span className="chev" aria-hidden="true" />{meta}
       </button>
+      {detail}
       {open && step.record.command !== null && <CopyButton text={step.record.command} name="Copy command" />}
       {image}
       {fix}
       <div className={cx('record', bare && 'bare')}>
+        {step.record.tool !== null && <p className="step-tool"><code data-find={fieldId(step.key, 'name')}>{step.record.tool}</code></p>}
         {step.record.sections.map((section, index) => <Section key={index} section={section} stepKey={step.key} index={index} open={open} />)}
       </div>
     </div>

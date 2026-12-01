@@ -405,7 +405,7 @@ export const SHOWN: { readonly [type: string]: Shown } = {
     const p = fields<ToolStartPayload>(payload)
     const args = p.raw('args') ?? {}
     if (!isJsonObject(args)) throw new Unusable()
-    return { type: 'tool.started', id: toolIdOf(p.str('tool_id')), name: p.str('name'), args }
+    return { type: 'tool.started', id: toolIdOf(p.str('tool_id')), name: p.str('name'), args, context: p.optStr('context') || p.optStr('preview') || null }
   },
   'tool.progress': payload => {
     const p = fields<ToolProgressPayload>(payload)
@@ -426,6 +426,7 @@ export const SHOWN: { readonly [type: string]: Shown } = {
       durationS: p.optNum('duration_s'),
       diffs: diff === null ? [] : parseInlineDiff(diff),
       image: p.optStr('image_path') || null,
+      summary: p.optStr('summary') || null,
       result: parseToolResult(p.raw('result'), p.optStr('result_text'), p.optBool('is_error') ?? false)
     }
   },
@@ -1241,7 +1242,8 @@ function storedRow(value: unknown, index: number) {
       id: (calls.length === 1 ? id : `${id}:${at}`) as ToolId,
       name: call.name,
       args: call.args,
-      status: { s: 'done', durationS: null, diffs: [], image: null, result }
+      context: null,
+      status: { s: 'done', durationS: null, diffs: [], image: null, summary: null, result }
     }))
   })()
   const metadata = row.raw('display_metadata')

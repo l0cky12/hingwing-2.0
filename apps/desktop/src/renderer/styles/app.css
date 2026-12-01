@@ -402,6 +402,8 @@ button.file-open:hover { color: var(--signal); text-decoration: underline; text-
 .pic-failed { display: block; margin: 4px 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--sheet); color: var(--graphite); font: 400 var(--text-sm)/1.45 var(--sans); }
 .pic-alt { display: block; color: var(--ink); }
 .step-image { margin: 2px 0 4px; }
+.step-detail { display: block; margin: -4px 0 2px; padding-right: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--graphite); }
+.step-tool { margin: 0; color: var(--graphite); font: var(--code-size-sm) var(--mono); }
 .media-line { margin: 8px 0; }
 .pic-viewer { display: none; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); font: 400 var(--text-sm)/1.4 var(--sans); }
 .pic-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }

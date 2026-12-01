@@ -447,11 +447,14 @@ export interface ToolItem<S extends 'open' | 'settled' = 'open'> {
   readonly id: ToolId
   readonly name: string
   readonly args: { readonly [key: string]: Json }
+  /** Hermes's short preview of the arguments, sent when the tool starts ("cats", "https://example.com"). null for a stored row, which has none. */
+  readonly context: string | null
   readonly status: S extends 'open' ? ToolStatus : Exclude<ToolStatus, { s: 'running' }>
 }
 export type ToolStatus =
   | { readonly s: 'running'; readonly note: string | null }
-  | { readonly s: 'done'; readonly durationS: number | null; readonly diffs: readonly FileDiff[]; readonly result: ToolResult; readonly image: string | null }
+  /** `summary`: Hermes's line about what the tool did ("Did 3 searches in 2s"), sent for some tools only. */
+  | { readonly s: 'done'; readonly durationS: number | null; readonly diffs: readonly FileDiff[]; readonly result: ToolResult; readonly image: string | null; readonly summary: string | null }
   | { readonly s: 'cut' } // the turn ended first, or history holds no result for it
 
 /** A unified diff for one file, parsed at the boundary. ANSI colour and Hermes's header lines are gone. */

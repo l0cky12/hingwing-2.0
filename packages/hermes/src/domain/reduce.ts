@@ -37,7 +37,7 @@ export type SessionEvent =
     }
   | { readonly type: 'moa'; readonly step: MoaStep }
   | { readonly type: 'tool.announced'; readonly name: string }
-  | { readonly type: 'tool.started'; readonly id: ToolId; readonly name: string; readonly args: { readonly [k: string]: Json } }
+  | { readonly type: 'tool.started'; readonly id: ToolId; readonly name: string; readonly args: { readonly [k: string]: Json }; readonly context: string | null }
   | { readonly type: 'tool.progress'; readonly id: ToolId; readonly note: string }
   | {
       readonly type: 'tool.finished'
@@ -48,6 +48,7 @@ export type SessionEvent =
       readonly diffs: readonly FileDiff[]
       readonly result: ToolResult
       readonly image: string | null
+      readonly summary: string | null
     }
   /** `generation` is the prompt payload's own `execution_generation`, never the envelope's nullable stamp. */
   | { readonly type: 'prompt.opened'; readonly id: PromptId; readonly generation: Generation; readonly ask: Ask; readonly timeoutS: number | null }
@@ -910,17 +911,17 @@ function fold(given: Tracked, { stamp, seenAt }: Pick<StampedEvent, 'stamp' | 's
       return editTurn(ensureRun(state, stamp.generation, seenAt), turn =>
         turn.items.some(item => item.kind === 'tool' && item.id === event.id)
           ? turn
-          : pushItem(turn, { kind: 'tool', id: event.id, name: event.name, args: event.args, status: { s: 'running', note: null } }))
+          : pushItem(turn, { kind: 'tool', id: event.id, name: event.name, args: event.args, context: event.context, status: { s: 'running', note: null } }))
     case 'tool.progress':
       return editTurn(state, turn => mapItems(turn, item =>
         item.kind === 'tool' && item.id === event.id && item.status.s === 'running' && item.status.note !== event.note
           ? { ...item, status: { s: 'running', note: event.note } }
           : item))
     case 'tool.finished': {
-      const status: ToolItem['status'] = { s: 'done', durationS: event.durationS, diffs: event.diffs, result: event.result, image: event.image }
+      const status: ToolItem['status'] = { s: 'done', durationS: event.durationS, diffs: event.diffs, result: event.result, image: event.image, summary: event.summary }
       return editTurn(ensureRun(state, stamp.generation, seenAt), turn => {
         if (!turn.items.some(item => item.kind === 'tool' && item.id === event.id)) {
-          return pushItem(turn, { kind: 'tool', id: event.id, name: event.name, args: event.args ?? {}, status })
+          return pushItem(turn, { kind: 'tool', id: event.id, name: event.name, args: event.args ?? {}, context: null, status })
         }
         return mapItems(turn, item =>
           item.kind === 'tool' && item.id === event.id && item.status.s !== 'done'

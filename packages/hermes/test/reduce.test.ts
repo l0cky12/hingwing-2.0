@@ -32,9 +32,9 @@ const event = (seq: number, sessionEvent: SessionEvent | null, gen: number | nul
 const started = (id: string, requestText: string | null = 'Tidy the notes'): SessionEvent =>
   ({ type: 'turn.started', turnId: turnId(id), admissionId: null, requestText })
 const delta = (text: string): SessionEvent => ({ type: 'text.delta', text, at: null })
-const toolStarted = (id: string): SessionEvent => ({ type: 'tool.started', id: toolId(id), name: 'terminal', args: { command: id } })
+const toolStarted = (id: string): SessionEvent => ({ type: 'tool.started', id: toolId(id), name: 'terminal', args: { command: id }, context: null })
 const toolFinished = (id: string): SessionEvent =>
-  ({ type: 'tool.finished', id: toolId(id), name: 'terminal', args: null, durationS: 2, diffs: [], result: OUTPUT, image: null })
+  ({ type: 'tool.finished', id: toolId(id), name: 'terminal', args: null, durationS: 2, diffs: [], result: OUTPUT, image: null, summary: null })
 const promptOpened = (id: string, gen = 1): SessionEvent => ({ type: 'prompt.opened', id: promptId(id), generation: generation(gen), ask: APPROVAL, timeoutS: null })
 const ended = (
   outcome: Outcome, finalText: string | null = null, rows: readonly number[] = [], userRow: number | null = null, usage: SessionUsage | null = null
@@ -120,8 +120,8 @@ describe('the fold', () => {
 
     const bDone = reduce(both, event(4, toolFinished('b')))
     expect(openItems(bDone)).toEqual([
-      { kind: 'tool', id: 'a', name: 'terminal', args: { command: 'a' }, status: { s: 'running', note: null } },
-      { kind: 'tool', id: 'b', name: 'terminal', args: { command: 'b' }, status: { s: 'done', durationS: 2, diffs: [], result: OUTPUT, image: null } }
+      { kind: 'tool', id: 'a', name: 'terminal', args: { command: 'a' }, context: null, status: { s: 'running', note: null } },
+      { kind: 'tool', id: 'b', name: 'terminal', args: { command: 'b' }, context: null, status: { s: 'done', durationS: 2, diffs: [], result: OUTPUT, image: null, summary: null } }
     ])
     expect(openItems(bDone)[0]).toBe(openItems(both)[0])
     expect(activityOf(bDone.content)).toEqual({ kind: 'working', item: 0 })
@@ -135,7 +135,7 @@ describe('the fold', () => {
     const state = feed(live(), event(1, started('t1')), event(2, delta('Look')), event(3, delta('ing.')), event(4, toolStarted('a')), event(5, delta('Found it.')))
     expect(openItems(state)).toEqual([
       { kind: 'text', markdown: 'Looking.', sealed: true },
-      { kind: 'tool', id: 'a', name: 'terminal', args: { command: 'a' }, status: { s: 'running', note: null } },
+      { kind: 'tool', id: 'a', name: 'terminal', args: { command: 'a' }, context: null, status: { s: 'running', note: null } },
       { kind: 'text', markdown: 'Found it.', sealed: false }
     ])
   })
@@ -155,7 +155,7 @@ describe('the fold', () => {
       request: { text: 'Tidy the notes', inputId: null, rowId: null, attachments: [] },
       began: null,
       items: [
-        { kind: 'tool', id: 'a', name: 'terminal', args: { command: 'a' }, status: { s: 'cut' } },
+        { kind: 'tool', id: 'a', name: 'terminal', args: { command: 'a' }, context: null, status: { s: 'cut' } },
         { kind: 'prompt', id: 'p1', generation: 1, ask: APPROVAL, state: { s: 'withdrawn' }, deadline: null }
       ],
       outcome: failed,
@@ -318,7 +318,7 @@ describe('attached', () => {
   })
 
   it('B: opens the unfinished turn of a running snapshot with its waiting prompts, then the parked frames above the watermark', () => {
-    const tool = { kind: 'tool', id: toolId('a'), name: 'terminal', args: {}, status: { s: 'done', durationS: null, diffs: [], result: OUTPUT, image: null } } as const
+    const tool = { kind: 'tool', id: toolId('a'), name: 'terminal', args: {}, context: null, status: { s: 'done', durationS: null, diffs: [], result: OUTPUT, image: null, summary: null } } as const
     const state = feed(
       emptyTracked('s1' as SessionId),
       { in: 'attach' },
@@ -485,7 +485,7 @@ describe('sessionOf', () => {
 
 describe('activityOf', () => {
   it('ranks stopping, asking, working, writing, preparing, thinking', () => {
-    const tool = { kind: 'tool', id: toolId('a'), name: 'terminal', args: {}, status: { s: 'running', note: null } } as const
+    const tool = { kind: 'tool', id: toolId('a'), name: 'terminal', args: {}, context: null, status: { s: 'running', note: null } } as const
     const prompt = { kind: 'prompt', id: promptId('p1'), generation: generation(1), ask: APPROVAL, state: { s: 'waiting', error: null }, deadline: null } as const
     const text = { kind: 'text', markdown: 'Wri', sealed: false } as const
     const session = (items: OpenTurn['items'], announced: string | null, stop: 'none' | 'requested'): SessionContent => ({
@@ -1003,7 +1003,7 @@ describe('reasoning, the plan and helpers', () => {
     describe('read from a snapshot', () => {
       const PLAN: NonNullable<Snapshot['plan']> = { revision: 2, entries: [{ id: '1', text: 'step 1', status: 'in_progress', parentId: null }] }
       const tool = (id: string, name: string, args: { readonly [key: string]: Json } = {}): Item<'settled'> =>
-        ({ kind: 'tool', id: toolId(id), name, args, status: { s: 'done', durationS: null, diffs: [], result: OUTPUT, image: null } })
+        ({ kind: 'tool', id: toolId(id), name, args, context: null, status: { s: 'done', durationS: null, diffs: [], result: OUTPUT, image: null, summary: null } })
       const said = (markdown: string): Item<'settled'> => ({ kind: 'text', markdown, sealed: true })
       const turn = (id: string, ...items: Item<'settled'>[]): SettledTurn => ({ ...storedTurn(id, []), items })
       const shapes = (items: readonly Item<'open' | 'settled'>[]) => items.map(item => (item.kind === 'tool' ? item.id : item.kind === 'text' ? item.markdown : item.kind))
@@ -1144,7 +1144,7 @@ describe('reasoning, the plan and helpers', () => {
   })
 
   describe('activityOf', () => {
-    const tool = { kind: 'tool', id: toolId('a'), name: 'terminal', args: {}, status: { s: 'running', note: null } } as const
+    const tool = { kind: 'tool', id: toolId('a'), name: 'terminal', args: {}, context: null, status: { s: 'running', note: null } } as const
     const text = { kind: 'text', markdown: 'Wri', sealed: false } as const
     const reasoning = { kind: 'reasoning', text: 'Hmm', sealed: false, startedAt: null, endedAt: null } as const
     const helping = (id: string, state: HelperItem['state'], parentId: string | null = null): HelperItem =>

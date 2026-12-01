@@ -632,7 +632,7 @@ describe('parseRows and a tool reached through tool search', () => {
 
   it('reads the call a wrapper holds as that tool, with the id the row had', () => {
     expect(itemsOf(bridged([{ name: 'computer_use', arguments: capture }]))).toEqual([
-      { kind: 'tool', id: 'call_9a1c', name: 'computer_use', args: capture, status: { s: 'done', durationS: null, diffs: [], image: null, result: { kind: 'none' } } }
+      { kind: 'tool', id: 'call_9a1c', name: 'computer_use', args: capture, context: null, status: { s: 'done', durationS: null, diffs: [], image: null, summary: null, result: { kind: 'none' } } }
     ])
   })
 

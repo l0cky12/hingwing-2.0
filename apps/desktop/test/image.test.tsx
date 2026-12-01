@@ -146,7 +146,7 @@ describe('the viewer', () => {
 })
 
 describe('a tool step with an image', () => {
-  const step = (image: string | null): StepView => ({ key: 't1/0', title: [{ t: 'text', v: 'Ran ' }, { t: 'code', v: 'screenshot' }], state: 'done', stat: null, duration: null, record: null, image, fix: null })
+  const step = (image: string | null): StepView => ({ key: 't1/0', title: [{ t: 'text', v: 'Ran ' }, { t: 'code', v: 'screenshot' }], detail: null, state: 'done', stat: null, duration: null, record: null, image, fix: null })
   const draw = (image: string | null, session: SessionId | null) =>
     renderToStaticMarkup(<ImageSessionContext value={session}><Step step={step(image)} live={false} elapsed={null} open={false} onToggle={() => {}} /></ImageSessionContext>)
 

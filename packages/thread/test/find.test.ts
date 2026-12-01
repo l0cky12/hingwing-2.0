@@ -16,6 +16,20 @@ const occurrences = (text: string, word: string) => text.toLowerCase().split(wor
 
 if (group === undefined || listing === undefined) throw new Error('the errand view lost its group or its listing step')
 
+describe('finding the line under a step\'s title', () => {
+  const helped = threadView(sessionOf(fold(delegate()), ONLINE, null), CLOCK)
+  const grouped = helped.turns.flatMap(turn => turn.nodes).flatMap(node => (node.kind === 'group' ? node.steps.map(step => ({ step, group: node.key })) : []))
+  const called = grouped.find(({ step }) => step.detail === 'Delegating')
+  if (called === undefined) throw new Error('the delegate view lost its Delegating step')
+
+  it('matches Hermes\'s preview under the title, opening only the group, and the code name inside the step', () => {
+    expect(findInThread(helped, 'delegating')).toEqual([
+      { field: fieldId(called.step.key, 'detail'), start: 0, end: 10, opens: [called.group] }
+    ])
+    expect(findInThread(helped, 'tool_call')[0]).toMatchObject({ field: fieldId(called.step.key, 'name'), opens: [called.step.key, called.group] })
+  })
+})
+
 describe('finding text in the settled errand', () => {
   it('finds a word that only a closed step holds, and says which step to open', () => {
     expect(findInThread(view, 'old.txt')).toEqual([

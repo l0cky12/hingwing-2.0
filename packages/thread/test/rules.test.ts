@@ -26,13 +26,17 @@ const running = (items: readonly Item[], sync: Sync = { state: 'live' }, announc
 
 const text = (markdown: string): Item<'settled'> => ({ kind: 'text', markdown, sealed: true })
 
-function tool(name: string, args: ToolItem['args'], over: { diffs?: readonly FileDiff[]; result?: ToolResult; durationS?: number | null; image?: string | null } = {}): ToolItem<'settled'> {
+function tool(
+  name: string, args: ToolItem['args'],
+  over: { diffs?: readonly FileDiff[]; result?: ToolResult; durationS?: number | null; image?: string | null; context?: string; summary?: string } = {}
+): ToolItem<'settled'> {
   return {
-    kind: 'tool', id: `${name}-${JSON.stringify(args)}` as ToolId, name, args,
-    status: { s: 'done', durationS: over.durationS ?? null, diffs: over.diffs ?? [], result: over.result ?? NONE, image: over.image ?? null }
+    kind: 'tool', id: `${name}-${JSON.stringify(args)}` as ToolId, name, args, context: over.context ?? null,
+    status: { s: 'done', durationS: over.durationS ?? null, diffs: over.diffs ?? [], result: over.result ?? NONE, image: over.image ?? null, summary: over.summary ?? null }
   }
 }
-const runningTool = (name: string, args: ToolItem['args']): ToolItem => ({ kind: 'tool', id: `${name}-run` as ToolId, name, args, status: { s: 'running', note: null } })
+const runningTool = (name: string, args: ToolItem['args'], context: string | null = null): ToolItem =>
+  ({ kind: 'tool', id: `${name}-run` as ToolId, name, args, context, status: { s: 'running', note: null } })
 
 function diff(path: string, added: number, removed: number, createsFile = false): FileDiff {
   return { path, createsFile, deletesFile: false, cut: false, added, removed, lines: [{ t: 'hunk', text: createsFile ? `@@ -0,0 +1,${added} @@` : '@@ -1 +1 @@' }] }
@@ -239,9 +243,47 @@ describe('notices', () => {
 })
 
 describe('steps and groups', () => {
-  it('shows an unknown tool as Used <name>', () => {
-    expect(stepOf(nodesOf(session({ history: [settled([tool('browser_navigate', { url: 'https://example.org' })])] }))[0]).title)
-      .toEqual([{ t: 'text', v: 'Used ' }, { t: 'code', v: 'browser_navigate' }])
+  describe('a tool with words of its own and no subject', () => {
+    const search = { query: 'hermes agent' }
+
+    it('says what it does in words, with Hermes\'s preview of its arguments under them while it runs', () => {
+      expect(stepOf(nodesOf(running([runningTool('web_search', search, 'hermes agent')]))[0]))
+        .toMatchObject({ title: [{ t: 'text', v: 'Searching the web' }], detail: 'hermes agent' })
+    })
+
+    it('shows Hermes\'s summary under the title once it ends, else keeps the preview', () => {
+      const summed = stepOf(nodesOf(session({ history: [settled([tool('web_search', search, { context: 'hermes agent', summary: 'Did 3 searches in 2s' })])] }))[0])
+      expect(summed).toMatchObject({ title: [{ t: 'text', v: 'Searched the web' }], detail: 'Did 3 searches in 2s' })
+      expect(stepOf(nodesOf(session({ history: [settled([tool('web_search', search, { context: 'hermes agent' })])] }))[0]).detail).toBe('hermes agent')
+    })
+
+    it('keeps a reopened chat\'s plain title and leaves the line out, since a stored row has no preview', () => {
+      expect(stepOf(nodesOf(session({ history: [settled([tool('browser_navigate', { url: 'https://example.org' })])] }))[0]))
+        .toMatchObject({ title: [{ t: 'text', v: 'Opened a page' }], detail: null })
+    })
+
+    it('names the tool in its code name inside the opened step', () => {
+      const s = session({ history: [settled([tool('skill_view', { name: 'gif-search' }, { context: 'gif-search' })])] })
+      const step = stepOf(nodesOf(s)[0])
+      expect(step.record?.tool).toBe('skill_view')
+      expect(lines(s, new Set([step.key])).slice(1, 5)).toEqual(['● Read a skill', '  └ gif-search', '    `skill_view`', '      {'])
+    })
+  })
+
+  it('turns the name of a tool it has no words for into words, and keeps the code name inside the opened step', () => {
+    const read = (name: string) => stepOf(nodesOf(session({ history: [settled([tool(name, { repo: 'a/b' }, { context: 'a/b' })])] }))[0])
+    expect(read('github')).toMatchObject({ title: [{ t: 'text', v: 'Github' }], detail: 'a/b', record: { tool: 'github' } })
+    expect(read('mcp_linear.create-issue').title).toEqual([{ t: 'text', v: 'Mcp linear create issue' }])
+  })
+
+  it('keeps the subject of a file or command step, and shows a summary under it but never the preview, which says the same', () => {
+    const ran = (over: Parameters<typeof tool>[2]) => stepOf(nodesOf(session({ history: [settled([tool('terminal', { command: 'ls -la && ls scratch' }, over)])] }))[0])
+    expect(ran({ context: 'ls -la + 1 command' })).toMatchObject({ title: [{ t: 'text', v: 'Ran ' }, { t: 'code', v: 'ls -la && ls scratch' }], detail: null })
+    expect(ran({ context: 'ls -la + 1 command', summary: 'Rate limited, retried in 4s' }).detail).toBe('Rate limited, retried in 4s')
+  })
+
+  it('puts a long preview on one line, which the row cuts with an ellipsis', () => {
+    expect(stepOf(nodesOf(running([runningTool('execute_code', { code: 'x' }, 'import os\n  print(os.getcwd())')]))[0]).detail).toBe('import os print(os.getcwd())')
   })
 
   it('says a computer_use step found no display in place of the raw error, in the words of cua-driver and of Hermes', () => {
@@ -293,7 +335,7 @@ describe('steps and groups', () => {
 
     it('puts the summary in the result and leaves the input JSON out', () => {
       const step = read(capture, { result: { kind: 'text', text: SUMMARY, isError: false, clipped: 0 }, image: '/home/a/.hermes/cache/images/computer_use_1.png' })
-      expect(step.record).toEqual({ sections: [{ kind: 'result', label: null, body: { text: SUMMARY, more: 0 }, copy: SUMMARY }], command: null })
+      expect(step.record).toEqual({ tool: null, sections: [{ kind: 'result', label: null, body: { text: SUMMARY, more: 0 }, copy: SUMMARY }], command: null })
       expect(step.image).toBe('/home/a/.hermes/cache/images/computer_use_1.png')
     })
 
@@ -315,21 +357,20 @@ describe('steps and groups', () => {
       expect(titled(read({ action: 'LIST_APPS' }))).toBe('Listed apps')
     })
 
-    it('titles an action the model wrote as an Object property as Used computer_use', () => {
+    it('titles an action the model wrote as an Object property as the tool\'s name in words', () => {
       for (const action of ['toString', 'constructor', '__proto__', 'hasOwnProperty', 'valueOf']) {
-        expect(titled(read({ action })), action).toBe('Used computer_use')
+        expect(titled(read({ action })), action).toBe('Computer use')
       }
     })
 
-    it('titles a tool the model named as an Object property as Used <name>', () => {
-      for (const name of ['toString', 'constructor', '__proto__']) {
-        expect(stepOf(nodesOf(session({ history: [settled([tool(name, {})])] }))[0]).title, name).toEqual([{ t: 'text', v: 'Used ' }, { t: 'code', v: name }])
-      }
+    it('titles a tool the model named as an Object property as that name in words', () => {
+      const titles = ['toString', 'constructor', '__proto__'].map(name => stepOf(nodesOf(session({ history: [settled([tool(name, {})])] }))[0]).title)
+      expect(titles).toEqual([[{ t: 'text', v: 'ToString' }], [{ t: 'text', v: 'Constructor' }], [{ t: 'text', v: 'Proto' }]])
     })
 
-    it('titles an action it does not know, or a call with none, as Used computer_use', () => {
-      expect(titled(read({ action: 'levitate' }))).toBe('Used computer_use')
-      expect(titled(read({}))).toBe('Used computer_use')
+    it('titles an action it does not know, or a call with none, as the tool\'s name in words', () => {
+      expect(titled(read({ action: 'levitate' }))).toBe('Computer use')
+      expect(titled(read({}))).toBe('Computer use')
     })
   })
 
@@ -349,7 +390,7 @@ describe('steps and groups', () => {
   it('reads an empty command output as No output', () => {
     const s = session({ history: [settled([tool('terminal', { command: 'true' }, { result: command('') })])] })
     const step = stepOf(nodesOf(s)[0])
-    expect(step.record).toEqual({ sections: [{ kind: 'output', label: null, body: { empty: 'No output' }, copy: null }], command: 'true' })
+    expect(step.record).toEqual({ tool: null, sections: [{ kind: 'output', label: null, body: { empty: 'No output' }, copy: null }], command: 'true' })
     expect(lines(s, new Set([step.key])).slice(1, 3)).toEqual(['● Ran `true`', '      No output'])
   })
 
@@ -390,7 +431,7 @@ describe('memoisation', () => {
 
 describe('checkThread', () => {
   it('reports each broken invariant', () => {
-    const step: StepView = { key: 't1/0', title: [], state: 'done', stat: null, duration: null, record: null, image: null, fix: null }
+    const step: StepView = { key: 't1/0', title: [], detail: null, state: 'done', stat: null, duration: null, record: null, image: null, fix: null }
     const view: ThreadView = {
       state: 'ready', pending: [], asks: [], earlier: 'none', newestPages: new Map(), changesAt: null,
       turns: [
@@ -571,11 +612,13 @@ describe('helpers', () => {
     expect(view.count).toBe(3)
   })
 
-  it('titles each tool of an ended helper with its done verb, and a tool it has no words for as Used', () => {
-    const done = nodeOf(helper('sa-1', ended('completed'), { toolCount: 5, steps: [ranTool('terminal', 'du -sh'), ranTool('browser_navigate', 'example.org')] }))
+  it('titles each tool of an ended helper with its done words, and a tool it has no words for with its name in words', () => {
+    const steps = [ranTool('terminal', 'du -sh'), ranTool('browser_navigate', 'example.org'), ranTool('github', null)]
+    const done = nodeOf(helper('sa-1', ended('completed'), { toolCount: 5, steps }))
     expect(done.steps.map(step => step.kind === 'step' && [step.title, step.latest])).toEqual([
       [[{ t: 'text', v: 'Ran ' }, { t: 'code', v: 'du -sh' }], false],
-      [[{ t: 'text', v: 'Used ' }, { t: 'code', v: 'browser_navigate' }], false]
+      [[{ t: 'text', v: 'Opened a page ' }, { t: 'code', v: 'example.org' }], false],
+      [[{ t: 'text', v: 'Github' }], false]
     ])
     expect(done.count).toBe(5)
   })

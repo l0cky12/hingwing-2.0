@@ -26,7 +26,7 @@ const running = (began: Began | null, items: readonly Item[] = [], history: read
     run: { state: 'running', generation: 1 as Generation, stop: 'none', turn: { id: 't9' as TurnId, request: { text: 'Run the tests', inputId: null, rowId: null, attachments: [] }, began, items, announced: null } }
   })
 
-const tool = (id: string, command: string): ToolItem => ({ kind: 'tool', id: id as ToolItem['id'], name: 'terminal', args: { command }, status: { s: 'running', note: null } })
+const tool = (id: string, command: string): ToolItem => ({ kind: 'tool', id: id as ToolItem['id'], name: 'terminal', args: { command }, context: null, status: { s: 'running', note: null } })
 const lines = (s: Session, clock: ViewClock) => outline(threadView(s, clock)).split('\n')
 
 describe('the time line above a turn', () => {
@@ -118,7 +118,7 @@ describe('the elapsed time on the live end', () => {
   })
 
   it('puts it after the count on a live group, before the meta', () => {
-    const group = [{ ...tool('a', 'ls'), status: { s: 'done', durationS: 1.5, diffs: [], result: { kind: 'none' }, image: null } } as ToolItem, tool('b', './run-tests.sh')]
+    const group = [{ ...tool('a', 'ls'), status: { s: 'done', durationS: 1.5, diffs: [], result: { kind: 'none' }, image: null, summary: null } } as ToolItem, tool('b', './run-tests.sh')]
     expect(lines(running(began, group), UTC(NOW + 3 * MINUTE)).at(-3)).toBe('◉ Running `./run-tests.sh` · 2 steps, 3 min')
   })
 

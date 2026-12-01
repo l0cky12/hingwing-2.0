@@ -197,8 +197,10 @@ export interface PlanEntryView {
 
 export interface StepView {
   readonly key: string
-  /** Verb plus subject: "Edited `notes.md`", "Running `ls -la`". */
+  /** Verb plus subject: "Edited `notes.md`", "Running `ls -la`". A tool with no subject says what it did in words alone: "Searched the web", "Browser click". */
   readonly title: Phrase
+  /** The line under the title: Hermes's summary once the step ended ("Did 3 searches in 2s"), else its preview of the arguments. null when Hermes sent neither, or when it would repeat the title's subject. */
+  readonly detail: string | null
   readonly state: 'running' | 'done' | 'cut'
   readonly stat: DiffStat | null
   /** Formatted, and only when the tool took 1 s or more. */
@@ -212,6 +214,8 @@ export interface StepView {
 }
 
 export interface RecordView {
+  /** The tool's code name, for a step whose title says what it did in words alone. */
+  readonly tool: string | null
   readonly sections: readonly RecordSection[]
   /** The whole command a terminal or process tool ran, `cd` prefix included, which the title clips. null for other tools. */
   readonly command: string | null
@@ -530,7 +534,8 @@ interface ToolWords {
   readonly isCommand: boolean
   readonly failed?: string
   readonly titleCarriesInput?: true
-  subject(args: ToolItem['args']): string | null
+  /** null: the title is the words alone, and the opened step names the tool. */
+  readonly subject: ((args: ToolItem['args']) => string | null) | null
 }
 
 const SUBJECT_LIMIT = 56
@@ -546,9 +551,51 @@ const TOOL_WORDS: { readonly [toolName: string]: ToolWords } = {
   terminal: { done: 'Ran', doing: 'Running', created: null, isCommand: true, subject: command },
   process: { done: 'Ran', doing: 'Running', created: null, isCommand: true, subject: command },
   read_file: { done: 'Read', doing: 'Reading', created: null, isCommand: false, subject: file },
-  search_files: { done: 'Searched', doing: 'Searching', created: null, isCommand: false, subject: args => text(args.pattern) }
+  search_files: { done: 'Searched', doing: 'Searching', created: null, isCommand: false, subject: args => text(args.pattern) },
+  web_search: said('Searching the web', 'Searched the web'),
+  web_extract: said('Reading a page', 'Read a page'),
+  browser_navigate: said('Opening a page', 'Opened a page'),
+  browser_click: said('Clicking on the page', 'Clicked on the page'),
+  browser_type: said('Typing on the page', 'Typed on the page'),
+  browser_press: said('Pressing a key', 'Pressed a key'),
+  browser_scroll: said('Scrolling the page', 'Scrolled the page'),
+  browser_back: said('Going back a page', 'Went back a page'),
+  browser_snapshot: said('Reading the page', 'Read the page'),
+  browser_vision: said('Looking at the page', 'Looked at the page'),
+  browser_get_images: said('Listing the page’s images', 'Listed the page’s images'),
+  browser_console: said('Reading the browser console', 'Read the browser console'),
+  browser_exec: said('Using the browser', 'Used the browser'),
+  browser_cdp: said('Using the browser', 'Used the browser'),
+  browser_dialog: said('Answering a page dialog', 'Answered a page dialog'),
+  browser_vault: said('Using saved sign-ins', 'Used saved sign-ins'),
+  execute_code: said('Running code', 'Ran code'),
+  memory: said('Updating memory', 'Updated memory'),
+  todo: said('Updating the plan', 'Updated the plan'),
+  delegate_task: said('Handing off a task', 'Handed off a task'),
+  skill_view: said('Reading a skill', 'Read a skill'),
+  clarify: said('Asking a question', 'Asked a question'),
+  vision_analyze: said('Looking at an image', 'Looked at an image'),
+  image_generate: said('Making an image', 'Made an image'),
+  session_search: said('Searching past chats', 'Searched past chats'),
+  skills_list: said('Listing skills', 'Listed skills'),
+  send_message: said('Sending a message', 'Sent a message'),
+  tool_search: said('Looking for tools', 'Looked for tools'),
+  tool_describe: said('Reading about a tool', 'Read about a tool'),
+  tool_call: said('Calling a tool', 'Called a tool')
 }
-const usedWords = (name: string): ToolWords => ({ done: 'Used', doing: 'Using', created: null, isCommand: false, subject: () => name })
+
+function said(doing: string, done: string): ToolWords {
+  return { doing, done, created: null, isCommand: false, subject: null }
+}
+
+/** A tool with no words of its own reads as its name: `browser_click` is "Browser click". */
+function nameWords(name: string): ToolWords {
+  const words = name.replace(/[\s_.-]+/g, ' ').trim() || name
+  const plain = words.charAt(0).toUpperCase() + words.slice(1)
+  return said(plain, plain)
+}
+
+const toolWords = (name: string) => own(TOOL_WORDS, name) ?? nameWords(name)
 
 const own = <T>(table: { readonly [key: string]: T }, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined)
 
@@ -581,7 +628,7 @@ const COMPUTER_ACTIONS: { readonly [action: string]: ComputerWords } = {
 
 function wordsOf(tool: ToolItem): ToolWords {
   const action = tool.name === 'computer_use' ? own(COMPUTER_ACTIONS, text(tool.args.action)?.trim().toLowerCase() ?? '') : undefined
-  return action === undefined ? own(TOOL_WORDS, tool.name) ?? usedWords(tool.name) : { ...action, created: null, isCommand: false, titleCarriesInput: true }
+  return action === undefined ? toolWords(tool.name) : { ...action, created: null, isCommand: false, titleCarriesInput: true }
 }
 
 const diffsOf = (tool: ToolItem) => (tool.status.s === 'done' ? tool.status.diffs : [])
@@ -604,7 +651,7 @@ function stepView(tool: ToolItem, key: string, waited: boolean): StepView {
   const diffs = diffsOf(tool)
   const failed = status.s === 'done' && isError(status.result) ? words.failed : undefined
   const verb = status.s === 'running' ? words.doing : failed ?? ((diffs[0]?.createsFile && words.created) || words.done)
-  const subject = clip(words.subject(tool.args) ?? tool.name)
+  const subject = words.subject === null ? null : clip(words.subject(tool.args) ?? tool.name)
 
   const fix = foundNoDisplay(tool) ? 'screen' : null
   const sections: RecordSection[] = diffs.map(diff => ({ kind: 'changes', label: null, path: diff.path, lines: changeLines(diff), copy: unifiedDiff(diff) }))
@@ -620,7 +667,8 @@ function stepView(tool: ToolItem, key: string, waited: boolean): StepView {
 
   return {
     key,
-    title: [{ t: 'text', v: `${verb} ` }, { t: 'code', v: subject }],
+    title: subject === null ? [{ t: 'text', v: verb }] : [{ t: 'text', v: `${verb} ` }, { t: 'code', v: subject }],
+    detail: detailOf(tool, subject !== null),
     state: status.s,
     stat: sumStat(diffs),
     duration: status.s === 'done' && !waited ? formatDuration(status.durationS) : null,
@@ -629,10 +677,17 @@ function stepView(tool: ToolItem, key: string, waited: boolean): StepView {
     record: sections.length === 0
       ? null
       : {
+          tool: subject === null ? tool.name : null,
           sections: sections.map(section => ({ ...section, label: sections.length === 1 ? null : LABELS[section.kind] })),
           command: words.isCommand ? text(tool.args.command) : null
         }
   }
+}
+
+/** Hermes's summary, else its preview of the arguments, which a title with a subject already says in its own form. */
+function detailOf(tool: ToolItem, titled: boolean): string | null {
+  const summary = tool.status.s === 'done' ? tool.status.summary : null
+  return text((summary ?? (titled ? null : tool.context))?.replace(/\s+/g, ' ').trim())
 }
 
 const clip = (subject: string, limit = SUBJECT_LIMIT) => (subject.length > limit ? `${subject.slice(0, limit - 1)}…` : subject)
@@ -699,9 +754,9 @@ type ToolStep = Extract<HelperItem['steps'][number], { kind: 'tool' }>
 const started = (step: ToolStep): Phrase => [{ t: 'text', v: 'Started ' }, { t: 'code', v: clip(step.preview ?? step.name) }]
 
 function toolStepTitle(step: ToolStep): Phrase {
-  const words = own(TOOL_WORDS, step.name)
-  if (words === undefined) return [{ t: 'text', v: 'Used ' }, { t: 'code', v: clip(step.name) }]
-  return [{ t: 'text', v: `${words.done} ` }, { t: 'code', v: clip(step.preview ?? step.name) }]
+  const words = toolWords(step.name)
+  const subject = step.preview ?? (words.subject === null ? null : step.name)
+  return subject === null ? [{ t: 'text', v: words.done }] : [{ t: 'text', v: `${words.done} ` }, { t: 'code', v: clip(subject) }]
 }
 
 /** `asked`: commands an approval card waits on. A helper whose newest tool is one of them shows no now line, since it is not running yet. */
@@ -1019,6 +1074,8 @@ const END_GLYPH = { done: '✓', failed: '✗', stopped: '⊘', lost: '~', pause
  *   ■ Created and edited `notes.md` · 2 steps                  group, its steps indented under it
  *       ● Created `notes.md`  +5
  *   ● Ran `ls -la && ls scratch`                               step
+ *   ● Searched the web                                         a step with Hermes's line under it
+ *     └ Did 3 searches in 2s
  *   ○ You allowed this once.                                   answered prompt
  *   ◆ Run this command?                                        asking prompt, its command, reason and buttons indented
  *   ! Hermes asked for your sudo password. ...                 notice, `! warn:` or `! error:` for those tones
@@ -1153,10 +1210,13 @@ function helperLines(key: string, helper: HelperView, live: boolean, elapsed: st
 }
 
 function stepLines(step: StepView, glyph: string, indent: string, elapsed: string | null, opened: ReadonlySet<string>): string[] {
-  const head = `${indent}${glyph} ${phrase(step.title)}${elapsedSuffix(elapsed)}${meta(step.stat, step.duration)}${step.state === 'cut' ? '  (cut)' : ''}`
-  if (!opened.has(step.key) || step.record === null) return [head]
+  const head = [
+    `${indent}${glyph} ${phrase(step.title)}${elapsedSuffix(elapsed)}${meta(step.stat, step.duration)}${step.state === 'cut' ? '  (cut)' : ''}`,
+    ...(step.detail === null ? [] : [`${indent}  └ ${step.detail}`])
+  ]
+  if (!opened.has(step.key) || step.record === null) return head
   const pad = `${indent}    `
-  return [head, ...step.record.sections.flatMap(section => [
+  return [...head, ...(step.record.tool === null ? [] : [`${pad}\`${step.record.tool}\``]), ...step.record.sections.flatMap(section => [
     ...(section.label === null ? [] : [`${pad}${section.label}`]),
     ...sectionLines(section).map(line => `${pad}  ${line}`)
   ])]
