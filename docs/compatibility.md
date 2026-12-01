@@ -1644,6 +1644,27 @@ On an older Hermes, or one without the kanban plugin:
 - If the reply isn't Hermes's board, the view says "Hermes answered with a task
   board Highwing can't read."
 
+## Needs you
+
+The Needs you view, the tray and each bot's face read one list: every chat with
+a turn under way, in every listed bot. Highwing builds it from two sources.
+
+| Source | What it gives |
+| --- | --- |
+| `session.active_list`, asked of each listed bot through its own profile | Each live chat's `status` and `title`. `waiting` means an approval or a viewer request holds the turn (`gateway/session_active_list.py:15-24`) |
+| The chats Highwing has attached | The same, sooner, with the approval or question itself, so the view can answer it in place |
+
+Highwing does not read how long a chat has waited from Hermes. A row's
+`last_active` is the session's end time or, for a chat still open, its start
+time (`gateway/session_active_list.py:44`). So Highwing times a wait from the
+moment it saw the chat begin to wait, and shows no time for a chat that was
+already waiting when Highwing first looked.
+
+On a Hermes without `session.active_list`, and through a socket that reaches
+one profile, Highwing lists only the chats it has attached. The view then says
+"This Hermes can't list the chats that wait in the background, so a wait in a
+chat you haven't opened doesn't show here."
+
 ## Command rules
 
 Settings → Permissions lists what a bot's Hermes always allows and always
