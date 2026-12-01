@@ -2,9 +2,10 @@ import {
   offeredBy, turnActivityOf,
   type AdmissionId, type Asked, type Attachment, type FileDiff, type HelperEnd, type HelperId, type HelperItem, type Item, type MoaItem, type NoticeItem,
   type Outcome, type PlanEntry, type PlanItem, type PromptId, type PromptItem, type PromptReply, type QueuedAction, type QueuedMessage, type QueuedState, type Reaction, type ReasoningItem,
-  type RequestEnd, type Session, type SettledTurn, type StatusAbout, type Sync, type Tokens, type ToolItem, type Turn, type TurnActivity, type TurnId
+  type Request, type RequestEnd, type Session, type SettledTurn, type StatusAbout, type Sync, type Tokens, type ToolItem, type Turn, type TurnActivity, type TurnId
 } from '@highwing/hermes/domain'
 import { askCard, askLines, closedWords, type AskCard } from './asks'
+import { reportTasks, signedByBot, type TaskOutcome } from './injected'
 import { multiAnswers } from './multi'
 import { hidesAt, isShownAt, moaWords, NOTICE_TONES } from './says'
 import { changesAt, elapsedWords, leftChangesAt, leftWords, timeLines, whenWords, type ViewClock } from './when'
@@ -18,6 +19,7 @@ export { leafText, parseMarkdown, proseLeaves, type Align, type Block, type Cell
 export { drawnQuestions, type AskCard, type ConnectCard, type DrawnQuestion, type QuestionsCard, type QuestionView, type SecretCard, type SecretField, type TargetView } from './asks'
 export { fieldId, findInThread, type Beside, type BesideRow, type Changing, type FieldPart, type FindMatch } from './find'
 export { multiReply } from './multi'
+export { messageFold, replyFold, signedByBot, taskFold, type BotMessage, type TaskOutcome } from './injected'
 export { answeringWords, groupThread, namesInWords, type GroupItemView, type GroupThreadView, type GroupTurnView, type NameOf } from './group-thread'
 
 /** A page the bot made: an HTML file a finished step wrote. `title` is the `<title>` a diff of it shows, else the file's name. */
@@ -66,6 +68,8 @@ export interface TurnView {
   readonly request: string | null
   /** Hermes put the request into the chat itself, such as a message another chat handed to this bot. */
   readonly handed: boolean
+  /** Who wrote the request, when Hermes put it into the chat for someone else: another bot, or background agents that finished. Absent: the user. */
+  readonly from?: TurnFrom
   /** What was sent with the request, drawn above it. Empty for a turn with no request. */
   readonly attachments: readonly Attachment[]
   /** The stored row id of the request, the address an edit or a regenerate cuts before. null for a turn with no request, and for a running turn's until it settles. */
@@ -79,6 +83,38 @@ export interface TurnView {
   readonly reactions: { readonly turn: TurnId; readonly given: readonly Reaction[] } | null
   /** The pages the turn made, in the order it first wrote them, each drawn as a card under the reply. */
   readonly pages: readonly PageView[]
+}
+
+/** `bot`: a message another bot signed, `message` without the signature. `report`: what background agents that finished came back with, in Hermes's order. */
+export type TurnFrom =
+  | { readonly kind: 'bot'; readonly name: string; readonly message: string }
+  | { readonly kind: 'report'; readonly title: string; readonly tasks: readonly TaskView[] }
+
+export interface TaskView {
+  readonly goal: string
+  readonly outcome: TaskOutcome
+  /** How long the agent ran: "3.3 s". null when Hermes did not say. */
+  readonly ran: string | null
+  /** The agent's answer, Markdown. null when Hermes gave none. */
+  readonly result: string | null
+}
+
+const ONE_REPORT = 'Background agent work finished'
+
+const fromField = (request: Request | null): { readonly from?: TurnFrom } => {
+  const from = fromOf(request)
+  return from === null ? {} : { from }
+}
+
+function fromOf(request: Request | null): TurnFrom | null {
+  if (request === null) return null
+  if (request.report !== undefined) {
+    const tasks = reportTasks(request.report).map(({ seconds, ...task }): TaskView => ({ ...task, ran: seconds === null ? null : seconds < 1 ? 'under a second' : formatDuration(seconds) }))
+    const title = tasks.length === 0 ? request.report.title ?? ONE_REPORT : tasks.length === 1 ? ONE_REPORT : `${tasks.length} background agents finished`
+    return { kind: 'report', title, tasks }
+  }
+  const signed = request.handed === true ? signedByBot(request.text) : null
+  return signed === null ? null : { kind: 'bot', name: signed.name, message: signed.message }
 }
 
 export type ThreadNode =
@@ -383,7 +419,7 @@ function turnView(turn: Pick<Turn, 'id' | 'request' | 'items'> & Partial<Pick<Se
     }
   })
   return {
-    key: turn.id, time, request: turn.request?.text ?? null, handed: turn.request?.handed === true, attachments: turn.request?.attachments ?? NO_ATTACHMENTS, rowId: turn.request?.rowId ?? null,
+    key: turn.id, time, request: turn.request?.text ?? null, handed: turn.request?.handed === true, ...fromField(turn.request ?? null), attachments: turn.request?.attachments ?? NO_ATTACHMENTS, rowId: turn.request?.rowId ?? null,
     nodes, end: end(nodes),
     tokens: tokenWords(turn.tokens ?? null),
     reactions: turn.reply == null ? null : { turn: turn.id, given: turn.reply.reactions },
@@ -1051,7 +1087,7 @@ export function outline(view: ThreadView, opened: ReadonlySet<string> = new Set(
     if (index > 0) lines.push('')
     if (turn.time !== null) lines.push(`@ ${turn.time}`)
     if (turn.attachments.length > 0) lines.push(attachmentLine(turn.attachments))
-    if (turn.request !== null) lines.push(`> ${firstLine(turn.request)}`)
+    if (turn.request !== null) lines.push(...requestLines(turn.request, turn.from))
     const liveKey = turn.end.kind === 'at' ? turn.end.nodeKey : null
     const elapsed = turn.end.kind === 'at' && turn.end.tone === 'live' ? turn.end.elapsed : null
     for (const node of turn.nodes) lines.push(...nodeLines(node, node.key === liveKey, elapsed, opened))
@@ -1191,6 +1227,14 @@ function meta(stat: DiffStat | null, duration: string | null): string {
 
 const phrase = (words: Phrase) => words.map(piece => (piece.t === 'code' ? `\`${piece.v}\`` : piece.v)).join('')
 const firstLine = (value: string) => value.split('\n')[0] ?? ''
+
+const TASK_MARKS: { readonly [outcome in TaskOutcome]: string } = { completed: '✓', incomplete: '⚠', stopped: '■', failed: '✗' }
+
+function requestLines(request: string, from: TurnFrom | undefined): string[] {
+  if (from?.kind === 'bot') return [`> Message from ${from.name}: ${firstLine(from.message)}`]
+  if (from?.kind === 'report') return [`▣ ${from.title}`, ...from.tasks.map(task => `    ${TASK_MARKS[task.outcome]} ${firstLine(task.goal)}${task.ran === null ? '' : `  ${task.ran}`}`)]
+  return [`> ${firstLine(request)}`]
+}
 
 const SETTLED_ENDS: ReadonlySet<ThreadEnd['kind']> = new Set(['done', 'failed', 'stopped', 'lost', 'none'])
 

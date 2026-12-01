@@ -8,7 +8,7 @@ import { queueOf, type Admission } from './queue'
 import { accepted, answering, closed, failed, opened, reconciled, type Change, type CloseWhy, type Held } from './requests'
 import type {
   AdmissionId, Ask, Attachment, BackgroundProcess, Began, FileDiff, Generation, HelperEnd, HelperId, HelperItem, InputId, Item, Json, Link, MoaItem, ModelRef,
-  OpenTurn, OutboxEntry, Outcome, PlanEntry, PlanItem, ProcessEnds, PromptId, PromptItem, PromptReply, QueuedMessage, Reaction, ReasoningItem, RecordedReply, Request, RequestAsk,
+  OpenTurn, OutboxEntry, Outcome, PlanEntry, PlanItem, ProcessEnds, PromptId, PromptItem, PromptReply, QueuedMessage, Reaction, ReasoningItem, RecordedReply, Report, Request, RequestAsk, RequestMarks,
   RequestId, Run, Session, SessionContent, SessionControl, SessionId, SessionModel, SessionUsage, SettledTurn, SideId, SideTask, StatusAbout, StatusItem, Sync,
   TextItem, Tokens, Told, ToolId,
   ToolItem, ToolResult, Tuning, TurnId
@@ -16,8 +16,8 @@ import type {
 
 /** A gateway event in domain terms. `wire/parse.ts` builds these. Field names are ours, not the wire's. */
 export type SessionEvent =
-  /** `processEnd`: the title of the background process end that started the turn, from its `process_complete` card. */
-  | { readonly type: 'turn.started'; readonly turnId: TurnId | null; readonly admissionId: string | null; readonly requestText: string | null; readonly processEnd?: string }
+  /** `processEnd`: the title of the background process end that started the turn, from its `process_complete` card. `report`: the turn starts with Hermes's report of finished background agents. */
+  | { readonly type: 'turn.started'; readonly turnId: TurnId | null; readonly admissionId: string | null; readonly requestText: string | null; readonly processEnd?: string; readonly report?: Report }
   | { readonly type: 'text.delta'; readonly text: string; readonly at: TextCursor | null }
   | { readonly type: 'text.sealed'; readonly text: string | null } // segment boundary; text replaces the segment when given
   | { readonly type: 'thinking' }
@@ -187,8 +187,8 @@ export interface HistoryPage {
   readonly turns: readonly SettledTurn[]
   /** Set when the last stored turn has no end yet. On a running session it becomes the open turn's start. `rows`: the stored row ids it covers so far. */
   readonly unfinished: {
-    readonly request: string | null; readonly handed?: true; readonly began: Began | null; readonly items: SettledTurn['items']; readonly rows: readonly number[]
-  } | null
+    readonly request: string | null; readonly began: Began | null; readonly items: SettledTurn['items']; readonly rows: readonly number[]
+  } & RequestMarks | null
   /** null: the gateway holds nothing older. Otherwise where `session.transcript` continues (`cursor` null: from its latest page). */
   readonly older: { readonly cursor: string | null } | null
 }
@@ -505,7 +505,7 @@ function seed(state: Tracked, snapshot: Snapshot, page: HistoryPage): Tracked {
   const openId = snapshot.running ? runTurnId(snapshot.generation) : `unfinished:${snapshot.watermark.epoch}:${snapshot.watermark.seq}` as TurnId
   const { history, doing } = withPlan(leftOpen === null ? stored : [...stored, {
     id: openId,
-    request: requestOf(leftOpen.request, leftOpen.handed),
+    request: requestOf(leftOpen.request, leftOpen),
     began: leftOpen.began,
     items: leftOpen.items,
     outcome: LOST,
@@ -519,7 +519,7 @@ function seed(state: Tracked, snapshot: Snapshot, page: HistoryPage): Tracked {
     stop: sameRun ? before.stop : 'none',
     turn: {
       id: openId,
-      request: requestOf(page.unfinished?.request ?? null, page.unfinished?.handed) ?? startedRequest(state, snapshot.queue),
+      request: requestOf(page.unfinished?.request ?? null, page.unfinished ?? {}) ?? startedRequest(state, snapshot.queue),
       began: page.unfinished?.began ?? (before.state === 'running' && sameRun ? before.turn.began : null),
       items: [...doing, ...snapshot.prompts.map(prompt => waitingPrompt(prompt, null))],
       announced: null
@@ -691,7 +691,7 @@ function listed(state: Tracked, rows: readonly Admission[]): Tracked {
   }
   if (started === null) return next
   return editTurn(next, turn => (turn.request === null || turn.request.inputId === null
-    ? { ...turn, request: { ...started, text: turn.request?.text ?? started.text, rowId: turn.request?.rowId ?? null, ...(turn.request?.handed ? { handed: true } : {}) } }
+    ? { ...turn, request: { ...started, text: turn.request?.text ?? started.text, rowId: turn.request?.rowId ?? null, ...marksOf(turn.request ?? {}) } }
     : turn))
 }
 
@@ -861,7 +861,8 @@ function fold(given: Tracked, { stamp, seenAt }: Pick<StampedEvent, 'stamp' | 's
       if (stamp.generation === null || (event.turnId !== null && holdsTurn(state.content, event.turnId))) return state
       if (run.state === 'running' && stamp.generation <= run.generation) return state
       const settled = settle(state, LOST, null, [], null, null, null)
-      const request = requestFor(settled, event.admissionId, event.requestText)
+      const found = requestFor(settled, event.admissionId, event.requestText)
+      const request = found === null || event.report === undefined ? found : { ...found, report: event.report }
       const opened = openRun(dropEntry(settled, request?.inputId ?? null), stamp.generation, event.turnId ?? runTurnId(stamp.generation), request, seenBy(seenAt))
       // Hermes says the turn started before it lists the row as started (gateway/session_authority.py:1237-1240), and the row is no longer waiting.
       const { queue } = opened.content
@@ -1127,9 +1128,11 @@ function runTurnId(generation: Generation): TurnId {
   return `run:${generation}` as TurnId
 }
 
-function requestOf(text: string | null, handed?: true): Request | null {
-  return text === null ? null : { text, inputId: null, rowId: null, attachments: [], ...(handed ? { handed } : {}) }
+function requestOf(text: string | null, marks: RequestMarks = {}): Request | null {
+  return text === null ? null : { text, inputId: null, rowId: null, attachments: [], ...marksOf(marks) }
 }
+
+const marksOf = ({ handed, report }: RequestMarks): RequestMarks => ({ ...(handed ? { handed } : {}), ...(report ? { report } : {}) })
 
 function holdsTurn(content: Pick<SessionContent, 'history' | 'run'>, id: TurnId): boolean {
   return (content.run.state === 'running' && content.run.turn.id === id) || content.history.some(turn => turn.id === id)

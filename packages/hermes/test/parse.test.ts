@@ -294,6 +294,14 @@ describe('parseRows and when a turn began', () => {
     expect(turns.map(turn => [turn.request?.text, turn.request?.handed])).toEqual([['Draft the report', true], ['Thanks', undefined]])
     expect(unfinished).toMatchObject({ request: 'Check the build', handed: true })
   })
+
+  it('marks a stored report of background agents with its title and body, finished or not', () => {
+    const report = (text: string): TranscriptMessage => ({ role: 'user', text, display_kind: 'async_delegation_complete', display_metadata: { display_text: 'Subagent Task Completed: Check' } })
+    const { turns, unfinished } = parseRows([user('Check'), answer('Started.'), report('[ASYNC DELEGATION COMPLETE — d1]'), answer('Done.'), report('[ASYNC DELEGATION COMPLETE — d2]')])
+    expect(turns.map(turn => turn.request?.report)).toEqual([undefined, { title: 'Subagent Task Completed: Check', body: '[ASYNC DELEGATION COMPLETE — d1]' }])
+    expect(turns[1]?.request).not.toHaveProperty('handed')
+    expect(unfinished).toMatchObject({ report: { body: '[ASYNC DELEGATION COMPLETE — d2]' } })
+  })
 })
 
 describe('parseRows on the stored errand', () => {
@@ -1072,6 +1080,13 @@ describe('what Hermes says, parsed', () => {
     expect(said('message.start', { display_kind: 'process_complete', display_text: 'Background Process Failed (exit ?)', text: '[IMPORTANT: Background process proc_1 exited]' }))
       .toEqual({ type: 'turn.started', turnId: null, admissionId: null, requestText: 'Background Process Failed (exit ?)', processEnd: 'Background Process Failed (exit ?)' })
     expect(said('message.start', { display_kind: 'async_result', display_text: 'Subagent Task Completed' })).not.toHaveProperty('processEnd')
+  })
+
+  it('reads a message.start that carries an async_delegation_complete card as a turn that opens with a report', () => {
+    expect(said('message.start', { display_kind: 'async_delegation_complete', display_text: 'Subagent Task Completed: Check', text: '[ASYNC DELEGATION COMPLETE — d1]' }))
+      .toEqual({ type: 'turn.started', turnId: null, admissionId: null, requestText: 'Subagent Task Completed: Check', report: { title: 'Subagent Task Completed: Check', body: '[ASYNC DELEGATION COMPLETE — d1]' } })
+    expect(said('message.start', { display_kind: 'async_delegation_complete', text: 'body' })).toMatchObject({ report: { title: null, body: 'body' } })
+    expect(said('message.start', { display_text: 'Subagent Task Completed: Check' }), 'a title with no card is no report').not.toHaveProperty('report')
     expect(said('message.start', { display_text: 'Background Process Finished: npm test' }), 'a title with no card is no end').not.toHaveProperty('processEnd')
   })
 

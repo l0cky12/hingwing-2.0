@@ -1,5 +1,5 @@
 import { quoteOf, versionLabel, type Bot, type ChatVersions, type Landing, type PromptId, type PromptReply, type Quote, type Relay, type Told, type TurnId, type Version, type Versions } from '@highwing/hermes/domain'
-import { fieldId, findInThread, multiReply, type BesideRow, type Changing, type FindMatch, type PendingRow, type PromptButton, type PromptCard, type ThreadEnd, type ThreadNode, type ThreadView, type TurnView } from '@highwing/thread'
+import { fieldId, findInThread, multiReply, replyFold, type BesideRow, type Changing, type FindMatch, type PendingRow, type PromptButton, type PromptCard, type ThreadEnd, type ThreadNode, type ThreadView, type TurnView } from '@highwing/thread'
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Avatar, BotFace, useDecodedPicture } from '../bots/Avatar'
 import { SentAttachments } from './Attachments'
@@ -9,6 +9,7 @@ import type { ShowWork } from '../../ipc-contract'
 import { isShortcut } from '../keys'
 import { inFront, modalOpen } from '../shortcuts'
 import { openSettingsOn } from '../setup/settings-page'
+import { BackgroundReport, BotMessage, copyOf, RepliedTo, titleOf } from './Injected'
 import { Helper, Moa, Notice, Plan, Reasoning, type HelperControls } from './Helpers'
 import { FIND_OPEN, FindBar, reveal, useFindMarks, type FindState } from './Find'
 import { isOpen, NONE_OPEN, toggled, type OpenState } from './open'
@@ -366,10 +367,11 @@ const HANDED = 'Handed over'
 export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAgain, canEdit, showsRegenerate, canRegenerate, canBranch, onEdit, onRegenerate, onReply, onBranch, onNewChat, versions, onVersion, canReact, onReact, helpers, showWork, readOnly }: TurnProps) {
   const { end, rowId, request, reactions } = turn
   const writes = readOnly !== true
-  const regenerates = showsRegenerate && rowId !== null && request !== null
+  const { from } = turn
+  const regenerates = showsRegenerate && rowId !== null && request !== null && from === undefined
   const movesToNewChat = writes && end.kind === 'failed' && end.remedy === 'newChat' && request !== null && onNewChat !== null
   const live = end.kind === 'tip' || (end.kind === 'at' && end.tone === 'live')
-  const requestActs: MessageActs = request === null ? {} : {
+  const requestActs: MessageActs = request === null ? {} : from !== undefined ? { copy: { text: copyOf(from), name: 'Copy request' } } : {
     copy: { text: request, name: 'Copy request' },
     ...(writes && { reply: { disabled: false, run: () => onReply({ from: 'you', text: quoteOf(request).body }) } }),
     ...(writes && rowId !== null && {
@@ -377,7 +379,9 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
       branch: { disabled: !canBranch, run: () => onBranch(rowId) }
     })
   }
-  const prose = turn.nodes.flatMap(node => (node.kind === 'prose' ? [node.markdown] : []))
+  const proseNodes = turn.nodes.flatMap(node => (node.kind === 'prose' ? [node] : []))
+  const firstProse = proseNodes[0]
+  const prose = proseNodes.map(node => node.markdown)
   const said = prose.join('\n\n')
   const replyActs: MessageActs = {
     ...(prose.length > 0 && !RUNNING_ENDS.has(end.kind) && { copy: { text: said, name: 'Copy reply' }, ...(writes && { reply: { disabled: false, run: () => onReply({ from: 'hermes', text: said }) } }) }),
@@ -385,11 +389,13 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
     ...(writes && reactions !== null && { react: { given: reactions.given, disabled: !canReact, onReact: emoji => onReact(reactions.turn, emoji) } })
   }
   return (
-    <article className={cx('turn', live && 'live-turn', end.kind === 'none' && 'interlude')} data-row={rowId ?? undefined} aria-label={turn.handed ? HANDED : undefined}>
+    <article className={cx('turn', live && 'live-turn', end.kind === 'none' && 'interlude')} data-row={rowId ?? undefined} aria-label={from !== undefined ? titleOf(from) : turn.handed ? HANDED : undefined}>
       {turn.time !== null && <p className="when">{turn.time}</p>}
-      {turn.handed && <p className="handed-from" aria-hidden>{HANDED}</p>}
+      {turn.handed && from === undefined && <p className="handed-from" aria-hidden>{HANDED}</p>}
       <SentAttachments attachments={turn.attachments} />
-      {request !== null && (
+      {from?.kind === 'bot' && <BotMessage turn={turn} from={from} open={open} onToggle={onToggle} />}
+      {from?.kind === 'report' && <BackgroundReport turn={turn} from={from} open={open} onToggle={onToggle} />}
+      {request !== null && from === undefined && (
         <p className={cx('request', turn.handed && 'handed')} data-find={fieldId(turn.key, 'request')}>
           <Asked message={request} />
           <span className="actions">
@@ -399,7 +405,9 @@ export const Turn = memo(function Turn({ turn, open, onToggle, onAnswer, onAskAg
         </p>
       )}
       <div className="thread">
-        {turn.nodes.map(node => (
+        {turn.nodes.map(node => node.kind === 'prose' && from?.kind === 'bot' && replyFold(turn) !== null ? (
+          node === firstProse ? <RepliedTo key={node.key} turn={turn} name={from.name} markdown={proseNodes.map(({ key, markdown }) => ({ key, source: markdown }))} open={open} onToggle={onToggle} /> : null
+        ) : (
           <Node key={node.key} node={node} endTone={end.kind === 'at' && end.nodeKey === node.key ? end.tone : null} elapsed={end.kind === 'at' && end.tone === 'live' && end.nodeKey === node.key ? end.elapsed : null} open={open} onToggle={onToggle} onAnswer={onAnswer} onAskAgain={onAskAgain} helpers={helpers} />
         ))}
         <End turnKey={turn.key} end={end} started={turn.nodes.length > 0} showWork={showWork} />

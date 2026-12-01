@@ -13,7 +13,7 @@ import type { CloseWhy } from '../domain/requests'
 import { APPROVAL_MODES, EFFORTS, type ApprovalMode } from '../domain/session'
 import type {
   AdmissionId, Answer, Ask, BackgroundProcess, Began, BusyMode, CheckpointId, ConnectTarget, FileDiff, Generation, Goal, GoalPart, GoalVerdict, GoalWait, Heartbeat, HelperEnd,
-  HelperId, InputId, Item, Json, Loop, ModelId, ModelOption, ModelRef, Outcome, PlanEntry, ProcessId, PromptId, Question, Reaction, RequestId, SessionControl, SessionId,
+  HelperId, InputId, Item, Json, Loop, ModelId, ModelOption, ModelRef, Outcome, PlanEntry, ProcessId, PromptId, Question, Reaction, Report, RequestId, RequestMarks, SessionControl, SessionId,
   SessionUsage, SettledTurn, SideId, SidebarRow, SideTask, StatusAbout, ToolId, ToolResult, TurnId
 } from '../domain/session'
 import type { Job, JobId } from '../domain/jobs'
@@ -356,7 +356,8 @@ export const SHOWN: { readonly [type: string]: Shown } = {
       turnId: turnId ? turnId as TurnId : null,
       admissionId: fields<CanonicalReplayEvent>(envelope).optStr('admission_id'),
       requestText: p.optStr('display_text'),
-      ...processEndOf(p.optStr('display_kind'), p.optStr('display_text'))
+      ...processEndOf(p.optStr('display_kind'), p.optStr('display_text')),
+      ...reportOf(p.optStr('display_kind'), p.optStr('display_text'), p.optStr('text') ?? '')
     }
   },
   /** `text: null` closes the text before a tool round. `segment` + `offset` (UTF-16) place a chunk (`gateway/run_turn_runner.py:263-275`). */
@@ -552,6 +553,13 @@ const PROCESS_ENDED = /^(?:Background Process (?:Finished|Failed|Terminated|Lost
 /** The canonical route starts a turn for a process's end, and its `message.start` carries the end's card (gateway/session_automation.py:394-406). */
 const processEndOf = (kind: string | null | undefined, text: string | null | undefined): { readonly processEnd?: string } =>
   kind === 'process_complete' && typeof text === 'string' && text.trim() !== '' ? { processEnd: text } : {}
+
+/**
+ * Hermes writes the report of finished background agents into the chat as a user row of kind `async_delegation_complete`,
+ * titled by `display_text` (gateway/run_notifications_ownership.py:42, tools/process_registry_notifications.py:401-423).
+ */
+const reportOf = (kind: string | null | undefined, title: string | null | undefined, body: string): { readonly report?: Report } =>
+  kind === 'async_delegation_complete' ? { report: { title: typeof title === 'string' && title.trim() !== '' ? title : null, body } } : {}
 
 const NOTICE_LEVELS: readonly string[] = ['info', 'warn', 'error', 'success'] satisfies ShownNotice['level'][]
 
@@ -1116,7 +1124,7 @@ export function placeOfRow(page: StoredTranscriptResult, rowId: number): RowPlac
 
 interface TurnInProgress {
   readonly request: string | null
-  readonly handed: boolean
+  readonly marks: RequestMarks
   readonly requestRow: number | null
   readonly began: Began | null
   readonly items: Item<'settled'>[]
@@ -1142,8 +1150,8 @@ export function parseRows(rows: readonly unknown[]): Pick<HistoryPage, 'turns' |
   rows.forEach((value, index) => {
     const row = usable(() => storedRow(value, index))
     if (row === null) return
-    if (row.opensTurn) turns.push({ request: row.text, handed: row.handed, requestRow: row.rowId, began: row.at === null ? null : { at: row.at, clock: 'hermes' }, items: [], rows: [], reply: null })
-    if (row.items.length > 0 && turns.length === 0) turns.push({ request: null, handed: false, requestRow: null, began: null, items: [], rows: [], reply: null })
+    if (row.opensTurn) turns.push({ request: row.text, marks: row.marks, requestRow: row.rowId, began: row.at === null ? null : { at: row.at, clock: 'hermes' }, items: [], rows: [], reply: null })
+    if (row.items.length > 0 && turns.length === 0) turns.push({ request: null, marks: NO_MARKS, requestRow: null, began: null, items: [], rows: [], reply: null })
     const turn = turns.at(-1)
     turn?.items.push(...row.items)
     if (row.rowId !== null) turn?.rows.push(row.rowId)
@@ -1156,7 +1164,7 @@ export function parseRows(rows: readonly unknown[]): Pick<HistoryPage, 'turns' |
   return {
     turns: turns.flatMap((turn, index): SettledTurn[] => turn === open ? [] : [{
       id: `stored:${turn.rows[0] ?? `@${index}`}` as TurnId,
-      request: turn.request === null ? null : { text: turn.request, inputId: null, rowId: turn.requestRow, attachments: [], ...(turn.handed ? HANDED : {}) },
+      request: turn.request === null ? null : { text: turn.request, inputId: null, rowId: turn.requestRow, attachments: [], ...turn.marks },
       began: turn.began,
       items: turn.items,
       outcome: answered(turn) ? COMPLETE : LOST,
@@ -1164,11 +1172,12 @@ export function parseRows(rows: readonly unknown[]): Pick<HistoryPage, 'turns' |
       tokens: null,
       reply: answered(turn) ? turn.reply : null
     }]),
-    unfinished: open === null ? null : { request: open.request, ...(open.handed ? HANDED : {}), began: open.began, items: open.items, rows: open.rows }
+    unfinished: open === null ? null : { request: open.request, ...open.marks, began: open.began, items: open.items, rows: open.rows }
   }
 }
 
-const HANDED = { handed: true } as const
+const NO_MARKS: RequestMarks = {}
+const HANDED: RequestMarks = { handed: true }
 
 type ToolArgs = { readonly [key: string]: Json }
 type Called = { readonly name: string; readonly args: ToolArgs }
@@ -1218,6 +1227,8 @@ function storedRow(value: unknown, index: number) {
   const steers = role === 'user' && row.optStr('display_kind') === 'steer'
   // What Hermes put into the chat itself, such as a message handed over by `bot_relay.deliver` (gateway/response_filters.py:203).
   const handed = role === 'user' && row.optStr('display_kind') === 'internal_notification'
+  const metadata = row.raw('display_metadata')
+  const { report } = role === 'user' ? reportOf(row.optStr('display_kind'), isObject(metadata) && typeof metadata.display_text === 'string' ? metadata.display_text : null, text) : {}
   const items = ((): Item<'settled'>[] => {
     if (handoff) return [{ kind: 'notice', what: 'said', tone: 'info', text }]
     if (steers) return [{ kind: 'steer', text }]
@@ -1244,9 +1255,8 @@ function storedRow(value: unknown, index: number) {
       status: { s: 'done', durationS: null, diffs: [], image: null, result }
     }))
   })()
-  const metadata = row.raw('display_metadata')
   return {
-    opensTurn: role === 'user' && !steers, handed, text, rowId, at, items,
+    opensTurn: role === 'user' && !steers, marks: report !== undefined ? { report } : handed ? HANDED : NO_MARKS, text, rowId, at, items,
     answers: role === 'assistant' && text.trim() !== '',
     reactions: parseReactions(isObject(metadata) ? metadata.reactions : undefined)
   }

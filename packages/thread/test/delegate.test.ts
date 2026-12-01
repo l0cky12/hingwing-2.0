@@ -36,8 +36,10 @@ const SETTLED = [
     '3. correlate and state cause — pending helper result.',
   '✓ Done',
   '',
-  '> Subagent Task Completed: In the folder /tmp/highwing-backup-work, run `du -sh /tmp/highwing-backup-work/backups` and `df -h /tmp/highwing-backup-work` ' +
-    "and report the exact output of both commands, including the filesystem'...",
+  '▣ Background agent work finished',
+  '    ✓ In the folder /tmp/highwing-backup-work, run `du -sh /tmp/highwing-backup-work/backups` and `df -h /tmp/highwing-backup-work` ' +
+    "and report the exact output of both commands, including the filesystem's used/avail percentages. Context: we are diagnosing why a nightly backup failed; " +
+    'we suspect disk exhaustion. Deliverable: the verbatim command outputs and a one-line read of what they imply (e.g. filesystem nearly full or not).  3.3 s',
   '▸ Thought',
   '● Ran `ls -la /tmp/highwing-backup-work/backups/`',
   '▸ Thought',

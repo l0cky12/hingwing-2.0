@@ -423,7 +423,8 @@ export interface ToolsetSeed {
 }
 
 /** `reply`: the bot's one answer, sent `delay_ms` after the call (default 0). `refuse`: the reason Hermes refuses the delivery with. */
-export type RelayScript = { readonly reply: string; readonly delay_ms?: number } | { readonly refuse: string }
+/** `signature`: what core puts before a bot's message, such as "Message from 🤖 Ada (@ada): " (tools/bot_mode_dm.py:302). The stored row and the admission carry it. */
+export type RelayScript = { readonly reply: string; readonly delay_ms?: number; readonly signature?: string } | { readonly refuse: string }
 /**
  * `jobs`: the home profile's store, rows as `cron.manage` lists them (cron/job_args.py `_format_job`), each with at least `job_id`.
  * `profiles`: each other profile's store. A list names the store of the profile its frame names and says so in `scoped`.
@@ -709,7 +710,8 @@ const isRelayScript =(value: unknown): value is RelayScript =>
   isObject(value) && ('refuse' in value
     ? typeof value.refuse === 'string' && value.refuse !== '' && Object.keys(value).length === 1
     : typeof value.reply === 'string' && (value.delay_ms === undefined || (typeof value.delay_ms === 'number' && value.delay_ms >= 0))
-      && Object.keys(value).every(key => key === 'reply' || key === 'delay_ms'))
+      && (value.signature === undefined || typeof value.signature === 'string')
+      && Object.keys(value).every(key => key === 'reply' || key === 'delay_ms' || key === 'signature'))
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 

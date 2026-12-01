@@ -391,7 +391,17 @@ export interface Request {
    * handed to this bot, for one. The user did not type it here. Only a message read from Hermes carries it.
    */
   readonly handed?: true
+  /**
+   * Hermes put this message into the chat itself as the report of background agents that finished, a user row of kind
+   * `async_delegation_complete`. `title`: Hermes's one-line title for it, when it gave one. `body`: the report the model reads.
+   */
+  readonly report?: Report
 }
+
+export interface Report { readonly title: string | null; readonly body: string }
+
+/** How Hermes marks a request it put into the chat itself. */
+export type RequestMarks = Pick<Request, 'handed' | 'report'>
 
 export type Outcome =
   | { readonly kind: 'complete' }

@@ -168,7 +168,10 @@ describe('finding text in the delegating errand', () => {
     expect(findInThread(settled, 'In the folder').map(match => match.field)).toContain(fieldId(helper.key, 'title'))
     const [step] = helper.helper.steps
     expect(findInThread(settled, '+ 1 command')).toEqual([expect.objectContaining({ field: fieldId(step!.key, 'title'), opens: [helper.key] })])
-    expect(findInThread(settled, 'Disk is not the cause')).toEqual([expect.objectContaining({ field: fieldId(helper.key, 'detail'), opens: [helper.key] })])
+    expect(findInThread(settled, 'Disk is not the cause')).toEqual([
+      expect.objectContaining({ field: fieldId(helper.key, 'detail'), opens: [helper.key] }),
+      expect.objectContaining({ opens: [expect.stringMatching(/ task 0$/)] })
+    ])
   })
 
   it('opens the plan for an entry, settled or running, so a plan the reader closed opens too', () => {

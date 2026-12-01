@@ -964,7 +964,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     if (typeof id !== 'string' || !/^[0-9a-f]{32,64}$/.test(id) || typeof message !== 'string' || message.trim() === '') throw new Refused('invalid_params')
     const script = gateway.fixture.header.relay?.[routed] ?? { refuse: 'runtime_unavailable' }
     if ('refuse' in script) throw new Refused(script.refuse)
-    return gateway.deliver(routed, id, message, script.reply, script.delay_ms ?? 0)
+    return gateway.deliver(routed, id, message, script.reply, script.delay_ms ?? 0, script.signature ?? '')
   },
   'image.attach_bytes': (gateway, socket, params, routed) => {
     const reason = attached(gateway, socket, params, routed)
@@ -1994,13 +1994,13 @@ export class ScriptedGateway {
    * the receipt as it is now, `settled` with the reply once the turn ended (`_receipt_answer`, gateway/session_bot.py:836-848).
    * Another message, or another profile, under that id is refused as `admission_conflict` (`_require_same_delivery`).
    */
-  deliver(routed: string, id: string, message: string, reply: string, ms: number): Obj {
+  deliver(routed: string, id: string, message: string, reply: string, ms: number, signature = ''): Obj {
     const held = this.deliveries.get(id)
     if (held !== undefined) {
       if (held.message !== message || held.profile_home !== `/fixture/profiles/${routed}`) throw new Refused('admission_conflict')
       return held
     }
-    const chat = this.handIn(routed, id, message, reply, ms)
+    const chat = this.handIn(routed, id, signature + message, reply, ms)
     const receipt = {
       delivery_id: id, profile_home: `/fixture/profiles/${routed}`, session_id: chat.id, message, admission_id: `${chat.id}-admission-${id.slice(0, 8)}`
     }

@@ -1,6 +1,7 @@
 import { drawnQuestions } from './asks'
 import { leafText, parseMarkdown, proseLeaves } from './prose'
-import type { Phrase, StepView, ThreadView } from './thread-view'
+import { messageFold, replyFold, taskFold } from './injected'
+import type { Phrase, StepView, ThreadView, TurnView } from './thread-view'
 
 export type FieldPart =
   | 'request' | 'title' | 'heading' | 'command' | 'why' | 'name' | 'waits' | 'progress' | 'error' | 'words' | 'text' | 'detail' | 'end'
@@ -45,9 +46,11 @@ const NOTHING_BESIDE: Beside = { first: [], after: new Map(), last: [] }
 
 function fields(view: ThreadView, changing: Changing, beside: Beside): Field[] {
   const out: Field[] = []
+  /** The fold the turn's prose sits in, such as the answer to a bot's message. */
+  let folded: readonly string[] = []
   const add = (key: string, part: FieldPart, text: string, opens: readonly string[] = []) => out.push({ id: fieldId(key, part), text, opens })
-  const proseFields = (key: string, markdown: string) =>
-    proseLeaves(parseMarkdown(markdown)).forEach((leaf, index) => add(key, `block ${index}`, leafText(leaf)))
+  const proseFields = (key: string, markdown: string, opens: readonly string[] = []) =>
+    proseLeaves(parseMarkdown(markdown)).forEach((leaf, index) => add(key, `block ${index}`, leafText(leaf), opens))
   const besideFields = (rows: readonly BesideRow[] = []) => {
     for (const { key, asked, reply } of rows) {
       if (asked !== null) add(key, 'request', asked)
@@ -70,12 +73,27 @@ function fields(view: ThreadView, changing: Changing, beside: Beside): Field[] {
   }
 
   besideFields(beside.first)
+  const requestFields = (turn: TurnView, request: string) => {
+    const { from } = turn
+    if (from === undefined) add(turn.key, 'request', request)
+    else if (from.kind === 'bot') add(turn.key, 'request', from.message, [messageFold(turn.key)])
+    else {
+      add(turn.key, 'title', from.title)
+      from.tasks.forEach(({ goal, result }, index) => {
+        add(turn.key, `label ${index}`, goal)
+        if (result !== null) proseFields(taskFold(turn.key, index), result, [taskFold(turn.key, index)])
+      })
+    }
+  }
+
   for (const turn of view.turns) {
-    if (turn.request !== null) add(turn.key, 'request', turn.request)
+    if (turn.request !== null) requestFields(turn, turn.request)
+    const reply = replyFold(turn)
+    folded = reply === null ? [] : [reply]
     for (const node of turn.nodes) {
       switch (node.kind) {
         case 'prose':
-          proseFields(node.key, node.markdown)
+          proseFields(node.key, node.markdown, folded)
           break
         case 'step':
           stepFields(node.step, null)
@@ -135,6 +153,7 @@ function fields(view: ThreadView, changing: Changing, beside: Beside): Field[] {
           break
       }
     }
+    folded = []
     const { end } = turn
     if (end.kind === 'paused' || end.kind === 'failed' || end.kind === 'stopped' || end.kind === 'lost') add(turn.key, 'end', end.words)
     besideFields(beside.after.get(turn.key))
