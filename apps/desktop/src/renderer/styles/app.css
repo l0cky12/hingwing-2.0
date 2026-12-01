@@ -1742,6 +1742,12 @@ textarea:focus { outline: none; border-color: var(--signal); box-shadow: var(--r
 .chats-note { margin: 18px 12px; font-size: var(--text-sm); color: var(--graphite); }
 .chats-group { margin: 18px 12px 4px; font-size: var(--text-sm); font-weight: 500; color: var(--graphite); }
 .chats-group:first-child { margin-top: 4px; }
+.chats-group-toggle { display: flex; align-items: center; gap: 4px; width: 100%; padding: 2px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; border-radius: var(--radius-xs); }
+.chats-group-toggle:hover { color: var(--ink); }
+.chats-group-chevron { display: inline-block; width: 10px; transition: transform var(--duration-fast); transform: rotate(90deg); }
+.chats-group-toggle[aria-expanded="false"] .chats-group-chevron { transform: none; }
+.chats-group-toggle[aria-current] { color: var(--signal); }
+.chats-group-count { margin-left: auto; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .chat-item { position: relative; }
 .chat-more { position: absolute; top: 9px; right: 10px; opacity: 0; }
 .chat-item:is(:hover, :focus-within, [data-menu]) .chat-more { opacity: 1; }

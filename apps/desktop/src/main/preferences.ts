@@ -3,7 +3,7 @@ import type { BotId } from '@highwing/hermes/domain'
 import { open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE, isAppearance, type Appearance } from '../appearance'
-import { isAccent, isKeyBindings, knownKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, type Accent, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
+import { isAccent, isKeyBindings, knownKeyBindings, isMode, isNotices, isOnClose, isSounds, isSendKey, isShowWork, isSidebarWidth, isSnoozes, isTheme, isFolds, type Accent, type FoldCommand, type Folds, type KeyBindings, type Mode, type Notices, type OnClose, type SendKey, type ShowWork, type SidebarWidth, type SnoozeCommand, type Snoozes, type Sounds, type Theme } from '../ipc-contract'
 import { feed } from './connection'
 
 export interface Preference<T, Missing = T> {
@@ -27,6 +27,7 @@ export const LINK_PREVIEWS: Preference<boolean> = { file: 'link-previews.json', 
 export const FOLLOW_SCREEN: Preference<boolean> = { file: 'follow-screen.json', key: 'followScreen', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: false }
 export const UPDATE_CHECK: Preference<boolean> = { file: 'update-check.json', key: 'updateCheck', is: (raw): raw is boolean => typeof raw === 'boolean', fallback: true }
 export const SNOOZES: Preference<Snoozes> = { file: 'snoozes.json', key: 'snoozes', is: isSnoozes, fallback: {} }
+export const FOLDS: Preference<Folds> = { file: 'folds.json', key: 'folds', is: isFolds, fallback: {} }
 export const APPEARANCE: Preference<Appearance> = { file: 'appearance.json', key: 'appearance', is: isAppearance, fallback: DEFAULT_APPEARANCE }
 const ALL_NOTICES: Notices = { enabled: true, toasts: true, approval: true, input: true, reply: true, failed: true, process: true, job: true, credits: true }
 
@@ -59,6 +60,13 @@ export const KEY_BINDINGS: Preference<KeyBindings> = { file: 'key-bindings.json'
 export function snoozed(held: Snoozes, { sessionId, until }: Omit<SnoozeCommand, 'do'>, now: number): Snoozes {
   const kept = Object.entries(held).filter(([id, at]) => id !== sessionId && at > now)
   return Object.fromEntries(until === null || until <= now ? kept : [...kept, [sessionId, until]])
+}
+
+export function folded(held: Folds, { bot, group, folded: fold }: Omit<FoldCommand, 'do'>): Folds {
+  const groups = (held[bot] ?? []).filter(kept => kept !== group)
+  const others = Object.fromEntries(Object.entries(held).filter(([other]) => other !== bot))
+  const next = fold ? [...groups, group] : groups
+  return next.length === 0 ? others : { ...others, [bot]: next }
 }
 
 const VERSION = 1

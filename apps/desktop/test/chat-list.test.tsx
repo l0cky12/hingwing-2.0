@@ -1,8 +1,8 @@
 import type { BotId, OpenChat, SessionId, Sidebar, SidebarRow } from '@highwing/hermes/domain'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ACTION_LABELS, agoOf, botNameOf, chatsOf, nextWakeOf, openChatName, sectionsOf, snoozeChoices, untilWords, type ChatsView } from '../src/renderer/chats/chat-list'
-import type { Snoozes } from '../src/ipc-contract'
+import { ACTION_LABELS, agoOf, botNameOf, chatsOf, nextWakeOf, fullWhenOf, openChatName, sectionsOf, snoozeChoices, untilWords, whenOf, type ChatsView, type SectionId } from '../src/renderer/chats/chat-list'
+import type { Folds, Snoozes } from '../src/ipc-contract'
 import { menuStep } from '../src/renderer/chat/menu'
 import { ChatsPanel } from '../src/renderer/chats/Chats'
 import { APPROVED } from './support/bots'
@@ -52,7 +52,7 @@ describe('what a row offers', () => {
 
 describe('the groups of the chat list', () => {
   const ids = (view: ChatsView) => (view.show === 'rows' ? [view.pinned, view.sessions, view.snoozed].map(group => group.map(held => held.id)) : null)
-  const headings = (view: ChatsView) => (view.show === 'rows' ? sectionsOf(view).map(section => [section.heading, section.rows.map(held => held.id)]) : null)
+  const headings = (view: ChatsView) => (view.show === 'rows' ? sectionsOf(view, NOW).map(section => [section.heading, section.rows.map(held => held.id)]) : null)
 
   it('puts the chats the user pinned first, each group newest first as Hermes listed them', () => {
     const rows = [row('s1', 'a'), row('s2', 'b', { pinned: true }), row('s3', 'c'), row('s4', 'd', { pinned: true })]
@@ -77,11 +77,11 @@ describe('the groups of the chat list', () => {
     expect(ids(listOf(rows, { ['s1' as SessionId]: NOW + HOUR, ['gone' as SessionId]: NOW + HOUR }))).toEqual([[], ['s1', 's2'], []])
   })
 
-  it('heads each group that holds a row while Pinned or Snoozed holds one, and none otherwise', () => {
+  it('heads each group that holds a row, even a list of only today, and none that is empty', () => {
     const rows = [row('s1', 'a', { pinned: true }), row('s2', 'b'), row('s3', 'c')]
-    expect(headings(listOf(rows.slice(1)))).toEqual([[null, ['s2', 's3']]])
-    expect(headings(listOf(rows))).toEqual([['Pinned', ['s1']], ['Sessions', ['s2', 's3']]])
-    expect(headings(listOf(rows.slice(1), { ['s2' as SessionId]: NOW + HOUR }))).toEqual([['Sessions', ['s3']], ['Snoozed', ['s2']]])
+    expect(headings(listOf(rows.slice(1)))).toEqual([['Today', ['s2', 's3']]])
+    expect(headings(listOf(rows))).toEqual([['Pinned', ['s1']], ['Today', ['s2', 's3']]])
+    expect(headings(listOf(rows.slice(1), { ['s2' as SessionId]: NOW + HOUR }))).toEqual([['Today', ['s3']], ['Snoozed', ['s2']]])
     expect(headings(listOf(rows, { ['s2' as SessionId]: NOW + HOUR, ['s3' as SessionId]: NOW + HOUR }))).toEqual([['Pinned', ['s1']], ['Snoozed', ['s2', 's3']]])
   })
 
@@ -135,19 +135,20 @@ describe('the time a snooze ends', () => {
 describe('what the chat list shows', () => {
   it('names each chat by its title, says when it was last used and what it is doing, and marks the open one', () => {
     const kept = { pinned: false, group: 'sessions', menu: CHAT_MENU }
+    const timed = (at: number) => ({ at, when: whenOf(at, NOW), whenFull: fullWhenOf(at) })
     expect(chatsOf(listing(RESEARCH), showing(RESEARCH), NOW, NO_DRAFTS, NO_SNOOZES)).toEqual({
       show: 'rows',
       pinned: [],
       sessions: [
-        { id: 's1', name: 'Send invoice reminder', preview: 'I drafted the reminder.', when: 'now', doing: 'Waiting for your OK', badge: 'asking', current: false, showsDraft: false, ...kept },
-        { id: 's2', name: 'Sort the invoices', preview: null, when: '5m', doing: null, badge: 'none', current: true, showsDraft: false, ...kept },
-        { id: 's3', name: 'Untitled chat', preview: null, when: 'now', doing: 'Working', badge: 'running', current: false, showsDraft: false, ...kept },
-        { id: 's4', name: 'Clean up Downloads', preview: null, when: '2d', doing: null, badge: 'none', current: false, showsDraft: false, ...kept }
+        { id: 's1', name: 'Send invoice reminder', preview: 'I drafted the reminder.', ...timed(NOW), doing: 'Waiting for your OK', badge: 'asking', current: false, showsDraft: false, ...kept },
+        { id: 's2', name: 'Sort the invoices', preview: null, ...timed(NOW - 5 * 60_000), doing: null, badge: 'none', current: true, showsDraft: false, ...kept },
+        { id: 's3', name: 'Untitled chat', preview: null, ...timed(NOW), doing: 'Working', badge: 'running', current: false, showsDraft: false, ...kept },
+        { id: 's4', name: 'Clean up Downloads', preview: null, ...timed(NOW - 2 * 86_400_000), doing: null, badge: 'none', current: false, showsDraft: false, ...kept }
       ],
       snoozed: []
     })
     expect(chatsOf(listing(RESEARCH, [row('s5', 'Fresh', { lastActiveAt: null })]), showing(RESEARCH), NOW, NO_DRAFTS, NO_SNOOZES), 'a chat Hermes gave no time')
-      .toMatchObject({ sessions: [{ when: '' }] })
+      .toMatchObject({ sessions: [{ when: '', whenFull: '', at: null }] })
   })
 
   it('says until when a snoozed chat sleeps in place of its preview, and what a running one is doing over that', () => {
@@ -194,6 +195,72 @@ describe('what the chat list shows', () => {
   )
 })
 
+describe('the date groups', () => {
+  const NOON = new Date(2026, 10, 24, 12).getTime()
+  const day = (back: number, hour = 9) => new Date(2026, 10, 24 - back, hour).getTime()
+  const grouped = (times: readonly (number | null)[], now = NOON, folded: ReadonlySet<SectionId> = new Set()) => {
+    const view = chatsOf(listing(RESEARCH, times.map((at, i) => row(`s${i}`, `c${i}`, { lastActiveAt: at }))), showing(RESEARCH, null), now, NO_DRAFTS, NO_SNOOZES)
+    return view.show === 'rows' ? sectionsOf(view, now, folded) : []
+  }
+  const ids = (times: readonly (number | null)[], now = NOON) => grouped(times, now).map(section => [section.group, section.rows.map(held => held.id)])
+
+  it('splits the awake chats by the calendar day they were last used, in this computer\'s time zone, newest first as listed', () => {
+    expect(ids([day(0, 0), day(0, 11), day(1, 23), day(1, 0), day(2, 23), day(7, 0), day(8, 23), day(90)])).toEqual([
+      ['today', ['s0', 's1']], ['yesterday', ['s2', 's3']], ['week', ['s4', 's5']], ['older', ['s6', 's7']]
+    ])
+  })
+
+  it('puts a chat a little ahead of this clock under Today, and one Hermes gave no time for under Older', () => {
+    expect(ids([NOON + 5 * 60_000, null])).toEqual([['today', ['s0']], ['older', ['s1']]])
+  })
+
+  it('leaves a group with no chat unheaded', () => {
+    expect(grouped([day(1), day(40)]).map(section => section.heading)).toEqual(['Yesterday', 'Older'])
+  })
+
+  it('moves every group on at midnight with the same rows', () => {
+    const times = [day(0, 8), day(1, 8), day(7, 8)]
+    expect(ids(times)).toEqual([['today', ['s0']], ['yesterday', ['s1']], ['week', ['s2']]])
+    expect(ids(times, NOON + 12 * HOUR)).toEqual([['yesterday', ['s0']], ['week', ['s1']], ['older', ['s2']]])
+  })
+
+  it('keeps the count of a folded group, draws none of its rows, and leaves every other group open', () => {
+    const [today, older] = grouped([day(0), day(0), day(40)], NOON, new Set<SectionId>(['today']))
+    expect([today!.folded, today!.count, today!.rows.length]).toEqual([true, 2, 0])
+    expect([older!.folded, older!.count, older!.rows.length]).toEqual([false, 1, 1])
+  })
+
+  it('lists every group open when no fold is passed, as a list a search narrowed is', () => {
+    expect(grouped([day(0), day(40)]).map(section => section.folded)).toEqual([false, false])
+  })
+})
+
+describe('the time a row shows', () => {
+  const NOW_LOCAL = new Date(2026, 10, 24, 15, 30).getTime()
+  const at = (days: number, hour = 9, minute = 5) => new Date(2026, 10, 24 - days, hour, minute).getTime()
+  const words = (back: number) => whenOf(at(back), NOW_LOCAL, 'en-US')
+
+  it('is a clock time today, Yesterday, a short weekday within the week, and a short date before that', () => {
+    expect(words(0)).toMatch(/^9:05\sAM$/)
+    expect(words(1)).toBe('Yesterday')
+    expect([words(2), words(6)]).toEqual(['Sun', 'Wed'])
+    expect([words(7), words(35)]).toEqual(['Nov 17', 'Oct 20'])
+  })
+
+  it('names the year of a date in another year', () => {
+    expect(whenOf(new Date(2025, 11, 3, 9).getTime(), NOW_LOCAL, 'en-US')).toBe('Dec 3, 2025')
+  })
+
+  it('follows the locale it is given', () => {
+    expect(whenOf(at(0, 15, 5), NOW_LOCAL, 'de-DE')).toBe('15:05')
+    expect(whenOf(at(2), NOW_LOCAL, 'de-DE')).toBe('So')
+  })
+
+  it('gives the full date and time for the tooltip', () => {
+    expect(fullWhenOf(at(0), 'en-US')).toMatch(/^Tuesday, November 24, 2026 at 9:05\sAM$/)
+  })
+})
+
 describe('the names of the open chat', () => {
   it("are the bot's roster name, or none for a bot the roster does not list", () => {
     expect(botNameOf(APPROVED, RESEARCH)).toBe('Research')
@@ -213,10 +280,10 @@ describe('the names of the open chat', () => {
 })
 
 describe('the chat list', () => {
-  const render = (sidebar: Sidebar | undefined, open: OpenChat | undefined, drafts = NO_DRAFTS, live = true, snoozes = NO_SNOOZES) =>
+  const render = (sidebar: Sidebar | undefined, open: OpenChat | undefined, drafts = NO_DRAFTS, live = true, snoozes = NO_SNOOZES, folds: Folds = {}, now = NOW) =>
     renderToStaticMarkup(
       <ChatsPanel
-        head={<h2>Chats</h2>} sidebar={sidebar} open={open} now={NOW} drafts={drafts} snoozes={snoozes} live={live} onOpen={() => {}} onPopOut={() => {}}
+        head={<h2>Chats</h2>} sidebar={sidebar} open={open} now={now} drafts={drafts} snoozes={snoozes} folds={folds} onFold={() => {}} live={live} onOpen={() => {}} onPopOut={() => {}}
         onRename={async () => ({ ok: true, value: undefined })} onRetitle={async () => ({ ok: true, value: 'A title' })} onExport={async () => ({ ok: true, value: null })}
         onPin={async () => ({ ok: true, value: undefined })} onSnooze={async () => ({ ok: true, value: undefined })}
         onArchive={async () => ({ ok: true, value: undefined })} onDelete={async () => ({ ok: true, value: undefined })}
@@ -224,7 +291,8 @@ describe('the chat list', () => {
     )
   const attr = (tag: string, name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1]
   const buttons = (markup: string) => (markup.match(/<button[^>]*>/g) ?? []).filter(tag => tag.includes('class="chat-row"'))
-  const headings = (markup: string) => Array.from(markup.matchAll(/<h3 class="chats-group">([^<]*)<\/h3>/g), ([, words]) => words)
+  const headings = (markup: string) => Array.from(markup.matchAll(/<h3 class="chats-group">(.*?)<\/h3>/g), ([, inner]) => inner!.replace(/<span class="chats-group-chevron".*?<\/span>/, '').replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' '))
+  const toggles = (markup: string) => (markup.match(/<button[^>]*>/g) ?? []).filter(tag => tag.includes('class="chats-group-toggle"'))
   const mores = (markup: string) => (markup.match(/<button[^>]*>/g) ?? []).filter(tag => attr(tag, 'aria-haspopup') === 'menu')
 
   it('is a landmark named Chats, with one button per chat named by its title', () => {
@@ -238,7 +306,7 @@ describe('the chat list', () => {
     const markup = render(listing(RESEARCH), showing(RESEARCH))
     const [first] = buttons(markup)
     const described = attr(first!, 'aria-describedby')!.split(' ').map(id => new RegExp(`id="${id}"[^>]*>([^<]*)<`).exec(markup)?.[1])
-    expect(described).toEqual(['Waiting for your OK', 'now', 'I drafted the reminder.'])
+    expect(described).toEqual(['Waiting for your OK', whenOf(NOW, NOW), 'I drafted the reminder.'])
   })
 
   it('says Draft under a chat with unsent text in place of its preview, and what a running chat is doing over its draft', () => {
@@ -267,21 +335,45 @@ describe('the chat list', () => {
     expect(buttons(markup).some(tag => tag.includes('disabled'))).toBe(false)
   })
 
-  it('heads the pinned chats and the rest only while a chat is pinned, and keeps one button per chat in that order', () => {
-    expect(headings(render(listing(RESEARCH), showing(RESEARCH)))).toEqual([])
+  it('heads the pinned chats first, then each day group, and keeps one button per chat in that order', () => {
+    expect(headings(render(listing(RESEARCH), showing(RESEARCH)))).toEqual(['Today', 'Previous 7 days'])
     const pinned = render(listing(RESEARCH, [...ROWS.slice(0, 3), row('s4', 'Clean up Downloads', { pinned: true })]), showing(RESEARCH))
-    expect(headings(pinned)).toEqual(['Pinned', 'Sessions'])
+    expect(headings(pinned)).toEqual(['Pinned', 'Today'])
     expect(buttons(pinned).map(tag => attr(tag, 'aria-label'))).toEqual(['Clean up Downloads', 'Send invoice reminder', 'Sort the invoices', 'Untitled chat'])
-    expect(pinned.indexOf('>Pinned<')).toBeLessThan(pinned.indexOf('aria-label="Clean up Downloads"'))
-    expect(pinned.indexOf('>Sessions<')).toBeLessThan(pinned.indexOf('aria-label="Send invoice reminder"'))
+    expect(pinned.indexOf('Pinned')).toBeLessThan(pinned.indexOf('aria-label="Clean up Downloads"'))
+    expect(pinned.indexOf('Today')).toBeLessThan(pinned.indexOf('aria-label="Send invoice reminder"'))
   })
 
   it('heads the snoozed chats after the rest, and says until when each sleeps', () => {
     const markup = render(listing(RESEARCH), showing(RESEARCH), NO_DRAFTS, true, { ['s4' as SessionId]: NOW + HOUR })
-    expect(headings(markup)).toEqual(['Sessions', 'Snoozed'])
+    expect(headings(markup)).toEqual(['Today', 'Snoozed'])
     expect(buttons(markup).map(tag => attr(tag, 'aria-label'))).toEqual(['Send invoice reminder', 'Sort the invoices', 'Untitled chat', 'Clean up Downloads'])
     expect(markup.indexOf('>Snoozed<')).toBeLessThan(markup.indexOf('aria-label="Clean up Downloads"'))
     expect(markup).toMatch(/class="chat-doing"[^>]*>Snoozed until \d{1,2}:\d\d [AP]M</)
+  })
+
+  it('makes each heading a button that says whether its group is open, and a folded one draws no rows and counts its chats', () => {
+    const open = render(listing(RESEARCH), showing(RESEARCH))
+    expect(toggles(open).map(tag => attr(tag, 'aria-expanded'))).toEqual(['true', 'true'])
+    const folded = render(listing(RESEARCH), showing(RESEARCH), NO_DRAFTS, true, NO_SNOOZES, { research: ['today'] })
+    expect(toggles(folded).map(tag => attr(tag, 'aria-expanded'))).toEqual(['false', 'true'])
+    expect(headings(folded)).toEqual(['Today 3', 'Previous 7 days'])
+    expect(buttons(folded).map(tag => attr(tag, 'aria-label'))).toEqual(['Clean up Downloads'])
+  })
+
+  it('marks the heading of a folded group that holds the open chat', () => {
+    const folded = render(listing(RESEARCH), showing(RESEARCH), NO_DRAFTS, true, NO_SNOOZES, { research: ['today'] })
+    expect(toggles(folded).map(tag => attr(tag, 'aria-current'))).toEqual(['true', undefined])
+  })
+
+  it('keeps each bot its own folds', () => {
+    expect(toggles(render(listing(RESEARCH), showing(RESEARCH), NO_DRAFTS, true, NO_SNOOZES, { other: ['today', 'week'] })).map(tag => attr(tag, 'aria-expanded'))).toEqual(['true', 'true'])
+  })
+
+  it('moves a chat to the next group when the day turns, with no new list from Hermes', () => {
+    const at = (now: number) => headings(render(listing(RESEARCH, [row('s1', 'a', { lastActiveAt: new Date(2026, 10, 24, 23, 30).getTime() })]), showing(RESEARCH), NO_DRAFTS, true, NO_SNOOZES, {}, now))
+    expect(at(new Date(2026, 10, 24, 23, 59).getTime())).toEqual(['Today'])
+    expect(at(new Date(2026, 10, 25, 0, 1).getTime())).toEqual(['Yesterday'])
   })
 
   it('keeps an empty status line under the list for the name of a saved chat', () => {

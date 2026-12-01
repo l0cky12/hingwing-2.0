@@ -3,7 +3,7 @@ import { isTaskId, type BotId, type CommandOutcome, type Session, type SessionId
 import {
   CHANNEL, epochOf, isAppTopic, isLibraryCommand, isLocal, OTHER_CONNECTION, isPreviewCommand, PAGE_REFUSED, isSetupCommand, MAX_ATTACHMENTS, parseBotId, parseCommand, parseDraft, parseDropped, parseFileRequest, parseImageRequest, parseInlinePageRequest, parseRecording, parseRoutineEdit, parseRoutineId, parseRuleEdit, parseRulesBot, parseTopic,
   CLIPBOARD_TYPE, type Accent, type AppTopic, type KeyBindings, type FileAction, type FileOutcome, type ImageOutcome, type ImageType, type Mode, type Notices, type OnClose, type Sounds, type PictureChoice, type PictureFile, type Push, type SessionPatch, type StageResult,
-  type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
+  type Folds, type SendKey, type ShowWork, type SidebarWidth, type Snoozes, type Tail, type Theme, type Topic
 } from '../ipc-contract'
 import { writeFile } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
@@ -23,7 +23,7 @@ import type { ToastShelf } from './notify'
 import { stepsOf } from './preview-page'
 import { CLIPBOARD_CAP, keptImage, type Host, type ImageClipboard, type ImageLoader } from './images'
 import type { InlinePages } from './inline-page'
-import { snoozed, type PreferenceStore } from './preferences'
+import { folded, snoozed, type PreferenceStore } from './preferences'
 import type { PreviewPane } from './preview'
 import { savedAs, type Saver } from './saves'
 import { editRoutine, routineEditsOffered } from './routine-edits'
@@ -64,7 +64,7 @@ const NEVER: Source = () => () => {}
 /** The pane's side of a window: its topic, its commands, and the files a window previews. */
 export type PreviewOwner = Pick<PreviewPane, 'preview' | 'show' | 'run'>
 type Shown<T> = Pick<PreferenceStore<T>, 'get' | 'subscribe' | 'set'>
-export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly linkPreviews: Shown<boolean>; readonly followScreen: Shown<boolean>; readonly updateCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
+export interface Preferences { readonly mode: Shown<Mode>; readonly theme: Shown<Theme>; readonly accent: Shown<Accent>; readonly sidebarWidth: Shown<SidebarWidth>; readonly sendKey: Shown<SendKey>; readonly showWork: Shown<ShowWork>; readonly spellCheck: Shown<boolean>; readonly linkPreviews: Shown<boolean>; readonly followScreen: Shown<boolean>; readonly updateCheck: Shown<boolean>; readonly snoozes: Shown<Snoozes>; readonly folds: Shown<Folds>; readonly notices: Shown<Notices>; readonly sounds: Shown<Sounds>; readonly keyBindings: Shown<KeyBindings>; readonly onClose: Shown<OnClose>; readonly appearance: Shown<Appearance> }
 /** What main shows of its notices inside the window, and the test alert Settings sends. */
 export interface Alerts {
   readonly toasts: Pick<ToastShelf, 'get' | 'subscribe' | 'dismiss'>
@@ -94,6 +94,7 @@ const SOURCES: { readonly [K in Kind]: (owners: Owners, topic: Topic) => Source 
   followScreen: ({ preferences }) => current(preferences.followScreen),
   update: ({ updates }) => current(updates),
   snoozes: ({ preferences }) => current(preferences.snoozes),
+  folds: ({ preferences }) => current(preferences.folds),
   notices: ({ preferences }) => current(preferences.notices),
   sounds: ({ preferences }) => current(preferences.sounds),
   keyBindings: ({ preferences }) => current(preferences.keyBindings),
@@ -321,6 +322,10 @@ export function serveWindows(
     }
     if (command.do === 'snooze') {
       preferences.snoozes.set(snoozed(preferences.snoozes.get(), command, Date.now()))
+      return DONE
+    }
+    if (command.do === 'fold') {
+      preferences.folds.set(folded(preferences.folds.get(), command))
       return DONE
     }
     if (command.do === 'setNotice') {
